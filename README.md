@@ -1,6 +1,6 @@
 # Spurgeons Portal
 
-The web front end for **Kharis Seats** — book a church room online, and know whether it was really used.
+The web  for **Kharis Seats** — book a church room online, and know whether it was really used.
 Runs locally. Nothing is published online.
 
 ## How it looks
