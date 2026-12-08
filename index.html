@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spurgeons Portal</title>
+<meta name="description" content="Kharis Seats — book a church room online, and know whether it was really used.">
+<link rel="icon" href="kharis-logo.png">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<noscript><p style="padding:24px;font:15px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">The portal needs JavaScript. Turn it on and reload this page.</p></noscript>
+
+<!-- ======================= SIGN IN ======================= -->
+<section class="signin" id="screen-signin" hidden>
+  <div class="signin-card">
+    <img src="kharis-logo.png" alt="">
+    <div>
+      <h1>Spurgeons Portal</h1>
+      <p class="muted" id="signin-sub">Sign in to see the rooms. Every booking — a member’s,
+        a leader’s, a pastor’s — waits for the church office to say yes.</p>
+    </div>
+
+    <div id="step-email" class="stack">
+      <label class="field" style="text-align:left">Email or mobile
+        <input id="in-email" type="text" placeholder="you@kharis.org" autocomplete="username" inputmode="email">
+      </label>
+      <button class="btn wide" id="btn-send">Continue</button>
+      <p class="dim">No password to remember. Admins get a password and a second step.</p>
+      <div class="demobox">
+        <b>Demo accounts</b>
+        <span class="muted" style="font-size:.84rem">One for each role, to show anybody round the portal.</span>
+        <div class="demolist">
+          <button class="demorow" data-demo="demo@kharis.org"><span class="dr"><b>Group leader</b>
+            <code>demo@kharis.org</code></span><span class="go">&rsaquo;</span></button>
+          <button class="demorow" data-demo="member@kharis.org"><span class="dr"><b>Member</b>
+            <code>member@kharis.org</code></span><span class="go">&rsaquo;</span></button>
+          <button class="demorow" data-demo="admin@kharis.org"><span class="dr"><b>Admin</b>
+            <code>admin@kharis.org</code> <span class="dim">password <b>demo</b></span></span><span class="go">&rsaquo;</span></button>
+        </div>
+      </div>
+      <p class="dim">Every other address is a real account, and is refused until it is on the church’s own list.</p>
+    </div>
+
+    <div id="step-code" class="stack" hidden>
+      <p class="muted" id="code-sub">We texted a 6-digit code</p>
+      <div class="codeboxes">
+        <input id="c0" maxlength="1" inputmode="numeric" aria-label="Code digit 1">
+        <input id="c1" maxlength="1" inputmode="numeric" aria-label="Code digit 2">
+        <input id="c2" maxlength="1" inputmode="numeric" aria-label="Code digit 3">
+        <input id="c3" maxlength="1" inputmode="numeric" aria-label="Code digit 4">
+        <input id="c4" maxlength="1" inputmode="numeric" aria-label="Code digit 5">
+        <input id="c5" maxlength="1" inputmode="numeric" aria-label="Code digit 6">
+      </div>
+      <button class="btn wide" id="btn-verify">Continue</button>
+      <div class="row" style="justify-content:center">
+        <button class="btn ghost sm" id="btn-again">Didn't get it? Send again</button>
+        <button class="btn ghost sm" data-signinback="1">Use a different address</button>
+      </div>
+    </div>
+
+    <div id="step-pass" class="stack" hidden>
+      <p class="muted" id="pass-sub">Admins sign in with a password and a second step</p>
+      <label class="field" style="text-align:left">Password
+        <input id="in-pass" type="password" autocomplete="current-password">
+      </label>
+      <button class="btn wide" id="btn-pass">Continue</button>
+      <button class="btn ghost sm" data-signinback="1">Use a different address</button>
+    </div>
+
+    <div id="signin-msg"></div>
+    <p class="dim">Spurgeons Road · Kharis Christian Centre</p>
+  </div>
+</section>
+
+<!-- ======================= APP ======================= -->
+<div id="screen-app" hidden>
+  <header class="topbar">
+    <button class="burger" id="btn-burger" aria-label="Menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="brand">
+      <img src="kharis-logo.png" alt="">
+      <div><b>Spurgeons Portal</b><small>Kharis Seats</small></div>
+    </div>
+    <div class="spacer"></div>
+    <span class="pill flat" id="daychip"></span>
+    <button class="iconbtn" id="btn-sound" aria-label="Check-in sound" aria-pressed="true" title="Check-in sound is on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 5 6 9H3v6h3l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/>
+        <path class="slash" d="M3 3l18 18"/></svg>
+    </button>
+    <div class="who"><span class="nm" id="whoname"></span><span class="avatar" id="whoinit"></span></div>
+  </header>
+  <div class="shell">
+    <div class="navwrap" id="navwrap">
+      <nav class="nav" id="nav" aria-label="Sections"></nav>
+      <div class="navfoot"><button class="btn ghost sm wide" id="btn-signout">Sign out</button></div>
+    </div>
+    <main id="view" tabindex="-1"></main>
+  </div>
+  <div class="navscrim" id="navscrim"></div>
+</div>
+
+<!-- ======================= FOYER ======================= -->
+<section class="foyer" id="screen-foyer" hidden>
+  <div class="row">
+    <img src="kharis-logo.png" alt="" style="width:46px;height:46px;object-fit:contain">
+    <div style="flex:1 1 auto;min-width:0">
+      <h1>Rooms now</h1>
+      <p class="muted" id="foyer-day"></p>
+    </div>
+    <button class="btn ghost" id="btn-leavefoyer">Close</button>
+  </div>
+  <div class="flist" id="foyer-list"></div>
+  <p class="dim" style="margin-top:20px">Updated the moment a booking changes. Names and meeting subjects are never shown.</p>
+</section>
+
+<!-- ================= SHARED CALENDAR (no account needed) ================= -->
+<section class="pubcal" id="screen-cal" hidden>
+  <div class="pubcal-in" id="cal-body"></div>
+  <div class="row" style="margin-top:18px">
+    <button class="btn ghost sm" id="btn-closecal">Close</button>
+    <span class="dim">Kharis Seats · read-only calendar link</span>
+  </div>
+</section>
+
+<div id="modal-root"></div>
+<div class="printsheet" id="printsheet"></div>
+
+<script src="assets/vendor/qrcode.min.js"></script>
+<script src="assets/vendor/jsQR.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/views.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Nothing here is built or installed — the portal is the files themselves.
+# These are the throwaways a working session leaves behind.
+probe*.html
+preview/
+*.log
