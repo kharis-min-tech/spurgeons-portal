@@ -1,0 +1,348 @@
+/* Booking a room, and everything that can happen to a booking afterwards.
+ *
+ * Two things these are really about:
+ *
+ *   the house rule  nothing is booked until the office says yes, and a member
+ *                   cannot book at all — they ask.
+ *   the record      every approval, change and cancellation leaves an entry
+ *                   saying who did it and when. Not as a nicety: the church
+ *                   has to be able to answer 'what happened to our room' a
+ *                   year later.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import api from '../src/index.js';
+import { startSession } from '../src/auth.js';
+import { minutesNow, timeOf, isoDay } from '../src/shape.js';
+import { buildChurch, caller, skipWithoutPostgres, dayShift } from './fixture.js';
+
+const DB = 'seats_book_' + process.pid;
+
+test('booking a room', { skip: skipWithoutPostgres }, async t => {
+  const church = await buildChurch(DB);
+  const { sql, people } = church;
+  const c = caller(DB);
+  const call = (method, path, body, token) => c(api, method, path, body, token);
+  const read = async (...a) => { const r = await call(...a); return { status: r.status, body: await r.json() }; };
+
+  const token = {};
+  for (const k of ['owner', 'admin', 'leader', 'other', 'member']) {
+    token[k] = (await startSession(sql, people[k])).token;
+  }
+
+  const today = isoDay(new Date());
+  const soon = dayShift(today, 7);
+
+  const historyOf = id => sql`
+    select action, actor_role, note, changes from public.booking_events
+     where booking_id = ${id} order by at, id`;
+
+  try {
+    await t.test('a member asks for a room exactly as anybody else does', async () => {
+      // There used to be a rule that a member could not, and had to use a
+      // different screen. A member, a group leader and a pastor all want the
+      // same thing and all wait for the same yes.
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r2', on: soon, from: 900, to: 960, dept: 'Prayer' }, token.member);
+      assert.equal(status, 201);
+      assert.equal(body.booking.status, 'pending', 'and it waits for the office, as theirs does');
+    });
+
+    let joys;
+    await t.test('a leader’s booking waits for the office', async () => {
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r2', on: soon, from: 1140, to: 1260, dept: 'Youth' }, token.leader);
+      assert.equal(status, 201);
+      assert.equal(body.booking.status, 'pending');
+      assert.equal(body.booking.from, 1140);
+      assert.equal(body.booking.dept, 'Youth');
+      joys = body.booking.id;
+
+      const h = await historyOf(joys);
+      assert.equal(h.length, 1);
+      assert.equal(h[0].action, 'created');
+      assert.equal(h[0].actor_role, 'leader');
+    });
+
+    await t.test('the office booking its own room is approved as it is made', async () => {
+      const { body } = await read('POST', '/bookings',
+        { room: 'hb', on: soon, from: 600, to: 720, dept: 'Hospitality' }, token.admin);
+      assert.equal(body.booking.status, 'booked');
+
+      const h = await historyOf(body.booking.id);
+      assert.deepEqual(h.map(x => x.action), ['created', 'approved'],
+        'the approval is recorded, not skipped');
+      assert.equal(h[1].actor_role, 'admin', 'with the name of whoever in the office did it');
+    });
+
+    await t.test('an unapproved ask does not hold the room', async () => {
+      // Two groups may ask for the same hall on the same Saturday. The office
+      // chooses. Neither ask blocks the other.
+      const { status } = await read('POST', '/bookings',
+        { room: 'r2', on: soon, from: 1140, to: 1260, dept: 'Choir' }, token.other);
+      assert.equal(status, 201, 'a second ask for the same slot must be allowed');
+    });
+
+    await t.test('two groups cannot be given the same room at once', async () => {
+      await read('POST', `/bookings/${joys}/approve`, {}, token.admin);
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r2', on: soon, from: 1200, to: 1320, dept: 'Drama' }, token.admin);
+      assert.equal(status, 409);
+      assert.match(body.message, /already taken for part of that time/);
+    });
+
+    await t.test('approving is recorded with who did it', async () => {
+      const h = await historyOf(joys);
+      assert.deepEqual(h.map(x => x.action), ['created', 'approved']);
+      const [row] = await sql`select status, approved_by from public.bookings where id = ${joys}`;
+      assert.equal(row.status, 'booked');
+      assert.equal(row.approved_by, people.admin);
+    });
+
+    await t.test('only the office can approve', async () => {
+      const { body } = await read('POST', '/bookings',
+        { room: 'r5', on: soon, from: 540, to: 600, dept: 'Prayer' }, token.leader);
+      const { status } = await read('POST', `/bookings/${body.booking.id}/approve`, {}, token.leader);
+      assert.equal(status, 403, 'a leader must not be able to approve her own booking');
+    });
+
+    await t.test('declining says no and says why, and keeps the record', async () => {
+      const { body } = await read('POST', '/bookings',
+        { room: 'r5', on: soon, from: 900, to: 960, dept: 'Drama' }, token.other);
+      const id = body.booking.id;
+      await read('POST', `/bookings/${id}/decline`, { note: 'Room 5 is being painted that week.' }, token.admin);
+
+      const [row] = await sql`select status, cancel_reason, decision_note from public.bookings where id = ${id}`;
+      assert.equal(row.status, 'cancelled');
+      assert.match(row.decision_note, /being painted/);
+
+      const h = await historyOf(id);
+      assert.deepEqual(h.map(x => x.action), ['created', 'declined']);
+      assert.match(h[1].note, /being painted/);
+    });
+
+    await t.test('a change says exactly what moved', async () => {
+      const { status, body } = await read('PATCH', `/bookings/${joys}`, { from: 1170 }, token.leader);
+      assert.equal(status, 200);
+      assert.equal(body.booking.from, 1170);
+
+      const h = await historyOf(joys);
+      const changed = h.find(x => x.action === 'changed');
+      assert.ok(changed, 'a change has to be recorded');
+      assert.deepEqual(changed.changes, { starts_at: { from: '19:00', to: '19:30' } },
+        'and has to say what moved, not just that something did');
+    });
+
+    await t.test('somebody else’s booking is not theirs to change', async () => {
+      const { status } = await read('PATCH', `/bookings/${joys}`, { from: 60 }, token.other);
+      assert.equal(status, 403);
+    });
+
+    await t.test('a booking is cancelled, never deleted', async () => {
+      const { body } = await read('POST', '/bookings',
+        { room: 'r4', on: soon, from: 600, to: 660, dept: 'Music' }, token.admin);
+      const id = body.booking.id;
+      await read('POST', `/bookings/${id}/cancel`, { reason: 'The group is away.' }, token.admin);
+
+      const [row] = await sql`select status, cancel_reason from public.bookings where id = ${id}`;
+      assert.ok(row, 'THE ROW MUST STILL BE THERE');
+      assert.equal(row.status, 'cancelled');
+      assert.match(row.cancel_reason, /away/);
+    });
+
+    await t.test('a leader cannot book a room the office keeps', async () => {
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'main', on: soon, from: 540, to: 600, dept: 'Youth' }, token.leader);
+      assert.equal(status, 403);
+      assert.match(body.message, /through the church office/);
+    });
+
+    await t.test('a room kept for a department is kept for that department', async () => {
+      const wrong = await read('POST', '/bookings',
+        { room: 'r4', on: dayShift(today, 9), from: 540, to: 600, dept: 'Youth' }, token.leader);
+      assert.equal(wrong.status, 403);
+      assert.match(wrong.body.message, /kept for/);
+
+      const right = await read('POST', '/bookings',
+        { room: 'r4', on: dayShift(today, 9), from: 540, to: 600, dept: 'Music' }, token.leader);
+      assert.equal(right.status, 201);
+    });
+
+    await t.test('a backwards booking is refused in words, not in Postgres', async () => {
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r5', on: soon, from: 1200, to: 1100, dept: 'Prayer' }, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /finish time has to be after/);
+    });
+
+    await t.test('a department nobody listed is kept from then on', async () => {
+      await read('POST', '/bookings',
+        { room: 'r5', on: dayShift(today, 11), from: 600, to: 660, dept: 'Toddler group' }, token.admin);
+      const [d] = await sql`select name, source from public.departments where name = 'Toddler group'`;
+      assert.ok(d, 'what somebody typed has to be kept, not thrown away');
+      assert.equal(d.source, 'written-in', 'and marked as theirs rather than the church’s list');
+    });
+
+    /* ------------------------------------------------------------ the door */
+
+    await t.test('the scan at the door, and who may do it', async () => {
+      // A booking happening right now.
+      const now = minutesNow();
+      const from = Math.max(0, now - 10), to = Math.min(24 * 60 - 1, now + 50);
+      const { body } = await read('POST', '/bookings',
+        { room: 'hb', on: today, from, to, dept: 'Youth' }, token.admin);
+      const id = body.booking.id;
+
+      const stranger = await read('POST', `/bookings/${id}/check-in`, {}, token.member);
+      assert.equal(stranger.status, 403, 'somebody not on the booking cannot check it in');
+
+      const scan = await read('POST', `/bookings/${id}/check-in`, {}, token.admin);
+      assert.equal(scan.status, 200);
+      assert.equal(scan.body.booking.status, 'in-use');
+      assert.ok(scan.body.booking.checkInAt >= from, 'the scan is timed');
+
+      const h = await historyOf(id);
+      assert.ok(h.some(x => x.action === 'checked-in'), 'the scan is recorded');
+    });
+
+    await t.test('a room cannot be checked into the night before', async () => {
+      const { body } = await read('POST', '/bookings',
+        { room: 'r5', on: dayShift(today, 2), from: 600, to: 660, dept: 'Prayer' }, token.leader);
+      await read('POST', `/bookings/${body.booking.id}/approve`, {}, token.admin);
+      const early = await read('POST', `/bookings/${body.booking.id}/check-in`, {}, token.leader);
+      assert.equal(early.status, 409);
+      assert.match(early.body.message, /not today/);
+    });
+
+    await t.test('a booking the office has not answered cannot be checked into', async () => {
+      const now = minutesNow();
+      const { body } = await read('POST', '/bookings',
+        { room: 'r2', on: today, from: Math.max(0, now - 5), to: Math.min(1439, now + 30),
+          dept: 'Prayer' }, token.leader);
+      const out = await read('POST', `/bookings/${body.booking.id}/check-in`, {}, token.leader);
+      assert.equal(out.status, 409);
+      assert.match(out.body.message, /has not answered/);
+    });
+
+    await t.test('the office can mark a room used when the code will not scan', async () => {
+      const now = minutesNow();
+      const { body } = await read('POST', '/bookings',
+        { room: 'r4', on: today, from: Math.max(0, now - 5), to: Math.min(1439, now + 30),
+          dept: 'Music' }, token.admin);
+      const id = body.booking.id;
+      await read('POST', `/bookings/${id}/check-in`, { byHand: true, note: 'Code would not read.' }, token.admin);
+
+      const h = await historyOf(id);
+      const marked = h.find(x => x.action === 'marked-used');
+      assert.ok(marked, 'marking by hand is recorded as a different thing from a scan');
+      assert.match(marked.note, /would not read/);
+      const [row] = await sql`select checked_in_by from public.bookings where id = ${id}`;
+      assert.equal(row.checked_in_by, people.admin, 'and says who did it');
+    });
+
+    await t.test('giving a room back says whether anybody came', async () => {
+      const { body } = await read('POST', '/bookings',
+        { room: 'r5', on: dayShift(today, 5), from: 600, to: 660, dept: 'Prayer' }, token.admin);
+      await read('POST', `/bookings/${body.booking.id}/release`, {}, token.admin);
+      const h = await historyOf(body.booking.id);
+      const gone = h.find(x => x.action === 'released');
+      assert.ok(gone);
+      assert.match(gone.note, /Nobody came/);
+    });
+
+    /* ----------------------------------------------------------- the record */
+
+    await t.test('the record is there to be read, by the right people', async () => {
+      const mine = await read('GET', `/bookings/${joys}/history`, null, token.leader);
+      assert.equal(mine.status, 200);
+      assert.ok(mine.body.history.length >= 3);
+      assert.equal(mine.body.history[0].action, 'created');
+      assert.ok(mine.body.history.every(e => e.by && e.role), 'every entry names somebody');
+
+      const office = await read('GET', `/bookings/${joys}/history`, null, token.owner);
+      assert.equal(office.status, 200);
+
+      const nosy = await read('GET', `/bookings/${joys}/history`, null, token.other);
+      assert.equal(nosy.status, 403, 'somebody else’s record is not theirs to read');
+    });
+
+    await t.test('the record only ever grows', async () => {
+      // That the API *cannot* rewrite this is proved in schema.test.js, which
+      // runs as the API's own limited database login and is refused. These
+      // tests run as the database owner, who can do anything, so the thing to
+      // check here is the shape: every action appends, and nothing replaces.
+      const h = await historyOf(joys);
+      assert.deepEqual(h.map(x => x.action), ['created', 'approved', 'changed'],
+        'each thing that happened is its own entry, in the order it happened');
+
+      await read('POST', `/bookings/${joys}/cancel`, { reason: 'Called off.' }, token.admin);
+      const after = await historyOf(joys);
+      assert.deepEqual(after.map(x => x.action), ['created', 'approved', 'changed', 'cancelled'],
+        'cancelling adds to the record rather than tidying it away');
+    });
+
+  } finally {
+    await church.close();
+  }
+});
+
+test('accepting an invite', { skip: skipWithoutPostgres }, async t => {
+  const church = await buildChurch(DB + '_inv');
+  const { sql, people } = church;
+  const c = caller(DB + '_inv');
+  const read = async (m, p, b, tk) => { const r = await c(api, m, p, b, tk); return { status: r.status, body: await r.json() }; };
+
+  const token = {};
+  for (const k of ['admin', 'leader', 'other', 'member']) token[k] = (await startSession(sql, people[k])).token;
+  const today = isoDay(new Date());
+
+  try {
+    const { body } = await read('POST', '/bookings',
+      { room: 'r2', on: dayShift(today, 2), from: 1140, to: 1260, dept: 'Youth' }, token.admin);
+    const id = body.booking.id;
+
+    await t.test('having the link is not enough; accepting is what names you', async () => {
+      const before = await read('POST', `/bookings/${id}/check-in`, {}, token.member);
+      assert.equal(before.status, 403, 'a stranger with the link cannot check the room in');
+
+      const accepted = await read('POST', `/bookings/${id}/accept-invite`, {}, token.member);
+      assert.equal(accepted.status, 200);
+
+      const [g] = await sql`select person_id from public.booking_guests where booking_id = ${id}`;
+      assert.equal(g.person_id, people.member);
+    });
+
+    await t.test('and being named on it is recorded', async () => {
+      const [ev] = await sql`select action, note from public.booking_events
+                              where booking_id = ${id} and note like '%accepted the invite%'`;
+      assert.ok(ev, 'somebody joining a booking is a change to it, and is written down');
+    });
+
+    await t.test('once named, they see the scan state the booker sees', async () => {
+      const s = await (await c(api, 'GET', '/state', null, token.member)).json();
+      const b = s.bookings.find(x => x.id === id);
+      assert.equal(b.mine, true, 'they are on the booking now');
+      assert.equal(b.by, 'Samuel Boateng', 'and may see whose it is');
+
+      const nosy = await (await c(api, 'GET', '/state', null, token.other)).json();
+      const theirs = nosy.bookings.find(x => x.id === id);
+      assert.equal(theirs.by, null, 'somebody who did not accept still sees nothing');
+    });
+
+    await t.test('accepting twice does not name them twice', async () => {
+      await read('POST', `/bookings/${id}/accept-invite`, {}, token.member);
+      const rows = await sql`select person_id from public.booking_guests where booking_id = ${id}`;
+      assert.equal(rows.length, 1);
+    });
+
+    await t.test('an invite to a meeting that has been and gone is no use', async () => {
+      const old = await read('POST', '/bookings',
+        { room: 'r5', on: dayShift(today, -3), from: 600, to: 700, dept: 'Prayer' }, token.admin);
+      const out = await read('POST', `/bookings/${old.body.booking.id}/accept-invite`, {}, token.member);
+      assert.equal(out.status, 409);
+    });
+  } finally {
+    await church.close();
+  }
+});

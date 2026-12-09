@@ -1,13 +1,22 @@
-/* Spurgeons Portal — screens. Every view is a pure function returning HTML. */
+/* Spurgeons Hub — screens. Every view is a pure function returning HTML. */
 
 /* nav items: [key, label, group]  — the group label starts a new section */
 /* No home page and no dashboard: signing in puts you on the screen you came
    for. Every role starts on the calendar of the week, which is also the one
    screen they can share with somebody who has no account.                   */
+/* Two ways of using the Hub, not four.
+ *
+ * Everybody who books a room wants the same thing, whether the church calls
+ * them a member, a group leader or a pastor: a room, on a day, for something.
+ * They all ask the office and the office answers. There was a member set of
+ * screens and a leader set, which meant the same job done two ways depending
+ * on a label — so they are one set now.
+ *
+ * The office is the exception, and the only one. An admin books outright,
+ * answers everybody else, and runs the building.
+ */
 const NAVS = {
-  member: [['myday','My day','Mine'],['calendar','My calendar'],['scan','Check in'],['ask','Request a room'],
-           ['rooms','Rooms','Rooms']],
-  leader: [['myday','My day','Mine'],['calendar','My calendar'],['mine','My bookings'],
+  person: [['myday','My day','Mine'],['calendar','My calendar'],['mine','My bookings'],
            ['book','Request a room'],['schedule','Scheduled plan'],['scan','Check in'],
            ['rooms','Rooms','Rooms']],
   admin:  [['calendar','Calendar','The building'],['register','Register'],['rooms','Rooms'],
@@ -38,7 +47,7 @@ const ICONS = {
 const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="' + (ICONS[k] || ICONS.rooms) + '"/></svg>';
 function navFor(){
-  const nav = NAVS[isAdmin() ? 'admin' : S.user.role === 'leader' ? 'leader' : 'member'];
+  const nav = NAVS[isAdmin() ? 'admin' : 'person'];
   // Check in is locked until one of your own meetings is open for it — for everybody
   if (!anyUnlocked()) return nav.filter(n => n[0] !== 'scan');
   return nav;
@@ -642,7 +651,7 @@ function shareCalendarHTML(){
   const url = calendarUrl(scope);
   const subject = mine ? 'My room bookings \u2014 Spurgeons Road' : 'Room calendar \u2014 Spurgeons Road';
   const body = (mine ? 'Here are the rooms I have booked this week.' :
-    'Here is the room calendar for Spurgeons Road, ' + CAL_WEEK[0].num + '\u2013' + CAL_WEEK[6].num +
+    'Here is the room calendar for Spurgeons Road, ' + calWeek()[0].num + '\u2013' + calWeek()[6].num +
     ' March.') + '\n\n' + url + '\n\nIt needs no account and it is read only.\n';
   return '<div class="card stack topline"><div class="row"><span class="eyebrow">Share this calendar</span>' +
     '<span class="spacer"></span><span class="pill flat">read only</span>' +
@@ -716,7 +725,7 @@ function viewCalendar(){
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
         '<p class="muted">Rooms you are given, and meetings somebody invites you to, show up here. ' +
         'Somebody else\u2019s booking never does.</p>' +
-        '<button class="btn" data-nav="' + (S.user.role === 'member' ? 'ask' : 'book') + '">Request a room</button></div>') +
+        '<button class="btn" data-nav="' + 'book' + '">Request a room</button></div>') +
     /* the sharing block is folded away until it is wanted \u2014 a page of bookings
        should be a page of bookings                                          */
     (S.showShare ? shareCalendarHTML() : '') +
@@ -731,7 +740,7 @@ function publicCalendarHTML(scope){
   return '<div class="row" style="margin-bottom:14px">' +
       '<img class="mark-block" src="kharis-logo.png" alt="">' +
       '<div style="flex:1 1 auto;min-width:0"><h1 style="font-size:1.4rem">Room calendar</h1>' +
-      '<p class="muted">Spurgeons Road \u00b7 ' + CAL_WEEK[0].num + '\u2013' + CAL_WEEK[6].num +
+      '<p class="muted">Spurgeons Road \u00b7 ' + calWeek()[0].num + '\u2013' + calWeek()[6].num +
       ' March \u00b7 ' + total + ' booking' + (total === 1 ? '' : 's') +
       (sc.kind === 'person' ? ' \u00b7 the meetings this link covers' : ' \u00b7 every room') + '</p></div></div>' +
     calendarGridHTML(sc, true) +
@@ -777,7 +786,7 @@ function bookingDetailHTML(b, isToday){
       row('Day', esc(b.when || longDate(S.regDay || TODAY_ISO))) +
       row('Time', hhmm(b.from) + ' – ' + hhmm(b.to) + ' <span class="dim">' +
           (Math.round((b.to - b.from) / 6) / 10) + ' hours</span>') +
-      row('Booked by', esc(b.by) + (who ? ' <span class="dim">' + esc(ROLE_LABEL[who.role].toLowerCase()) + '</span>' : '')) +
+      row('Booked by', esc(bookerName(b)) + (who ? ' <span class="dim">' + esc(ROLE_LABEL[who.role].toLowerCase()) + '</span>' : '')) +
       row('Holder of the meeting', b.holder ? esc(b.holder) : '') +
       row('Also named on it', (b.guests || []).length ? (b.guests || []).map(esc).join(', ') : '') +
       row('Mark', markPill(k)) +
@@ -871,8 +880,9 @@ function viewRegister(){
   // one block per person who booked something — nobody else appears
   const people = [];
   shown.forEach(b => {
-    let g = people.find(p => p.name === b.by);
-    if (!g){ g = { name:b.by, rows:[] }; people.push(g); }
+    const who = bookerName(b);
+    let g = people.find(p => p.name === who);
+    if (!g){ g = { name:who, rows:[] }; people.push(g); }
     g.rows.push(b);
   });
   const tally = (rows, k) => rows.filter(b => markFor(b) === k).length;
@@ -882,7 +892,7 @@ function viewRegister(){
     const att = tally(g.rows,'attended'), late = tally(g.rows,'late'), abs = tally(g.rows,'absent');
     return '<div class="regblock">' +
       '<div class="regwho"><span class="avatar sm">' +
-        esc(g.name.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase()) + '</span>' +
+        esc(initialsOf(g.name)) + '</span>' +
         '<b>' + esc(g.name) + '</b><span class="spacer"></span>' +
         (att  ? '<span class="chip ok">' + att  + ' attended</span>' : '') +
         (late ? '<span class="chip warn">' + late + ' late</span>' : '') +
@@ -1066,7 +1076,7 @@ function viewSchedule(){
           'placeholder="Youth, Alpha, a term of Bible study\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
         '<label class="field">Weeks<input id="p-weeks" type="number" min="1" max="26" value="' + f.weeks + '"></label>' +
       '</div>' + datalistsHTML() +
-      '<p class="dim">Starts ' + esc(f.weekday) + ' ' + occurrenceDate(f.startDay, 0) + '. ' +
+      '<p class="dim">Starts ' + esc(f.weekday) + ' ' + longDate(f.startDate || planStart()) + '. ' +
       esc(room.name) + ' is ' + esc(mayLine(room).toLowerCase()) +
       (needsApproval() ? '. The plan goes to an admin, like every other booking.' : '.') + '</p>' +
       '<button class="btn" id="btn-checkplan">Check every week</button></div>' +
@@ -1214,7 +1224,7 @@ function viewInvite(){
         '<span class="chiprow"><span class="chip">Up to ' + room.seats + ' people</span>' +
         (room.facilities && room.facilities !== '—' ? '<span class="chip">' + esc(room.facilities) + '</span>' : '') +
         '</span>' +
-        '<span class="muted">Booked by ' + esc(b.by) + '. On the day, whoever is there scans the code by the ' +
+        '<span class="muted">Booked by ' + esc(bookerName(b)) + '. On the day, whoever is there scans the code by the ' +
         'door and the room shows as in use to the whole church.</span>' +
       '</span></div>' +
       (!S.user

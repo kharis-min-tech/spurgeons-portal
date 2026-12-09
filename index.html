@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Spurgeons Portal</title>
-<meta name="description" content="Kharis Seats — book a church room online, and know whether it was really used.">
+<title>Spurgeons Hub</title>
+<meta name="description" content="Spurgeons Hub — book a church room online, and know whether it was really used.">
 <link rel="icon" href="kharis-logo.png">
 <link rel="stylesheet" href="assets/app.css">
 </head>
@@ -17,30 +17,30 @@
   <div class="signin-card">
     <img src="kharis-logo.png" alt="">
     <div>
-      <h1>Spurgeons Portal</h1>
+      <h1>Spurgeons Hub</h1>
       <p class="muted" id="signin-sub">Sign in to see the rooms. Every booking — a member’s,
         a leader’s, a pastor’s — waits for the church office to say yes.</p>
     </div>
 
     <div id="step-email" class="stack">
-      <label class="field" style="text-align:left">Email or mobile
-        <input id="in-email" type="text" placeholder="you@kharis.org" autocomplete="username" inputmode="email">
-      </label>
-      <button class="btn wide" id="btn-send">Continue</button>
-      <p class="dim">No password to remember. Admins get a password and a second step.</p>
-      <div class="demobox">
-        <b>Demo accounts</b>
-        <span class="muted" style="font-size:.84rem">One for each role, to show anybody round the portal.</span>
-        <div class="demolist">
-          <button class="demorow" data-demo="demo@kharis.org"><span class="dr"><b>Group leader</b>
-            <code>demo@kharis.org</code></span><span class="go">&rsaquo;</span></button>
-          <button class="demorow" data-demo="member@kharis.org"><span class="dr"><b>Member</b>
-            <code>member@kharis.org</code></span><span class="go">&rsaquo;</span></button>
-          <button class="demorow" data-demo="admin@kharis.org"><span class="dr"><b>Admin</b>
-            <code>admin@kharis.org</code> <span class="dim">password <b>demo</b></span></span><span class="go">&rsaquo;</span></button>
-        </div>
+      <!-- Hidden until the Hub has been told where iKharis is. A button that
+           goes nowhere is worse than no button. -->
+      <button class="btn wide" id="btn-kharis" hidden>Sign in with Kharis</button>
+
+      <!-- The second way in, kept out of the way until somebody asks for it.
+           Most people sign in with Kharis; the ones who need this know they
+           do. If the Hub cannot reach iKharis the box below opens by itself,
+           because a screen with one button that goes nowhere is a locked
+           door. -->
+      <button class="btn ghost sm" id="btn-usecode" hidden>or use your email address</button>
+
+      <div id="by-code" class="stack" hidden>
+        <label class="field" style="text-align:left">Email or mobile
+          <input id="in-email" type="text" placeholder="you@kharis.org" autocomplete="username" inputmode="email">
+        </label>
+        <button class="btn wide" id="btn-send">Continue</button>
+        <button class="btn ghost sm faint" id="btn-backtokharis">&lsaquo; Back</button>
       </div>
-      <p class="dim">Every other address is a real account, and is refused until it is on the church’s own list.</p>
     </div>
 
     <div id="step-code" class="stack" hidden>
@@ -58,6 +58,8 @@
         <button class="btn ghost sm" id="btn-again">Didn't get it? Send again</button>
         <button class="btn ghost sm" data-signinback="1">Use a different address</button>
       </div>
+      <p class="dim">Nothing arriving? You may not have an account here yet.
+        Go back and sign in with Kharis — that sets one up.</p>
     </div>
 
     <div id="step-pass" class="stack" hidden>
@@ -70,7 +72,7 @@
     </div>
 
     <div id="signin-msg"></div>
-    <p class="dim">Spurgeons Road · Kharis Christian Centre</p>
+    <p class="dim">Spurgeons Road · Kharis Ministries</p>
   </div>
 </section>
 
@@ -83,7 +85,7 @@
     </button>
     <div class="brand">
       <img src="kharis-logo.png" alt="">
-      <div><b>Spurgeons Portal</b><small>Kharis Seats</small></div>
+      <div><b>Spurgeons Hub</b><small>Kharis Ministries</small></div>
     </div>
     <div class="spacer"></div>
     <span class="pill flat" id="daychip"></span>
@@ -123,7 +125,7 @@
   <div class="pubcal-in" id="cal-body"></div>
   <div class="row" style="margin-top:18px">
     <button class="btn ghost sm" id="btn-closecal">Close</button>
-    <span class="dim">Kharis Seats · read-only calendar link</span>
+    <span class="dim">Spurgeons Hub · read-only calendar link</span>
   </div>
 </section>
 
@@ -132,6 +134,7 @@
 
 <script src="assets/vendor/qrcode.min.js"></script>
 <script src="assets/vendor/jsQR.js"></script>
+<script src="assets/api.js"></script>
 <script src="assets/data.js"></script>
 <script src="assets/views.js"></script>
 <script src="assets/app.js"></script>

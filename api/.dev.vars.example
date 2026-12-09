@@ -1,0 +1,16 @@
+# Copy this file to .dev.vars and put the real values in.
+# .dev.vars is ignored by git and never leaves this machine.
+#
+# Where to find it:
+#   Supabase > Kharis Digital > Connect (top of the page) > Transaction pooler
+#
+# Use the TRANSACTION POOLER string (port 6543), not the direct one. It looks
+# like this, with your own project and region in it:
+#
+#   postgresql://postgres.abcdefgh:PASSWORD@aws-0-eu-west-2.pooler.supabase.com:6543/postgres
+#
+# If you do not know the password, Supabase can give you a new one:
+#   Settings > Database > Reset database password
+# Nothing is using it yet, so resetting it now breaks nothing.
+
+SEATS_DATABASE_URL="postgresql://postgres.PROJECT:PASSWORD@aws-0-eu-west-2.pooler.supabase.com:6543/postgres"

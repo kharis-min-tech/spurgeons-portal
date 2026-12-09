@@ -1,6 +1,6 @@
-# Spurgeons Portal
+# Spurgeons Hub
 
-The web  for **Kharis Seats** — book a church room online, and know whether it was really used.
+The web  for **Spurgeons Hub** — book a church room online, and know whether it was really used.
 Runs locally. Nothing is published online.
 
 ## How it looks
@@ -366,7 +366,7 @@ wall-clock, so it is worked out again from the booking.
 building back the way it was delivered. That is the only way to lose what you have done, and it asks
 first.
 
-When the Seats API exists this all moves there and the browser store goes; until then it is what makes
+When the Hub API exists this all moves there and the browser store goes; until then it is what makes
 the prototype behave like a real thing rather than a slideshow.
 
 ## The type
@@ -494,11 +494,11 @@ send is written out in full and filed against the person it went to — the book
 check-in, the warning, the release, the request and its answer.
 
 There is no mail server behind a local page, so nothing is actually sent: the text is built exactly as it
-would go out, which is what the Seats API will send at stage 2. The admin's note on a request travels
+would go out, which is what the Hub API will send at stage 2. The admin's note on a request travels
 into that email **word for word**.
 
 ## Still to build
 
-This is the front end only. Every rule in it has to be written again in the Seats API
+This is the front end only. Every rule in it has to be written again in the Hub API
 before go-live — that is the whole point of *all logic lives in the API*. See the knowledge
 base at `~/Documents/Kharis Knowledge Base` for the build order.

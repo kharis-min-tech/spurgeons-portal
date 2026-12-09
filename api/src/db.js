@@ -1,0 +1,201 @@
+/* Spurgeons Hub — the way in to the database.
+ *
+ * One place that knows how to open a connection, and one place that turns a
+ * refusal from Postgres into a sentence a person can read. Nothing else in the
+ * API talks to postgres.js directly.
+ */
+
+import postgres from 'postgres';
+
+/* A booking is a date and two local times, not an instant: Room 2 at 19:00 is
+ * 19:00 whether or not the clocks have gone back. Left alone, the driver turns
+ * a DATE into a JavaScript Date, which is an instant, and then the answer
+ * depends on where the reader is standing. Kept as text, '2026-03-11' stays
+ * '2026-03-11' from the database to the screen.
+ *
+ * Exported so that anything else opening a connection — the tests — sees the
+ * same shapes the portal does. Two different ideas of what a date is, in one
+ * codebase, is how a booking ends up on the wrong day. */
+export const PLAIN_DAYS_AND_TIMES = {
+  date: { to: 1082, from: [1082], serialize: x => x, parse: x => x },
+  time: { to: 1083, from: [1083], serialize: x => x, parse: x => x },
+};
+
+/* Open a connection for one request.
+ *
+ * Supabase puts a pooler in front of Postgres, and we go through it rather
+ * than straight at the database. A Worker can be running in dozens of places
+ * at once; without the pooler those would be dozens of real connections and
+ * the database would fall over long before the church noticed.
+ *
+ * Two settings are not optional in front of that pooler:
+ *
+ *   prepare: false  — the pooler hands a different connection to the next
+ *                     query, so a statement prepared on one is missing on the
+ *                     next. Leaving this on gives 'prepared statement does not
+ *                     exist' under load and never in testing.
+ *   max: 1          — one connection per request. The pooler does the sharing;
+ *                     a pool inside a pool only wastes connections.
+ *
+ * The caller must close it. `withDb` below does that, so use that instead.
+ */
+export function openDb(env) {
+  const url = env.SEATS_DATABASE_URL;
+  if (!url) throw new Error('SEATS_DATABASE_URL is not set on this Worker.');
+
+  return postgres(url, {
+    prepare: false,
+    max: 1,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    // Dates stay dates. See PLAIN_DAYS_AND_TIMES above.
+    types: PLAIN_DAYS_AND_TIMES,
+    onnotice: () => {},
+  });
+}
+
+/* Run some work against the database and always close afterwards.
+ *
+ * `ctx` is the Worker's execution context. Closing is handed to it so the
+ * answer goes back to the screen without waiting for the socket to shut.
+ */
+export async function withDb(env, ctx, work) {
+  const sql = openDb(env);
+  try {
+    return await work(sql);
+  } finally {
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(sql.end({ timeout: 5 }));
+    else await sql.end({ timeout: 5 });
+  }
+}
+
+/* What the database refused, in the church's own words.
+ *
+ * Every rule worth stating lives in the schema as a named constraint. When one
+ * fires, the person booking should be told what happened in the building, not
+ * shown the name of a constraint. Anything not named here is a fault in the
+ * API, not something the person did, and is reported as one.
+ */
+const REFUSALS = {
+  bookings_no_double_booking:
+    'That room is already taken for part of that time.',
+  bookings_ends_after_start:
+    'The finish time has to be after the start time.',
+  requests_ends_after_start:
+    'The finish time has to be after the start time.',
+  recurring_ends_after_start:
+    'The finish time has to be after the start time.',
+  recurring_start_matches_weekday:
+    'The first date is not the weekday the plan is for.',
+  bookings_in_use_needs_checkin:
+    'A room cannot be in use until somebody has checked in.',
+  bookings_pending_has_no_checkin:
+    'A booking still waiting for an answer cannot be checked into.',
+  bookings_series_week_paired:
+    'A week of a plan has to belong to a plan.',
+  bookings_approval_paired:
+    'An approval has to say who gave it and when.',
+  requests_names_a_room:
+    'The request has to name a room.',
+  requests_ruling_paired:
+    'An answer has to say who gave it and when.',
+  requests_answered_has_ruling:
+    'An answered request has to say who answered it.',
+  booking_events_has_a_subject:
+    'Something happened, but not to any booking or request.',
+  departments_name_key:
+    'There is already a department with that name.',
+  branches_name_key:
+    'There is already a branch with that name.',
+  rooms_slug_key:
+    'There is already a room with that short name.',
+  people_email_key:
+    'Somebody is already using that email address.',
+  people_ikharis_key:
+    'That iKharis account is already linked to somebody else.',
+  booking_guests_pkey:
+    'They are already named on that booking.',
+
+  // Signing in.
+  people_password_is_for_admins:
+    'Only an admin or an owner has a password. Everybody else signs in with a code.',
+  people_password_paired:
+    'A password has to say when it was set.',
+  auth_codes_expires_after_making:
+    'A code has to last longer than no time at all.',
+  sessions_ending_paired:
+    'A sign-in that ended has to say why.',
+  sessions_expires_after_making:
+    'A sign-in has to last longer than no time at all.',
+  sessions_token_hash_key:
+    'That sign-in already exists.',
+  emails_kind_check:
+    'The portal has no template for that kind of email.',
+
+  // Signing in with iKharis.
+  people_ikharis_linked_paired:
+    'A link to iKharis has to say when it was made.',
+  sso_handshakes_state_key:
+    'That sign-in has already been started.',
+  sso_handshakes_expires_after_making:
+    'A sign-in has to last longer than no time at all.',
+  sso_handshakes_one_ending:
+    'A sign-in either worked or it did not, never both.',
+  room_photos_is_a_picture:
+    'A room photograph has to be a picture.',
+  people_barring_paired:
+    'Barring somebody has to say who did it.',
+  people_barred_cannot_sign_in:
+    'Somebody who has been barred cannot be signed in at the same time.',
+};
+
+/* Turn a postgres.js error into something to send back.
+ *
+ * Returns { status, message } — 409 when the church's own rules refused it,
+ * 500 when the API asked for something impossible.
+ */
+export function explainRefusal(err) {
+  const name = err && (err.constraint_name || err.constraint);
+
+  /* A table that is not there means a migration has not been run. That is a
+     setting-up job, not a fault in the portal, and saying 'something went
+     wrong at our end' sends whoever is looking at it hunting in the wrong
+     place. Say which piece is missing. */
+  /* 42P01 is a table that is not there, 42703 a column. Both mean the same
+     thing in practice: a migration has not been run. They are different codes
+     because a half-applied set of migrations usually trips the column one
+     first — the table exists, but something newer added a field to it. */
+  if (err && (err.code === '42P01' || err.code === '42703')) {
+    const m = /relation "([a-z_.]+)" does not exist/i.exec(String(err.message || ''))
+           || /column ([a-z_.]+) does not exist/i.exec(String(err.message || ''))
+           || /column "([a-z_.]+)"/i.exec(String(err.message || ''));
+    return {
+      status: 503,
+      message: 'The portal is not finished being set up. A database step is ' +
+               'still to be run' + (m ? ` — nothing has made "${m[1]}" yet` : '') + '.',
+      setup: true,
+    };
+  }
+  if (err && err.code === '42501') {
+    return { status: 503,
+             message: 'The portal is not allowed to do that in the database yet. ' +
+                      'A permissions step is still to be run.',
+             setup: true };
+  }
+  if (name && REFUSALS[name]) {
+    return { status: 409, message: REFUSALS[name], rule: name };
+  }
+  // 23xxx is Postgres saying 'that breaks a rule'. If we get one we have not
+  // named, the schema has a rule the API never learned to explain.
+  if (err && typeof err.code === 'string' && err.code.startsWith('23')) {
+    return {
+      status: 409,
+      message: 'The portal cannot do that.',
+      rule: name || err.code,
+      unnamed: true,
+    };
+  }
+  return { status: 500, message: 'Something went wrong at our end.' };
+}
+
+export { REFUSALS };

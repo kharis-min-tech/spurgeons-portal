@@ -1,24 +1,31 @@
-/* Spurgeons Portal — data layer.
+/* Spurgeons Hub — data layer.
    One sample Wednesday (11 March) so every role is looking at the same bookings. */
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 const S = {
+  /* These four come from the church's own settings when the portal loads.
+     The numbers here are only what to draw with before the first answer
+     arrives, which is a fraction of a second. */
   graceMin: 15,            // the grace period the church sets — admin can change it
   openEarlyMin: 5,         // check-in opens this many minutes before the start
   remindMin: 60,           // how long before the start the reminder email goes out
-  now: 11 * 60 + 5,        // 11:05 on the sample day
-  todayNum: 11,            // and the 11th of March, for anything counted in days
+  requestKeepDays: 14,     // how long an answered request is kept
+  now: 0,                  // minutes since midnight, where the church is
+  todayNum: 0,             // the day of the month, for anything counted in days
   regDay: null,            // which day the register is showing (null = today)
   pickMonth: null,         // which month the date picker is open on
-  dayLabel: 'Wednesday 11 March',
+  dayLabel: '',            // today, written out
   user: null,              // the signed-in account
   uid: 100,
+  loading: false,          // waiting on the API
+  problem: null,           // what the API last said went wrong
   // what the two booking forms start out holding
-  form: { room:'r2', day:'Wednesday 11 March', from:'19:00', to:'21:00', dept:'Youth', holder:'', repeat:false },
-  ask:  { room:'r2', typedRoom:'', day:'Saturday 14 March', from:'10:00', to:'12:00',
+  form: { room:'', day:'', from:'19:00', to:'21:00', dept:'', holder:'', repeat:false },
+  ask:  { room:'', typedRoom:'', day:'', from:'10:00', to:'12:00',
           dept:'', holder:'', detail:'' },
-  plan: { room:'r5', weekday:'Wednesday', from:'18:00', to:'20:00', dept:'Youth', weeks:6, startDay:11, preview:null },
+  plan: { room:'', weekday:'Wednesday', from:'18:00', to:'20:00', dept:'', weeks:6,
+          startDay:null, preview:null },
   // the long lists are filtered and paged, because a real building has hundreds
   reg: { q:'', mark:'', room:'', limit:40 },
   calDay: null,            // which week the calendar is showing (null = this one)
@@ -35,28 +42,15 @@ function filterBookings(list, f){
     if (f.room && b.room !== f.room) return false;
     if (f.mark && markFor(b) !== f.mark) return false;
     if (!q) return true;
-    return (roomById(b.room).name + ' ' + b.dept + ' ' + b.by + ' ' + hhmm(b.from) + ' ' +
+    return ((roomById(b.room) || {}).name + ' ' + b.dept + ' ' + bookerName(b) + ' ' + hhmm(b.from) + ' ' +
             '').toLowerCase().indexOf(q) >= 0;
   });
 }
 
-/* ---- accounts that can actually sign in ---------------------------------- */
-/* One demo account for showing the portal to anybody. Everything else is a real
-   account and is refused until an Owner adds it on the People screen.          */
-const ACCOUNTS = [
-  { email:'demo@kharis.org',   name:'Demo Leader', role:'leader', depts:['Youth','Alpha','Prayer'],
-    method:'code', demo:true },
-  { email:'member@kharis.org', name:'Demo Member', role:'member', depts:[],
-    method:'code', demo:true },
-  { email:'admin@kharis.org',  name:'Demo Admin',  role:'admin',  depts:[],
-    method:'password', password:'demo', demo:true },
-  /* The owner's own account. The password here is a placeholder, because this
-     code is public — the real one lives in Kharis Login, not in a file.     */
-  { email:'tech@kharis.org',   name:'Ruth Hilary', role:'owner',  depts:[],
-    method:'password', password:'change-me' }
-];
-const accountFor = email => ACCOUNTS.find(a => a.email.toLowerCase() === String(email).trim().toLowerCase());
-
+/* ---- who is signed in ----------------------------------------------------
+   There is no list of accounts here any more, and there are no demo accounts
+   with passwords in a public file. Who may sign in, and how, is the church's
+   own People screen, kept in the database and answered by the Hub API.    */
 const ROLE_LABEL = { member:'Member', leader:'Group leader', admin:'Admin', owner:'Owner' };
 const isAdmin = () => S.user && (S.user.role === 'admin' || S.user.role === 'owner');
 const isLeader = () => S.user && (S.user.role === 'leader' || isAdmin());
@@ -65,13 +59,8 @@ const isLeader = () => S.user && (S.user.role === 'leader' || isAdmin());
    The real list, as the church keeps it. An admin ticks whichever of these run
    a room; anything the list does not cover can be written in and is kept with
    the rest from then on.                                                     */
-const DEPARTMENTS = [
-  'Administration', "Children's Department", 'Design', 'Drama', 'Hospitality',
-  'Host Team', 'Tech Team', 'Guest Relations Team', 'Production', 'Music',
-  'Follow Up', 'New Believers', 'Evangelism', 'Sanctuary Keepers', 'Set-up',
-  'Social Media', 'Sound', 'Uniform', 'Ushers', 'Welfare',
-  'Photography', 'K-Music', 'Security', 'Spoken Word'
-];
+let DEPARTMENTS = [];                       // the church's own list, from the API
+let BRANCHES = [];                          // groups who travel in to meet, from the API
 let EXTRA_DEPTS = [];                       // ones somebody wrote in
 /* Every department the portal knows: the church's list, anything written in,
    and anything a room already carries — so opening the picker can never lose
@@ -95,55 +84,21 @@ function noteDepartment(name){
 }
 
 /* ---- rooms --------------------------------------------------------------- */
-let ROOMS = [
-  { id:'main', name:'Main Hall', seats:300, facilities:'sound, screen', may:'admins' },
-  { id:'r2',   name:'Room 2',    seats:40,  facilities:'screen',        may:'any'    },
-  { id:'r4',   name:'Room 4',    seats:30,  facilities:'—',             may:["Children's Department", 'Music'] },
-  { id:'hb',   name:'Hall B',    seats:120, facilities:'sound',         may:'any'    },
-  { id:'r5',   name:'Room 5',    seats:15,  facilities:'—',             may:'any'    }
-];
+let ROOMS = [];                             // the building, from the API
+
 /* House rule: nothing is booked until the office says yes — a member's room,
    a group leader's, a pastor's. An admin is the office, so an admin's own
    booking is approved as it is made, and their name is on the decision.     */
 const needsApproval = () => !isAdmin();
 const roomById = id => ROOMS.find(r => r.id === id);
 
-/* ---- today's bookings ---------------------------------------------------- */
-/* status: booked | in-use | released | pending   */
-let BOOKINGS = [
-  { id:1,  room:'r5',   from:450, to:540,  dept:'Prayer', by:'Esther Nwosu',   status:'in-use', checkInAt:452 },
-  { id:2,  room:'main', from:540, to:600,  dept:'Setup',  by:'Samuel Boateng', status:'in-use', checkInAt:562 },
-  { id:3,  room:'r4',   from:540, to:630,  dept:'Kids',   by:'Daniel Okoro',   status:'released' },
-  { id:4,  room:'r2',   from:510, to:600,  dept:'Choir',  by:'Mary Thompson',  status:'in-use', checkInAt:513 },
-  { id:5,  room:'hb',   from:540, to:630,  dept:'Alpha',  by:'Demo Leader',   status:'released' },
-  { id:6,  room:'main', from:600, to:690,  dept:'Kids',   by:'Daniel Okoro',   status:'in-use', checkInAt:609 },
-  { id:7,  room:'r2',   from:600, to:720,  dept:'Alpha',  by:'Demo Leader',   status:'in-use', checkInAt:601, holder:'Joy Mensah' },
-  { id:8,  room:'r4',   from:660, to:720,  dept:'Prayer', by:'Demo Leader',   status:'booked'   },
-  { id:9,  room:'hb',   from:660, to:780,  dept:'Youth',  by:'Joy Mensah',     status:'in-use', checkInAt:663 },
-  { id:10, room:'r5',   from:720, to:810,  dept:'Kids',   by:'Daniel Okoro',   status:'booked'   },
-  { id:11, room:'r2',   from:840, to:960,  dept:'Kids',   by:'Daniel Okoro',   status:'booked'   },
-  { id:12, room:'main', from:1140,to:1230, dept:'Prayer', by:'Esther Nwosu',   status:'booked'   },
-  { id:13, room:'r2',   from:1140,to:1260, dept:'Choir',  by:'Mary Thompson',  status:'booked'   },
-  { id:14, room:'hb',   from:1140,to:1260, dept:'Youth',  by:'Demo Leader',   status:'booked', repeat:'weekly' },
-  { id:15, room:'r5',   from:670, to:715,  dept:'Bible study', by:'Demo Member', status:'booked', fromRequest:35 }
-];
-
-/* bookings on the other days of the week — what the calendar is made of */
-let LATER = [
-  { id:20, when:'Friday 13 March',  from:1080, to:1200, room:'hb', dept:'Choir', status:'pending', by:'Demo Leader' },
-  { id:21, when:'Saturday 14 March',from:540,  to:660,  room:'r4', dept:'Kids',  status:'booked',  by:'Demo Leader', repeat:'weekly' },
-  { id:22, when:'Monday 9 March',    from:600,  to:720,  room:'r2',   dept:'Prayer',       status:'booked', by:'Esther Nwosu' },
-  { id:23, when:'Monday 9 March',    from:1140, to:1260, room:'hb',   dept:'Alpha',        status:'booked', by:'Demo Leader' },
-  { id:24, when:'Tuesday 10 March',  from:600,  to:720,  room:'r4',   dept:'Kids',         status:'booked', by:'Daniel Okoro' },
-  { id:25, when:'Tuesday 10 March',  from:1140, to:1290, room:'main', dept:'Choir',        status:'booked', by:'Mary Thompson' },
-  { id:26, when:'Thursday 12 March', from:660,  to:780,  room:'r5',   dept:'Bible study',  status:'booked', by:'Demo Member' },
-  { id:27, when:'Thursday 12 March', from:1080, to:1260, room:'hb',   dept:'Youth',        status:'booked', by:'Joy Mensah' },
-  { id:28, when:'Friday 13 March',   from:600,  to:690,  room:'r4',   dept:'Setup',        status:'booked', by:'Samuel Boateng' },
-  { id:29, when:'Saturday 14 March', from:840,  to:1020, room:'main', dept:'Wedding rehearsal', status:'booked', by:'Samuel Boateng' },
-  { id:40, when:'Sunday 15 March',   from:540,  to:780,  room:'main', dept:'Service',      status:'booked', by:'Samuel Boateng' },
-  { id:41, when:'Sunday 15 March',   from:600,  to:720,  room:'r4',   dept:'Kids',         status:'booked', by:'Daniel Okoro' },
-  { id:42, when:'Sunday 15 March',   from:600,  to:720,  room:'r2',   dept:'Youth',        status:'booked', by:'Joy Mensah' }
-];
+/* ---- bookings ------------------------------------------------------------
+   status: pending | booked | in-use | released | cancelled
+   BOOKINGS is today's; LATER is every other day the portal has been told
+   about. Both are filled by the API and neither is written to directly —
+   every change goes to the API and the building is asked for again.        */
+let BOOKINGS = [];
+let LATER = [];
 
 /* ---- requests ------------------------------------------------------------
    A member cannot book a room. They ask for one, say what it is for in their
@@ -155,50 +110,30 @@ const REQ = {
   approved:   { label:'Approved',  tone:'free', icon:'tick'  },
   declined:   { label:'Declined',  tone:'gone', icon:'cross' }
 };
-let REQUESTS = [
-  { id:30, room:'hb', when:'Saturday 14 March', from:840,  to:1020, dept:'Youth', by:'Joy Mensah',
-    status:'processing', detail:'Youth social before the evening service.', note:'' },
-  { id:31, room:'hb', when:'Saturday 14 March', from:900,  to:1080, dept:'Choir', by:'Mary Thompson',
-    status:'processing', detail:'Rehearsal for the Christmas service.', note:'' },
-  { id:32, room:'r2', when:'Saturday 14 March', from:600,  to:720,  dept:"Men's breakfast", by:'Demo Member',
-    status:'processing', holder:'Demo Member',
-    detail:'About fifteen of us, once a month. We bring our own food and clear up afterwards.', note:'' },
-  { id:35, room:'r5', when:'Wednesday 11 March', from:670, to:715, dept:'Bible study', by:'Demo Member',
-    status:'approved', holder:'Demo Member', detail:'Eight or nine of us, straight after the Alpha course.',
-    note:'Yes, Room 5 is yours. The key is on the hook in the office.', ruledBy:'Samuel Boateng',
-    ruledDay:11 },
-  { id:34, room:'main', when:'Sunday 15 March', from:840, to:960, dept:'Baby shower', by:'Esther Nwosu',
-    status:'waiting', detail:'For my daughter, about forty people.',
-    note:'Main Hall is held for the service until the trustees decide. I will come back to you on Monday.',
-    ruledBy:'Samuel Boateng' },
-  { id:33, room:'r5', when:'Friday 13 March',   from:1140, to:1260, dept:'Bible study', by:'Demo Member',
-    status:'approved', holder:'Demo Member', detail:'A small group, eight or nine people.',
-    note:'Yes, that is fine. Speak to Samuel about the key on the night.', ruledBy:'Samuel Boateng',
-    ruledDay:10 },
-  /* answered three weeks ago — the portal drops this one on its own */
-  { id:36, room:'r2', when:'Wednesday 18 February', from:600, to:720, dept:'Toddler group', by:'Mary Thompson',
-    status:'approved', detail:'Our usual Wednesday morning.', note:'Yes, as always.',
-    ruledBy:'Samuel Boateng', ruledDay:-7 }
-];
+let REQUESTS = [];                          // from the API
+
 /* An answered request is kept for a fortnight and then goes, for good. The
    booking it made is the record; the request is just the conversation that
    led to it, and nobody needs a year of those on their screen. One still
    waiting, or on the waiting list, is live and stays until it is answered. */
+/* How long an answered request is kept. The church sets it on Door codes;
+   this is only what to assume before the first answer arrives. */
 const REQUEST_KEEP_DAYS = 14;
-const MARCH_DAYS = 31;
-function dayNumberOf(label){
-  const m = /(\d+)\s+(March|April)/.exec(String(label || ''));
-  if (!m) return null;
-  return +m[1] + (m[2] === 'April' ? MARCH_DAYS : 0);
+/* How many days ago a request was answered. Every request carries a real
+   date now, so there is no month arithmetic to get wrong. */
+function dayNumberOf(iso){
+  if (!iso) return null;
+  return Math.round(dateOf(iso) / 86400000);
 }
 const answered = q => q.status === 'approved' || q.status === 'declined';
 function requestAge(q){
-  const ruled = q.ruledDay != null ? q.ruledDay : dayNumberOf(q.when);
-  return ruled == null ? 0 : S.todayNum - ruled;
+  const ruled = dayNumberOf(q.ruledAt || q.on);
+  const today = dayNumberOf(TODAY_ISO);
+  return ruled == null || today == null ? 0 : today - ruled;
 }
 function pruneRequests(){
   const before = REQUESTS.length;
-  REQUESTS = REQUESTS.filter(q => !answered(q) || requestAge(q) <= REQUEST_KEEP_DAYS);
+  REQUESTS = REQUESTS.filter(q => !answered(q) || requestAge(q) <= (S.requestKeepDays || REQUEST_KEEP_DAYS));
   return before - REQUESTS.length;
 }
 
@@ -218,7 +153,11 @@ function reqPill(status){
    The sample day is Wednesday 11 March 2026. Everything the portal keeps is
    dated, so the register can be asked for any day there has ever been one —
    yesterday, last month, last March.                                        */
-const TODAY_ISO = '2026-03-11';
+/* Today, and the year we are in, as the church's own clock has it. Set from
+   the API when the portal loads; a date is never worked out from the browser's
+   own clock, because a laptop with the wrong date would book the wrong day. */
+let TODAY_ISO = '';
+let THIS_YEAR = new Date().getFullYear();
 const WDAY = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const pad2 = n => String(n).padStart(2, '0');
 const isoOf = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
@@ -232,7 +171,7 @@ const shiftIso = (iso, days) => {
 function longDate(iso){
   const d = dateOf(iso);
   return WDAY[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] +
-         (d.getFullYear() !== dateOf(TODAY_ISO).getFullYear() ? ' ' + d.getFullYear() : '');
+         (d.getFullYear() !== THIS_YEAR ? ' ' + d.getFullYear() : '');
 }
 const shortDate = iso => { const d = dateOf(iso); return d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0,3); };
 function isoFromLabel(label){
@@ -241,21 +180,19 @@ function isoFromLabel(label){
   if (!m) return null;
   const mi = MONTHS.findIndex(x => x.toLowerCase() === m[2].toLowerCase());
   if (mi < 0) return null;
-  return dateOf(TODAY_ISO).getFullYear() + '-' + pad2(mi + 1) + '-' + pad2(+m[1]);
+  return THIS_YEAR + '-' + pad2(mi + 1) + '-' + pad2(+m[1]);
 }
 
 /* ---- the week the calendar shows ----------------------------------------
-   One sample week with Wednesday 11 March in the middle of it.             */
-const CAL_WEEK = [
-  { key:'Mon', num:9,  label:'Monday 9 March' },
-  { key:'Tue', num:10, label:'Tuesday 10 March' },
-  { key:'Wed', num:11, label:'Wednesday 11 March' },
-  { key:'Thu', num:12, label:'Thursday 12 March' },
-  { key:'Fri', num:13, label:'Friday 13 March' },
-  { key:'Sat', num:14, label:'Saturday 14 March' },
-  { key:'Sun', num:15, label:'Sunday 15 March' }
-];
-const DAYS = CAL_WEEK.map(d => d.key);
+   Whichever week today falls in, Monday first.                            */
+function calWeek(iso){
+  return weekOf(iso || TODAY_ISO).map(day => {
+    const d = dateOf(day);
+    return { key: WDAY[d.getDay()].slice(0,3), num: d.getDate(),
+             iso: day, label: longDate(day) };
+  });
+}
+const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
 /* Everything on one day, whichever list it is being kept in. */
 function calendarEntries(label){
@@ -265,76 +202,36 @@ function calendarEntries(label){
   return out.sort((a, b) => a.from - b.from || a.room.localeCompare(b.room));
 }
 
-/* ---- the building's history ---------------------------------------------
-   A church that has been running for a year has a year of bookings behind it,
-   and the register is where somebody goes to look one up. This is that year:
-   worked out from the date rather than stored, so it is the same every time
-   the portal starts and costs nothing to keep.                             */
-let DELETED = {};
-const HISTORY_DAYS = 400;
-const HIST_ROOMS = ['main','r2','r4','hb','r5'];
-const HIST_DEPTS = ['Kids','Youth','Choir','Prayer','Alpha','Setup','Bible study','Men\u2019s breakfast'];
-const HIST_WHO   = ['Daniel Okoro','Mary Thompson','Joy Mensah','Esther Nwosu','Demo Leader','Samuel Boateng'];
-function histSeed(iso, n){
-  let h = 2166136261;
-  const seed = iso + '|' + n;
-  for (let i = 0; i < seed.length; i++){ h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return (h >>> 0);
-}
-/* What was booked on a day gone by. Sundays are busy, Mondays are quiet. */
-function historyFor(iso){
-  const d = dateOf(iso);
-  const dow = d.getDay();
-  const how = dow === 0 ? 5 : dow === 3 ? 4 : dow === 6 ? 3 : dow === 1 ? 1 : 2;
-  const out = [];
-  for (let n = 0; n < how; n++){
-    const h = histSeed(iso, n);
-    const room = HIST_ROOMS[(h >>> 2) % HIST_ROOMS.length];
-    const start = 540 + ((h >>> 5) % 11) * 60;              // 09:00 to 19:00, on the hour
-    const len = [60, 90, 120][(h >>> 9) % 3];
-    const by = HIST_WHO[(h >>> 13) % HIST_WHO.length];
-    const dept = HIST_DEPTS[(h >>> 17) % HIST_DEPTS.length];
-    const roll = (h >>> 21) % 100;                           // what became of it
-    let status = 'in-use', checkInAt = start + ((h >>> 24) % 6);
-    if (roll < 9){ status = 'released'; checkInAt = undefined; }        // nobody came
-    else if (roll < 16) checkInAt = start + S.graceMin + 1 + ((h >>> 26) % 9);   // late
-    const b = { id: 100000 + histSeed(iso, n) % 90000, on:iso, when:longDate(iso),
-                room, from:start, to:start + len, dept, by, status };
-    if (checkInAt != null) b.checkInAt = checkInAt;
-    if (DELETED[b.id]) continue;
-    if (out.some(x => x.room === b.room && b.from < x.to && b.to > x.from)) continue;  // no double-booking
-    out.push(b);
-  }
-  return out.sort((a, b) => a.from - b.from);
-}
+/* ---- the building's past -------------------------------------------------
+   There is none to invent any more. What the building did is what is in the
+   database, and the register asks for whichever days it is showing. The
+   prototype made up a year of plausible bookings so the screens had something
+   to draw; a real church's register must only ever show what really happened.
 
-/* Every booking on one day, whichever list it lives in: today's, the rest of
-   this week's, or the year behind us. */
+   DAYS_BACK is how far the portal asks for in one go. Ask for a day outside
+   it and the register fetches that window instead.                         */
+const HISTORY_DAYS = 400;
+
+/* Everything the portal has been told about on one day. */
 function bookingsOn(iso){
   if (iso === TODAY_ISO) return BOOKINGS.slice();
-  const later = LATER.filter(b => (b.on || isoFromLabel(b.when)) === iso);
-  if (later.length) return later;
-  const back = (dateOf(TODAY_ISO) - dateOf(iso)) / 86400000;
-  if (back > 0 && back <= HISTORY_DAYS) return historyFor(iso);
-  return [];
+  return LATER.filter(b => (b.on || isoFromLabel(b.when)) === iso);
 }
-/* A booking an admin has deleted. The day behind us is worked out rather than
-   stored, so a deletion has to be remembered separately or the entry would
-   come back the next time the day was asked for.                           */
-function deleteBookings(ids){
+/* Bookings the office has called off. The API cancels them — nothing is ever
+   deleted, because the church has to be able to answer 'what happened to our
+   room' a year later — and the portal then asks for the building again.    */
+async function cancelBookings(ids, reason){
   let n = 0;
-  ids.forEach(id => {
-    if (DELETED[id]) return;
-    DELETED[id] = true; n++;
-    let i = BOOKINGS.findIndex(b => b.id === id);
-    if (i >= 0) BOOKINGS.splice(i, 1);
-    i = LATER.findIndex(b => b.id === id);
-    if (i >= 0) LATER.splice(i, 1);
-  });
+  for (const id of ids){
+    try { await API.cancelBooking(id, { reason }); n++; }
+    catch (e) { S.problem = e.message; }
+  }
+  await refreshBuilding();
   return n;
 }
 const hasBookingsOn = iso => bookingsOn(iso).length > 0;
 const EARLIEST_ISO = () => shiftIso(TODAY_ISO, -HISTORY_DAYS);
+/* And forward as far as anybody has booked. */
 /* The register reaches forward as far as the building is booked, so Thursday
    can be looked at on Wednesday — and on Thursday it is simply what opens. */
 function LATEST_ISO(){
@@ -392,38 +289,50 @@ function calendarWeek(scope, pub, iso){
 }
 
 /* ---- people directory ---------------------------------------------------- */
-let PEOPLE = [
-  { id:1, name:'Ruth Hilary',    email:'tech@kharis.org',    role:'owner',  dept:'—',                    signsIn:true  },
-  { id:2, name:'Demo Leader',    email:'demo@kharis.org',    role:'leader', dept:'Youth, Alpha, Prayer', signsIn:true, demo:true },
-  { id:8, name:'Demo Member',    email:'member@kharis.org',  role:'member', dept:'—',                    signsIn:true, demo:true },
-  { id:9, name:'Demo Admin',     email:'admin@kharis.org',   role:'admin',  dept:'—',                    signsIn:true, demo:true },
-  { id:3, name:'Samuel Boateng', email:'samuel@kharis.org',  role:'admin',  dept:'—',                    signsIn:false },
-  { id:4, name:'Daniel Okoro',   email:'daniel@kharis.org',  role:'leader', dept:'Kids',                 signsIn:false },
-  { id:5, name:'Mary Thompson',  email:'mary@kharis.org',    role:'leader', dept:'Choir',                signsIn:false },
-  { id:6, name:'Joy Mensah',     email:'joy@kharis.org',     role:'leader', dept:'Youth',                signsIn:false },
-  { id:7, name:'Esther Nwosu',   email:'esther@kharis.org',  role:'leader', dept:'Prayer',               signsIn:false }
-];
+let PEOPLE = [];                            // the directory, from the API (office only)
 
-/* ---- reports ------------------------------------------------------------- */
-const USAGE = [
-  { room:'Main Hall', seats:300, typical:240, pct:86 },
-  { room:'Room 2',    seats:40,  typical:29,  pct:71 },
-  { room:'Hall B',    seats:120, typical:52,  pct:44 },
-  { room:'Room 4',    seats:30,  typical:7,   pct:22 },
-  { room:'Room 5',    seats:15,  typical:2,   pct:12 }
-];
-const NOSHOWS = [
-  { dept:'Kids',   booked:22, missed:5 },
-  { dept:'Youth',  booked:18, missed:1 },
-  { dept:'Choir',  booked:12, missed:4 },
-  { dept:'Alpha',  booked:9,  missed:2 },
-  { dept:'Prayer', booked:14, missed:0 }
-];
-const BUSIEST = [
-  { slot:'Sunday 09:00 – 13:00', pct:97 }, { slot:'Wednesday 19:00 – 21:00', pct:88 },
-  { slot:'Friday 18:00 – 20:00', pct:64 }, { slot:'Tuesday 10:00 – 12:00',  pct:41 },
-  { slot:'Monday 14:00 – 16:00', pct:18 }
-];
+/* ---- reports -------------------------------------------------------------
+   Worked out from the bookings the portal has been given, so a number on the
+   Reports screen is a number somebody can go and check. The prototype carried
+   invented figures; a church making decisions on invented figures is worse
+   off than one with no figures at all.                                     */
+function allKnownBookings(){
+  return BOOKINGS.concat(LATER);
+}
+function usageByRoom(){
+  const live = allKnownBookings().filter(b => b.status !== 'cancelled' && b.status !== 'pending');
+  return ROOMS.map(r => {
+    const theirs = live.filter(b => b.room === r.id);
+    const hours = theirs.reduce((t, b) => t + (b.to - b.from) / 60, 0);
+    return { room: r.name, seats: r.seats, bookings: theirs.length,
+             hours: Math.round(hours * 10) / 10 };
+  }).sort((a, b) => b.hours - a.hours);
+}
+function noShowsByDepartment(){
+  const done = allKnownBookings().filter(b =>
+    (b.on || TODAY_ISO) < TODAY_ISO && b.status !== 'cancelled' && b.status !== 'pending');
+  const by = {};
+  done.forEach(b => {
+    const d = b.dept || '\u2014';
+    by[d] = by[d] || { dept: d, booked: 0, missed: 0 };
+    by[d].booked++;
+    if (b.status === 'released' && b.checkInAt == null) by[d].missed++;
+  });
+  return Object.values(by).sort((a, b) => b.missed - a.missed || b.booked - a.booked);
+}
+function busiestTimes(){
+  const live = allKnownBookings().filter(b => b.status !== 'cancelled' && b.status !== 'pending');
+  const by = {};
+  live.forEach(b => {
+    const d = dateOf(b.on || TODAY_ISO);
+    const key = WDAY[d.getDay()] + ' ' + hhmm(Math.floor(b.from / 60) * 60);
+    by[key] = (by[key] || 0) + 1;
+  });
+  const most = Math.max(1, ...Object.values(by));
+  return Object.entries(by)
+    .map(([slot, n]) => ({ slot, count: n, pct: Math.round(n / most * 100) }))
+    .sort((a, b) => b.count - a.count).slice(0, 5);
+}
 
 /* ---- helpers ------------------------------------------------------------- */
 const hhmm = m => String(Math.floor(m / 60)).padStart(2,'0') + ':' + String(m % 60).padStart(2,'0');
@@ -708,6 +617,23 @@ function suggestedHolders(by){
 
 /* A holder who is not a Kharis account can be written down, but only somebody
    with an account can actually scan — so the booker is told either way.      */
+/* Whose booking this is, as this viewer may be told.
+ *
+ * The API sends no name at all for a booking the person is not on — that is
+ * the house rule about scan privacy, and it is kept on the API's side so a
+ * screen cannot undo it. Which means every screen has to cope with not being
+ * told, and say something sensible rather than falling over on a null.
+ */
+const bookerName = b => (b && b.by) || 'Another group';
+
+/* Initials for the little round avatar. Two letters, or a dash when there is
+   no name to make them from. */
+function initialsOf(name){
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '\u2014';
+  return parts.map(w => w[0]).join('').slice(0, 2).toUpperCase();
+}
+
 const knownPerson = n => !!PEOPLE.find(p => p.name.toLowerCase() === String(n||'').trim().toLowerCase());
 
 /* every purpose anybody has used, so typing offers them without limiting to them */
@@ -721,20 +647,21 @@ function knownPurposes(){
 
 /* ---- scheduled plans (a series booked once, repeating weekly) ------------ */
 const WEEKDAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-let SERIES = [
-  { id:60, room:'hb', dept:'Youth', weekday:'Wednesday', from:1140, to:1260,
-    startDay:11, weeks:8, by:'Demo Leader', skipped:[4] }
-];
-/* The sample term runs from Wednesday 11 March, so dates are that day plus whole weeks. */
-function occurrenceDate(startDay, weekIndex){
-  const d = startDay + weekIndex * 7;
-  return d <= 31 ? d + ' March' : (d - 31) + ' April';
-}
+let SERIES = [];                            // from the API
+
+/* The weeks a term produces. They are real bookings in the database, so the
+   portal reads them off the bookings rather than working them out again. */
 function seriesOccurrences(sr){
+  const weeks = allKnownBookings()
+    .filter(b => b.seriesId === sr.id)
+    .sort((a, b) => (a.seriesWeek || 0) - (b.seriesWeek || 0));
   const out = [];
-  for (let i = 0; i < sr.weeks; i++){
-    out.push({ week:i + 1, date:occurrenceDate(sr.startDay, i),
-               skipped:(sr.skipped || []).indexOf(i) >= 0 });
+  for (let i = 1; i <= sr.weeks; i++){
+    const week = weeks.find(b => b.seriesWeek === i);
+    out.push({ week: i,
+               date: week ? longDate(week.on) : null,
+               booking: week || null,
+               skipped: !week || week.status === 'cancelled' });
   }
   return out;
 }
@@ -766,134 +693,130 @@ function wants(name, kind){
   const prefs = (p && p.prefs) || DEFAULT_PREFS;
   return prefs[kind] !== false;
 }
-function queueEmail(kind, toName, subject, body, when){
-  if (!wants(toName, kind)) return null;
-  const e = { id:++S.uid, kind, toName, to:emailFor(toName), subject, body,
-              when: when || 'now', state: when && when !== 'now' ? 'queued' : 'sent',
-              at: hhmm(S.now) };
-  EMAILS.unshift(e);
-  if (EMAILS.length > 60) EMAILS.length = 60;
-  return e;
-}
-function requestEmail(q, kind){
-  const room = roomById(q.room).name;
-  const when = q.when + ', ' + hhmm(q.from) + '\u2013' + hhmm(q.to);
-  const T = {
-    sent: ['We have your request: ' + room + ', ' + q.when,
-      'Thank you. Your request is with the church office.\n\nRoom: ' + room + '\nWhen: ' + when +
-      '\nWhat it is for: ' + q.dept + '\n\nWhat you told us:\n\u201C' + (q.detail || '') + '\u201D\n\n' +
-      'It shows as Processing in the portal until somebody answers. You will get an email either way.'],
-    approved: ['Approved: ' + room + ', ' + q.when,
-      room + ' is yours for ' + when + '.\n\n' + (q.note ? 'From the office:\n\u201C' + q.note + '\u201D\n\n' : '') +
-      'It is in your bookings now. On the day, go to the room and scan the code by the door.'],
-    waiting: ['On the waiting list: ' + room + ', ' + q.when,
-      'Your request for ' + room + ' on ' + when + ' is on the waiting list.\n\n' +
-      (q.note ? 'From the office:\n\u201C' + q.note + '\u201D\n\n' : '') +
-      'Nothing is booked yet. You will hear again if the room frees up.'],
-    declined: ['Not this time: ' + room + ', ' + q.when,
-      'Your request for ' + room + ' on ' + when + ' was not granted.\n\n' +
-      (q.note ? 'From the office:\n\u201C' + q.note + '\u201D\n\n' : '') +
-      'If you think there has been a mistake, reply to this email and the office will look again.']
-  };
-  const t = T[kind] || T.sent;
-  return queueEmail('request', q.by, t[0], t[1] + signature);
-}
+/* ---- email ---------------------------------------------------------------
+   The portal does not write the church's email any more. The Hub API sends
+   it and keeps the record, which is the only way the church can answer 'did
+   they ever get told' once the browser tab has been closed.
 
-const signature = '\n\n— Spurgeons Portal, Kharis Christian Centre\nYou are getting this because you book rooms. Change which emails you get on your People entry.';
-function bookingEmail(kind, b, extra){
-  const room = roomById(b.room).name;
-  const when = (b.dayLabel || S.dayLabel) + ', ' + hhmm(b.from) + '\u2013' + hhmm(b.to);
-  const T = {
-    booked: ['Booked: ' + room + ' for ' + b.dept + ', ' + when,
-      room + ' is yours.\n\nWhen: ' + when + '\nFor: ' + b.dept +
-      (b.holder ? '\nHolder of the meeting: ' + b.holder : '') +
-      '\n\nEverybody can now see that the room is taken. On the day, scan the code by the door to check in. ' +
-      'If nobody scans within ' + S.graceMin + ' minutes of the start, the room goes back to free for somebody else.'],
-    checkin: ['Check in now: ' + room + ', ' + hhmm(b.from),
-      'Check-in is open for ' + room + ' (' + b.dept + ', ' + when + ').\n\n' +
-      'Please go to the room and scan the code by the door. It will not accept a scan from anywhere else, ' +
-      'and the code on a screen changes every minute.\n\n' +
-      'If nobody scans within ' + S.graceMin + ' minutes of the start, the room goes back to free. ' +
-      'A scan after that still counts, but it is recorded as late.'],
-    reminder: ['Starts in an hour: ' + room + ', ' + hhmm(b.from),
-      room + ' starts at ' + hhmm(b.from) + ' for ' + b.dept + '.\n\nScan the code by the door when you arrive. ' +
-      'That is what turns "booked" into "in use" for everybody watching.'],
-    warning: ['Action needed: ' + room + ' frees itself shortly',
-      'Nobody has checked in to ' + room + ' (' + b.dept + ', ' + when + ').\n\n' +
-      'It will go back to free in about ' + warnMinutes() + ' minutes unless somebody scans the code by the door. ' +
-      'If you are in the room and the code will not scan, say so in the portal and an admin will record it.'],
-    released: ['Released: ' + room + ' went back to free',
-      'Nobody checked in to ' + room + ' (' + b.dept + ', ' + when + ') within the ' + S.graceMin +
-      '-minute grace period, so the room is free for anybody.\n\n' +
-      'If your group was in there and the code would not scan, tell an admin \u2014 they can mark it attended.'],
-    change: ['Changed: ' + room + ', ' + when, (extra || 'Your booking has changed.') + '\n\nNow: ' + room + ', ' + when + ' for ' + b.dept + '.'],
-    approval: ['Approval: ' + room + ', ' + when, (extra || 'There is a decision on your request.')]
-  };
-  const t = T[kind] || T.change;
-  const at = kind === 'reminder' ? hhmm(Math.max(b.from - S.remindMin, 0))
-           : kind === 'checkin'  ? hhmm(Math.max(checkInOpensAt(b), 0)) : 'now';
-  return queueEmail(kind, b.by, t[0], t[1] + signature, at);
-}
+   What is left here is reading that record for the Email screen.          */
 
-/* ---- keeping it between refreshes ----------------------------------------
-   Everything above is the sample building as it starts. Once somebody books,
-   approves, cancels or deletes something, that is their copy of it — and
-   pressing refresh should not throw it away. So the lists that can change are
-   written to this browser after every change and read back when the portal
-   opens. Nothing leaves the machine; it is the same localStorage a browser
-   uses to remember which tab you had open.                                  */
-const SAVE_KEY = 'spurgeons-portal-state';
-const SAVE_VERSION = 3;
+/* The three names the screens still call. They no longer send anything — the
+   API does that as part of the booking, in the same breath. Kept so no screen
+   has to know that changed, and so nothing is sent twice. */
+const queueEmail   = () => null;
+const requestEmail = () => null;
+const bookingEmail = () => null;
 
-function snapshot(){
-  return {
-    v: SAVE_VERSION,
-    rooms: ROOMS, bookings: BOOKINGS, later: LATER, requests: REQUESTS,
-    people: PEOPLE, series: SERIES, emails: EMAILS,
-    deleted: DELETED, holders: HOLDER_USES, extraDepts: EXTRA_DEPTS,
-    uid: S.uid, graceMin: S.graceMin, remindMin: S.remindMin,
-    signedIn: S.user ? S.user.email : null
-  };
-}
-
-let saveTimer = null;
-function saveState(){
-  if (typeof localStorage === 'undefined') return;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot())); }
-    catch (e){ /* a full or blocked store is not worth an error on screen */ }
-  }, 120);
-}
-
-/* Returns the account to sign back in as, if there was one. */
-function loadState(){
-  if (typeof localStorage === 'undefined') return null;
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); }
-  catch (e){ return null; }
-  if (!saved || saved.v !== SAVE_VERSION) return null;      // an older shape: start fresh
+/* What the portal has sent, newest first. The office's screen only. */
+async function refreshEmails(limit){
   try {
-    if (saved.rooms)    ROOMS    = saved.rooms;
-    if (saved.bookings) BOOKINGS = saved.bookings;
-    if (saved.later)    LATER    = saved.later;
-    if (saved.requests) REQUESTS = saved.requests;
-    if (saved.people)   PEOPLE   = saved.people;
-    if (saved.series)   SERIES   = saved.series;
-    if (saved.emails)   EMAILS   = saved.emails;
-    if (saved.deleted)  DELETED  = saved.deleted;
-    if (saved.holders)  HOLDER_USES = saved.holders;
-    if (saved.extraDepts) EXTRA_DEPTS = saved.extraDepts;
-    if (saved.uid)      S.uid    = saved.uid;
-    if (saved.graceMin) S.graceMin = saved.graceMin;
-    if (saved.remindMin) S.remindMin = saved.remindMin;
-    // a countdown is wall-clock, so it is worked out again rather than restored
-    BOOKINGS.forEach(b => { delete b.deadlineMs; delete b.warned; });
-    return saved.signedIn ? accountFor(saved.signedIn) : null;
-  } catch (e){ return null; }
+    const out = await API.emails(limit || S.mailLimit || 15);
+    EMAILS = out.emails.map(e => ({
+      id: e.id, kind: e.kind, toName: e.to, to: e.address, subject: e.subject,
+      state: e.sent ? 'sent' : 'held',
+      why: e.why,
+      at: new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+      on: String(e.at).slice(0, 10),
+    }));
+    return true;
+  } catch (e) {
+    S.problem = e.message;
+    return false;
+  }
 }
 
-/* Back to the building as it was delivered. */
-function forgetState(){
-  try { localStorage.removeItem(SAVE_KEY); } catch (e){}
+/* ---- where the building actually lives -----------------------------------
+   Nowhere in this browser. Every booking, request, person and room is in the
+   church's database, and this file holds only whatever the API last said.
+
+   That is the whole change. The prototype kept the building in localStorage,
+   which meant two people on two phones saw two different buildings and
+   clearing your browser emptied the church. Now the browser keeps exactly two
+   things: the pass that says who you are, which api.js looks after, and which
+   view you had open, which is nobody's business but yours.                 */
+
+const VIEW_KEY = 'spurgeons-portal-view';
+
+/* Your own conveniences — the screen you were on, how you had the register
+   filtered. Losing these is a small annoyance and never a lost booking, so
+   a browser that refuses to store them is not a problem worth reporting. */
+function saveView(){
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify({
+      page: S.page || null, reg: S.reg, calDay: S.calDay, mailLimit: S.mailLimit,
+    }));
+  } catch (e){ /* a private window, or storage turned off */ }
 }
+function loadView(){
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
+    if (!v) return;
+    if (v.page) S.page = v.page;
+    if (v.reg) S.reg = Object.assign(S.reg, v.reg);
+    if (v.calDay) S.calDay = v.calDay;
+    if (v.mailLimit) S.mailLimit = v.mailLimit;
+  } catch (e){ /* nothing kept, which is survivable */ }
+}
+/* The old name, kept so every screen that calls it still works. The building
+   is never saved from here any more — only how you were looking at it. */
+const saveState = saveView;
+
+/* ---- asking the API for the building -------------------------------------
+   One request. The screens draw from what comes back and ask again after
+   anything changes, so what is on screen is what is in the database rather
+   than what this browser remembers.                                       */
+
+/* Turn one answer from the API into the lists the screens read. */
+function takeBuilding(state){
+  TODAY_ISO  = state.today;
+  THIS_YEAR  = Number(String(state.today).slice(0, 4)) || THIS_YEAR;
+  S.now      = state.now;
+  S.todayNum = dateOf(state.today).getDate();
+  S.dayLabel = longDate(state.today);
+
+  S.graceMin        = state.settings.graceMin;
+  S.openEarlyMin    = state.settings.openEarlyMin;
+  S.remindMin       = state.settings.remindMin;
+  S.requestKeepDays = state.settings.requestKeepDays;
+
+  ROOMS       = state.rooms || [];
+  DEPARTMENTS = state.departments || [];
+  BRANCHES    = state.branches || [];
+  PEOPLE      = state.people || [];
+  REQUESTS    = (state.requests || []).map(q =>
+                  Object.assign({}, q, { when: longDate(q.on) }));
+  SERIES      = state.recurring || [];
+
+  const all = (state.bookings || []).map(b =>
+                Object.assign({}, b, { when: longDate(b.on) }));
+  BOOKINGS = all.filter(b => b.on === TODAY_ISO);
+  LATER    = all.filter(b => b.on !== TODAY_ISO);
+
+  // The forms start on today and on a room that exists, rather than on a
+  // room the prototype happened to have.
+  const firstRoom = (ROOMS[0] && ROOMS[0].id) || '';
+  if (!S.form.room) { S.form.room = firstRoom; S.form.day = S.dayLabel; }
+  if (!S.ask.room)  { S.ask.room = firstRoom;  S.ask.day = S.dayLabel; }
+  if (!S.plan.room) { S.plan.room = firstRoom; }
+
+  S.problem = null;
+}
+
+/* Ask for the building. `window` lets the register look at any day there has
+   ever been one without dragging the whole year back every time. */
+async function refreshBuilding(window){
+  S.loading = true;
+  try {
+    const state = await API.state(window && window.from, window && window.to);
+    takeBuilding(state);
+    return true;
+  } catch (e) {
+    S.problem = e.message;
+    if (e.signedOut) S.user = null;
+    return false;
+  } finally {
+    S.loading = false;
+  }
+}
+
+

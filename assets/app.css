@@ -707,3 +707,19 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 
 /* a member's room is theirs for the length of the meeting, and no longer */
 .chip.locked{color:var(--dim); border-style:dashed}
+
+/* A way back that is there without asking to be noticed. Somebody who opened
+   the email box by mistake should not have to reload the page, and somebody
+   who meant to open it should not have their eye pulled away from it. */
+.btn.faint{opacity:.55; font-weight:500}
+.btn.faint:hover,.btn.faint:focus-visible{opacity:1}
+
+/* Working. A turning ring rather than a sentence: somebody waiting to be let
+   in does not need telling what is happening, only that something is. */
+.spin{display:block;width:26px;height:26px;margin:4px auto;border-radius:50%;
+  border:3px solid var(--line); border-top-color:var(--brand);
+  animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  .spin{animation-duration:2.4s}
+}

@@ -1,0 +1,155 @@
+/* Spurgeons Hub — talking to the Hub API.
+ *
+ * Everything the portal knows now comes from here. The screens hold no data of
+ * their own: they ask for the building, draw it, and ask again after anything
+ * changes. Two people on two phones see the same building, which is the whole
+ * point of the exercise.
+ *
+ * The pass lives in this browser and nowhere else. It is sent on every request
+ * and is what the API uses to work out who is asking — so the rules about who
+ * may do what are kept on the other side of this file, where nobody can edit
+ * them by opening the developer tools.
+ */
+
+const API = (function () {
+  /* Where the API is. Running from a file or from localhost, it is the Worker
+     on this machine; published, it is the Worker beside the portal. */
+  const base = (function () {
+    const here = (typeof location !== 'undefined' && location.hostname) || '';
+    if (here === 'localhost' || here === '127.0.0.1' || here === '') return 'http://localhost:8787';
+    return 'https://kharis-seats-api.itadmin-a94.workers.dev';
+  })();
+
+  const PASS = 'kharis-seats-pass';
+
+  /* The pass, kept where a refresh does not lose it. Browsers can refuse
+     storage — a private window, or settings somebody has tightened — and the
+     portal has to carry on working for the length of the visit rather than
+     breaking. */
+  let inMemory = null;
+  function pass(value) {
+    if (value !== undefined) {
+      inMemory = value;
+      try { value === null ? localStorage.removeItem(PASS) : localStorage.setItem(PASS, value); }
+      catch (e) { /* nothing kept between visits, which is a nuisance, not a fault */ }
+      return value;
+    }
+    if (inMemory !== null) return inMemory;
+    try { return (inMemory = localStorage.getItem(PASS)); } catch (e) { return null; }
+  }
+
+  /* Ask the API something.
+   *
+   * Throws an Error carrying the API's own sentence, because every refusal the
+   * API gives is already written for a person to read. There is nothing to add
+   * here, and anything added would be worse.
+   */
+  async function call(method, path, body) {
+    const token = pass();
+    let res;
+    try {
+      res = await fetch(base + path, {
+        method,
+        headers: Object.assign(
+          body ? { 'content-type': 'application/json' } : {},
+          token ? { authorization: 'Bearer ' + token } : {}),
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (e) {
+      const err = new Error('The portal cannot reach the church’s system. Check the connection.');
+      err.offline = true;
+      throw err;
+    }
+
+    let out = {};
+    try { out = await res.json(); } catch (e) { /* an answer with no body */ }
+
+    if (!res.ok) {
+      const err = new Error(out.message || 'Something went wrong.');
+      err.status = res.status;
+      err.body = out;
+      // The pass has run out or been cancelled. Whoever is holding the screen
+      // is signed out, which the portal handles rather than hiding.
+      if (res.status === 401 && token) { pass(null); err.signedOut = true; }
+      throw err;
+    }
+    return out;
+  }
+
+  return {
+    base,
+    pass,
+    signedIn: () => Boolean(pass()),
+    call,
+
+    get:   (p)    => call('GET', p),
+    post:  (p, b) => call('POST', p, b || {}),
+    patch: (p, b) => call('PATCH', p, b || {}),
+
+    /* ---- signing in with iKharis ----------------------------------------
+       The Hub asks iKharis who somebody is, rather than asking them. The
+       portal's part is small: find out whether it is set up, and send the
+       person there. Everything that matters happens between the two servers. */
+    waysIn: () => call('GET', '/auth/ways'),
+    kharisSignIn(returnTo) {
+      const to = base + '/auth/sso/start' +
+                 (returnTo ? '?return_to=' + encodeURIComponent(returnTo) : '');
+      location.assign(to);
+    },
+
+    /* ---- signing in ------------------------------------------------------
+       Three steps, and the API decides which comes next rather than the
+       screen guessing from the address. */
+    beginSignIn: email => call('POST', '/auth/begin', { email }),
+    givePassword: (email, password) => call('POST', '/auth/password', { email, password }),
+    sendAgain: email => call('POST', '/auth/again', { email }),
+    async giveCode(email, code) {
+      const out = await call('POST', '/auth/verify', { email, code });
+      pass(out.token);
+      return out.person;
+    },
+    async signOut(everywhere) {
+      try { await call('POST', '/auth/signout', { everywhere: everywhere === true }); }
+      catch (e) { /* going is going, whether or not the API heard */ }
+      pass(null);
+    },
+    whoAmI: () => call('GET', '/auth/me'),
+
+    /* ---- the building ---------------------------------------------------- */
+    state: (from, to) => call('GET', '/state' +
+      (from && to ? '?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) : '')),
+
+    /* ---- bookings -------------------------------------------------------- */
+    book: b => call('POST', '/bookings', b),
+    changeBooking: (id, b) => call('PATCH', '/bookings/' + id, b),
+    checkIn: (id, b) => call('POST', '/bookings/' + id + '/check-in', b || {}),
+    release: (id, b) => call('POST', '/bookings/' + id + '/release', b || {}),
+    cancelBooking: (id, b) => call('POST', '/bookings/' + id + '/cancel', b || {}),
+    approve: (id, b) => call('POST', '/bookings/' + id + '/approve', b || {}),
+    decline: (id, b) => call('POST', '/bookings/' + id + '/decline', b || {}),
+    historyOf: id => call('GET', '/bookings/' + id + '/history'),
+
+    /* ---- requests -------------------------------------------------------- */
+    ask: q => call('POST', '/requests', q),
+    ruleRequest: (id, q) => call('PATCH', '/requests/' + id, q),
+    withdraw: (id, q) => call('POST', '/requests/' + id + '/withdraw', q || {}),
+
+    /* ---- a term at a time ------------------------------------------------ */
+    previewSeries: p => call('POST', '/recurring/preview', p),
+    bookSeries: p => call('POST', '/recurring', p),
+    endSeries: (id, b) => call('POST', '/recurring/' + id + '/cancel', b || {}),
+
+    /* ---- the office ------------------------------------------------------ */
+    addRoom: r => call('POST', '/rooms', r),
+    editRoom: (slug, r) => call('PATCH', '/rooms/' + slug, r),
+    addPerson: p => call('POST', '/people', p),
+    editPerson: (id, p) => call('PATCH', '/people/' + id, p),
+    setPassword: (id, password) => call('POST', '/people/' + id + '/password', { password }),
+    addDepartment: name => call('POST', '/departments', { name }),
+    editDepartment: (id, d) => call('PATCH', '/departments/' + id, d),
+    saveSettings: s => call('PATCH', '/settings', s),
+    emails: limit => call('GET', '/emails?limit=' + (limit || 50)),
+  };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = API;

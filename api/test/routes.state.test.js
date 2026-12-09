@@ -1,0 +1,149 @@
+/* What the portal is told about the building — and what it is not.
+ *
+ * The house rule this is mostly about: whether somebody turned up is between
+ * them and the office. A group leader sees the scan state of their own
+ * bookings and nobody else's. Everybody else sees that a room is taken and
+ * until when, which is all anybody needs in order to find somewhere to meet.
+ *
+ * In the prototype that rule lived in a screen, which means the answer was in
+ * the browser and the screen chose not to show it. Now it never leaves here.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import api from '../src/index.js';
+import { startSession } from '../src/auth.js';
+import { buildChurch, caller, skipWithoutPostgres, dayShift } from './fixture.js';
+
+const DB = 'seats_state_' + process.pid;
+
+test('the state of the building', { skip: skipWithoutPostgres }, async t => {
+  const church = await buildChurch(DB);
+  const { sql, rooms, people } = church;
+  const call = caller(DB);
+  const ask = (path, token) => call(api, 'GET', path, null, token);
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  // Joy's booking, which she has scanned into. Mary's, which she has not.
+  const [joys] = await sql`
+    insert into public.bookings (room_id, on_date, starts_at, ends_at, booked_by, status,
+                                 checked_in_at, department_id)
+    values (${rooms.r2}, ${today}, '19:00', '21:00', ${people.leader}, 'in-use',
+            (${today}::date + time '19:02') at time zone 'Europe/London',
+            (select id from public.departments where name = 'Music'))
+    returning id`;
+  await sql`
+    insert into public.bookings (room_id, on_date, starts_at, ends_at, booked_by, status, department_id)
+    values (${rooms.hb}, ${today}, '10:00', '12:00', ${people.other}, 'booked',
+            (select id from public.departments where name = 'Drama'))`;
+  // And a booking nobody has approved yet.
+  await sql`
+    insert into public.bookings (room_id, on_date, starts_at, ends_at, booked_by, status)
+    values (${rooms.r5}, ${dayShift(today, 3)}, '14:00', '15:00', ${people.other}, 'pending')`;
+
+  const tokenFor = async id => (await startSession(sql, id)).token;
+  const owner = await tokenFor(people.owner);
+  const joy = await tokenFor(people.leader);
+  const member = await tokenFor(people.member);
+
+  try {
+    await t.test('a screen cannot ask without being signed in', async () => {
+      assert.equal((await ask('/state')).status, 401);
+    });
+
+    await t.test('the building comes back in one answer', async () => {
+      const s = await (await ask('/state', owner)).json();
+      assert.equal(s.ok, true);
+      assert.equal(s.today, today);
+      assert.equal(s.rooms.length, 5);
+      assert.equal(s.departments.length, 24);
+      assert.equal(s.settings.graceMin, 15);
+      assert.equal(s.settings.openEarlyMin, 5);
+      assert.equal(s.me.role, 'owner');
+    });
+
+    await t.test('a room speaks the names the screens already use', async () => {
+      const s = await (await ask('/state', owner)).json();
+      const r2 = s.rooms.find(r => r.id === 'r2');
+      assert.equal(r2.name, 'Room 2');
+      assert.equal(r2.seats, 40);
+      assert.equal(r2.may, 'any');
+      const r4 = s.rooms.find(r => r.id === 'r4');
+      assert.deepEqual(r4.may, ["Children's Department", 'Music'],
+        'a room kept by departments names them');
+      assert.equal(s.rooms.find(r => r.id === 'main').may, 'admins');
+    });
+
+    await t.test('times come back as the minutes the screens count in', async () => {
+      const s = await (await ask('/state', owner)).json();
+      const b = s.bookings.find(x => x.id === joys.id);
+      assert.equal(b.from, 19 * 60, '19:00 is 1140 minutes');
+      assert.equal(b.to, 21 * 60);
+      assert.equal(b.room, 'r2');
+      assert.equal(b.dept, 'Music');
+    });
+
+    await t.test('an admin sees every scan', async () => {
+      const s = await (await ask('/state', owner)).json();
+      const b = s.bookings.find(x => x.id === joys.id);
+      assert.equal(b.checkInAt, 19 * 60 + 2, 'the office can see who turned up');
+      assert.equal(b.by, 'Joy Mensah');
+    });
+
+    await t.test('a leader sees the scan on her own booking', async () => {
+      const s = await (await ask('/state', joy)).json();
+      const b = s.bookings.find(x => x.id === joys.id);
+      assert.equal(b.mine, true);
+      assert.equal(b.checkInAt, 19 * 60 + 2);
+      assert.equal(b.by, 'Joy Mensah');
+    });
+
+    await t.test('and not on anybody else’s', async () => {
+      const s = await (await ask('/state', joy)).json();
+      const hers = s.bookings.find(x => x.room === 'hb');
+      assert.ok(hers, 'she can still see the room is taken, and until when');
+      assert.equal(hers.from, 10 * 60);
+      assert.equal(hers.dept, 'Drama');
+      assert.equal('checkInAt' in hers, false, 'WHETHER THEY TURNED UP IS NOT HERS TO KNOW');
+      assert.equal(hers.by, null, 'nor whose booking it is');
+    });
+
+    await t.test('a member is told no more than a leader', async () => {
+      const s = await (await ask('/state', member)).json();
+      for (const b of s.bookings) {
+        assert.equal('checkInAt' in b, false, 'a member sees no scan at all');
+        assert.equal(b.by, null);
+      }
+    });
+
+    await t.test('a booking nobody has approved is nobody else’s business', async () => {
+      const asOwner = await (await ask('/state', owner)).json();
+      assert.ok(asOwner.bookings.some(b => b.status === 'pending'),
+        'the office has to see what is waiting');
+
+      const asJoy = await (await ask('/state', joy)).json();
+      assert.equal(asJoy.bookings.some(b => b.status === 'pending'), false,
+        'somebody else’s unapproved ask must not show');
+    });
+
+    await t.test('only the office is given the people list', async () => {
+      assert.ok((await (await ask('/state', owner)).json()).people.length >= 5);
+      assert.deepEqual((await (await ask('/state', joy)).json()).people, [],
+        'a leader is not handed the church directory');
+    });
+
+    await t.test('the window can be asked for, and cannot be made silly', async () => {
+      const narrow = await (await ask(`/state?from=${today}&to=${today}`, owner)).json();
+      assert.equal(narrow.window.from, today);
+      assert.ok(narrow.bookings.every(b => b.on === today));
+
+      const silly = await (await ask('/state?from=1900-01-01&to=2999-01-01', owner)).json();
+      const span = (new Date(silly.window.to) - new Date(silly.window.from)) / 86400000;
+      assert.ok(span <= 400, 'a window nobody meant must be trimmed, not served');
+    });
+
+  } finally {
+    await church.close();
+  }
+});
