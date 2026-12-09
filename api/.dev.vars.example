@@ -7,10 +7,18 @@
 # Use the TRANSACTION POOLER string (port 6543), not the direct one. It looks
 # like this, with your own project and region in it:
 #
-#   postgresql://postgres.abcdefgh:PASSWORD@aws-0-eu-west-2.pooler.supabase.com:6543/postgres
+#   postgresql://seats_api_user.PROJECT:PASSWORD@aws-1-eu-west-1.pooler.supabase.com:6543/postgres
 #
-# If you do not know the password, Supabase can give you a new one:
-#   Settings > Database > Reset database password
-# Nothing is using it yet, so resetting it now breaks nothing.
+# The user is seats_api_user, not postgres: the Worker signs in as the limited
+# account that cannot delete a booking or alter a table. See supabase/SETUP.md.
+#
+# Two more, for signing in with iKharis on this machine:
+#   IKHARIS_CLIENT_ID, IKHARIS_CLIENT_SECRET
+#   IKHARIS_REDIRECT_URI="http://localhost:8787/auth/sso/callback"
+#   SEATS_PORTAL_URL="http://localhost:8777"
+#
+# And, for working without email:
+#   SEATS_SHOW_CODES="yes"   — shows the sign-in code on screen instead of
+#                              sending it. Never on the live Worker.
 
-SEATS_DATABASE_URL="postgresql://postgres.PROJECT:PASSWORD@aws-0-eu-west-2.pooler.supabase.com:6543/postgres"
+SEATS_DATABASE_URL="postgresql://seats_api_user.PROJECT:PASSWORD@aws-1-eu-west-1.pooler.supabase.com:6543/postgres"
