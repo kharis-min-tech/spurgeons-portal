@@ -7,28 +7,24 @@
 .idea/
 *.swp
 
-# Nothing here is built or installed — the portal is the files themselves.
-# These are the throwaways a working session leaves behind.
+
 probe*.html
 preview/
 *.log
 
-# The API's installed packages. The lock file is kept; the packages are not.
+
 api/node_modules/
 
-# Secrets. This repository is public: the database password, the service key
-# and anything else that unlocks the church's data stay on this machine and in
-# Cloudflare's own secret store, never here.
+
 .env
 .env.*
 .dev.vars
 .dev.vars.*
 
-# Built by build.command, published, never committed.
+
 dist/
 
-# Wrangler keeps its local simulation here — caches, fake bindings, traces.
-# It is this machine working, not the project.
+
 .wrangler/
 api/.wrangler/
 
