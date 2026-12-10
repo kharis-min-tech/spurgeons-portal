@@ -22,6 +22,16 @@ const API = (function () {
 
   const PASS = 'kharis-seats-pass';
 
+  /* What this device was given for answering a code, so it is not asked for
+     one again. Not a pass: it cannot be used to do anything in the Hub. All
+     it does is save typing a code every morning, and the API will only take
+     it for the person who earned it. See api/src/auth.js and migration 0019.
+
+     Kept beside the pass, and deliberately NOT cleared by signing out — that
+     is the whole point. Signing out 'everywhere', which is what somebody asks
+     for when they have lost a phone, clears it and the API forgets it too. */
+  const KNOWN = 'kharis-seats-known-device';
+
   /* The pass, kept where a refresh does not lose it. Browsers can refuse
      storage — a private window, or settings somebody has tightened — and the
      portal has to carry on working for the length of the visit rather than
@@ -36,6 +46,21 @@ const API = (function () {
     }
     if (inMemory !== null) return inMemory;
     try { return (inMemory = localStorage.getItem(PASS)); } catch (e) { return null; }
+  }
+
+  /* The device's own token, kept the same careful way the pass is. A browser
+     that refuses storage simply gets asked for a code each time, which is a
+     nuisance and not a fault. */
+  let knownInMemory = null;
+  function known(value) {
+    if (value !== undefined) {
+      knownInMemory = value;
+      try { value === null ? localStorage.removeItem(KNOWN) : localStorage.setItem(KNOWN, value); }
+      catch (e) { /* asked for a code every time, then */ }
+      return value;
+    }
+    if (knownInMemory !== null) return knownInMemory;
+    try { return (knownInMemory = localStorage.getItem(KNOWN)); } catch (e) { return null; }
   }
 
   /* Ask the API something.
@@ -100,18 +125,24 @@ const API = (function () {
     /* ---- signing in ------------------------------------------------------
        Three steps, and the API decides which comes next rather than the
        screen guessing from the address. */
-    beginSignIn: email => call('POST', '/auth/begin', { email }),
-    givePassword: (email, password) => call('POST', '/auth/password', { email, password }),
+    beginSignIn: email => call('POST', '/auth/begin', { email, remember: known() }),
+    givePassword: (email, password) =>
+      call('POST', '/auth/password', { email, password, remember: known() }),
     sendAgain: email => call('POST', '/auth/again', { email }),
     async giveCode(email, code) {
       const out = await call('POST', '/auth/verify', { email, code });
       pass(out.token);
+      // A code answered on this device is a code not asked for again.
+      if (out.remember) known(out.remember);
       return out.person;
     },
     async signOut(everywhere) {
       try { await call('POST', '/auth/signout', { everywhere: everywhere === true }); }
       catch (e) { /* going is going, whether or not the API heard */ }
       pass(null);
+      // Only a lost phone forgets the device. An ordinary sign-out does not,
+      // or tomorrow morning is a code again.
+      if (everywhere === true) known(null);
     },
     whoAmI: () => call('GET', '/auth/me'),
 

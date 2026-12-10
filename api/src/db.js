@@ -135,6 +135,12 @@ const REFUSALS = {
     'A sign-in has to last longer than no time at all.',
   sessions_token_hash_key:
     'That sign-in already exists.',
+  remembered_devices_forgetting_paired:
+    'A device the Hub has forgotten has to say why.',
+  remembered_devices_expires_after_making:
+    'A remembered device has to be remembered for longer than no time at all.',
+  remembered_devices_token_hash_key:
+    'That device is already remembered.',
   emails_kind_check:
     'The portal has no template for that kind of email.',
 

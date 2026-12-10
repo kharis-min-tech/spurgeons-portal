@@ -19,14 +19,40 @@ import { sendCode } from './mail.js';
 import {
   beginSignIn, passwordIsRight, issueCode, redeemCode,
   whoIs, endSession, tidyEmail, startSession, admit,
+  rememberDevice, deviceRemembered,
 } from './auth.js';
 
 /* Step one. Which box does the portal show next? */
 export async function begin(sql, env, request) {
-  const { email } = await bodyOf(request);
+  const { email, remember } = await bodyOf(request);
   if (!tidyEmail(email)) return refuse('Type your email address or mobile number.');
 
   const { method, person } = await beginSignIn(sql, email);
+
+  /* A code the first time, and not again on the device that answered it.
+   *
+   * Ruth, 10 Dec: once is fine, every morning is not. A pass lasts twelve
+   * hours, so before this the office typed a code every day for ever.
+   *
+   * What is recognised is the device, not the address — this browser is
+   * holding a token it earned by answering a code, for this person. An
+   * address on its own is never enough, because everybody's address is on
+   * the church's website. See auth.js and migration 0019.
+   *
+   * An admin still gives their password. This takes away the code, not the
+   * password: they can change anybody's booking, so two things is the rule.
+   */
+  if (person && remember && method !== 'open' &&
+      await deviceRemembered(sql, person.id, remember)) {
+    if (method === 'password') {
+      return json({ ok: true, next: 'password', known: true });
+    }
+    const { token } = await startSession(sql, person.id);
+    return json({
+      ok: true, next: 'in', token,
+      person: { id: person.id, name: person.name, email: person.email, role: person.role },
+    });
+  }
 
   /* The demo account. Straight in, no code — which is why the database
      refuses to let it be anything but an ordinary person, and why the
@@ -68,13 +94,23 @@ export async function begin(sql, env, request) {
   return json({ ok: true, next: 'password' });
 }
 
-/* Step two, for an admin. Right password, and a code goes out. */
+/* Step two, for an admin. Right password, and a code goes out — unless this
+ * device has already answered one, in which case the password was the second
+ * thing and they are in. */
 export async function password(sql, env, request) {
-  const { email, password: given } = await bodyOf(request);
+  const { email, password: given, remember } = await bodyOf(request);
   const { person } = await beginSignIn(sql, email);
 
   const right = person ? await passwordIsRight(person, given) : false;
   if (!right) return refuse('That password is not right.', 401);
+
+  if (remember && await deviceRemembered(sql, person.id, remember)) {
+    const { token } = await startSession(sql, person.id);
+    return json({
+      ok: true, next: 'in', token,
+      person: { id: person.id, name: person.name, email: person.email, role: person.role },
+    });
+  }
 
   const code = await issueCode(sql, person.id, 'second-step');
   const out = await sendCode(sql, env, person, code);
@@ -109,9 +145,15 @@ export async function verify(sql, env, request) {
   await sql`update public.people set verified_at = coalesce(verified_at, now())
              where id = ${person.id}`;
 
+  /* And this device has now answered a code, so it is not asked again. The
+     browser keeps the token; the database only ever sees its hash. */
+  const { remember } = await rememberDevice(
+    sql, person.id, request.headers.get('user-agent'));
+
   return json({
     ok: true,
     token: out.token,
+    remember,
     person: { id: person.id, name: person.name, email: tidyEmail(email), role: person.role },
   });
 }

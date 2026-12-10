@@ -241,7 +241,7 @@ async function health(env, ctx) {
                     'recurring_bookings', 'requests', 'booking_guests',
                     'booking_events', 'emails', 'settings',
                     'auth_codes', 'sessions', 'sso_handshakes', 'room_photos',
-                    'share_links', 'door_cards'];
+                    'share_links', 'door_cards', 'remembered_devices'];
     const missing = NEEDED.filter(t => !seen.tables.includes(t));
 
     /* Tables are not enough. A migration that adds a column to a table that

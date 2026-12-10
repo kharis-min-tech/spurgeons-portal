@@ -27,6 +27,11 @@ export const CODE_LIFE_MINUTES = 10;
 export const CODE_MAX_ATTEMPTS = 3;
 export const SESSION_HOURS = 12;
 
+/* How long a device stays remembered, so the code is asked for once and not
+ * every morning. Rolling: using it puts the six months back, so a computer in
+ * daily use is never asked again and one left in a drawer stops working. */
+export const REMEMBER_DAYS = 180;
+
 /* Passwords are hashed slowly on purpose. A fast hash is a list of passwords
  * to anybody who gets the table; a slow one is a year of computer time per
  * password. 210,000 rounds is OWASP's figure for PBKDF2-SHA256. */
@@ -287,13 +292,103 @@ export async function whoIs(sql, token) {
 export async function endSession(sql, token, everywhere = false) {
   const token_hash = await hashToken(token);
   if (!everywhere) {
+    /* An ordinary sign-out leaves the device remembered, on purpose: the whole
+       point of remembering it is not having to type a code tomorrow. */
     await sql`
       update public.sessions set ended_at = now(), ended_reason = 'signed-out'
        where token_hash = ${token_hash} and ended_at is null`;
     return;
   }
+  const [mine] = await sql`
+    select person_id from public.sessions where token_hash = ${token_hash}`;
   await sql`
     update public.sessions set ended_at = now(), ended_reason = 'signed-out-everywhere'
-     where ended_at is null
-       and person_id = (select person_id from public.sessions where token_hash = ${token_hash})`;
+     where ended_at is null and person_id = ${mine?.person_id ?? null}`;
+  // 'Everywhere' is what somebody asks for when they have lost a phone, so
+  // the phone must not be able to walk back in without a code.
+  if (mine) await forgetDevices(sql, mine.person_id, 'signed-out-everywhere');
+}
+
+/* ------------------------------------------------------- remembering a device */
+
+/* The rule, in one place: a code the first time, and not again on the device
+ * that answered it.
+ *
+ * What is remembered is the device, never the address. A code is skipped
+ * because this browser already proved somebody reads that mailbox — not
+ * because the Hub recognises the address. If knowing an address were enough,
+ * an address would be a password, and everybody's is on the church's website.
+ * See migration 0019.
+ */
+
+/* Something a person would recognise, out of what the browser says about
+ * itself. Not proof of anything, and nothing here treats it as proof. */
+export function looksLike(userAgent) {
+  const ua = String(userAgent || '');
+  const device = /iPhone/i.test(ua) ? 'an iPhone'
+    : /iPad/i.test(ua) ? 'an iPad'
+    : /Android/i.test(ua) ? 'an Android phone'
+    : /Macintosh|Mac OS X/i.test(ua) ? 'a Mac'
+    : /Windows/i.test(ua) ? 'a Windows computer'
+    : /Linux/i.test(ua) ? 'a Linux computer'
+    : null;
+  const browser = /Edg\//i.test(ua) ? 'Edge'
+    : /OPR\//i.test(ua) ? 'Opera'
+    : /Chrome\//i.test(ua) ? 'Chrome'
+    : /Firefox\//i.test(ua) ? 'Firefox'
+    : /Safari\//i.test(ua) ? 'Safari'
+    : null;
+  if (browser && device) return `${browser} on ${device}`;
+  if (device) return `a browser on ${device}`;
+  if (browser) return browser;
+  return null;
+}
+
+/* Remember the device a code was just answered on. Returns the token for the
+ * browser to keep; the database only ever sees its hash. */
+export async function rememberDevice(sql, personId, userAgent) {
+  const token = newToken();
+  const token_hash = await hashToken(token);
+  await sql`
+    insert into public.remembered_devices (person_id, token_hash, looks_like, expires_at)
+    values (${personId}, ${token_hash}, ${looksLike(userAgent)},
+            now() + ${REMEMBER_DAYS + ' days'}::interval)`;
+  return { remember: token };
+}
+
+/* Is this device remembered, and is it remembered for this person?
+ *
+ * Both halves matter. A token belonging to somebody else is no use at all
+ * here: it has to be this person's own device, or the answer is no and a code
+ * goes out as it did the first time.
+ *
+ * Using it rolls it on, so the only device that stops working is one nobody
+ * has used for six months.
+ */
+export async function deviceRemembered(sql, personId, token) {
+  if (!token || !personId) return false;
+  const token_hash = await hashToken(token);
+  const [row] = await sql`
+    update public.remembered_devices d set
+           last_used_at = now(),
+           expires_at = now() + ${REMEMBER_DAYS + ' days'}::interval
+      from public.people p
+     where d.token_hash = ${token_hash}
+       and d.person_id = ${personId}
+       and d.person_id = p.id
+       and d.forgotten_at is null
+       and d.expires_at > now()
+       and p.signs_in
+       and p.barred_at is null
+    returning d.id`;
+  return Boolean(row);
+}
+
+/* Forget every device somebody has. For a lost phone, and for an Owner
+ * saying no — signing in does not argue with either. */
+export async function forgetDevices(sql, personId, reason = 'signed-out-everywhere') {
+  await sql`
+    update public.remembered_devices
+       set forgotten_at = now(), forgotten_reason = ${reason}
+     where person_id = ${personId} and forgotten_at is null`;
 }

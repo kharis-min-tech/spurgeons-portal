@@ -1374,6 +1374,12 @@ document.addEventListener('click', e => {
       signinBusy(true);
       API.givePassword(email, $('in-pass').value).then(out => {
         signinMsg('');
+        /* On a device that has already answered a code, the password was the
+           second thing rather than the first, so there is nothing to type. */
+        if (out.next === 'in' && out.token){
+          API.pass(out.token);
+          return doSignIn(out.person);
+        }
         askForCode(true);
         showCodeForTesting(out.code);
       }).catch(signinProblem);

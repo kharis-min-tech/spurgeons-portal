@@ -10,7 +10,7 @@
 
 import { json, refuse } from './http.js';
 import { record } from './record.js';
-import { hashPassword, tidyEmail } from './auth.js';
+import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
 import { isAdmin, roomFor } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
 
@@ -263,9 +263,15 @@ export async function editPerson(sql, request, who, id, body) {
     if (wantsSignIn && body.signsIn !== true) {
       await sql`update public.sessions set ended_at = now(), ended_reason = 'access-removed'
                  where person_id = ${id} and ended_at is null`;
+      // And every device that would otherwise walk back in without a code.
+      // An Owner's no is not undone by a browser remembering something.
+      await forgetDevices(sql, id, 'access-removed');
     } else if (wantsRole) {
       await sql`update public.sessions set ended_at = now(), ended_reason = 'role-changed'
                  where person_id = ${id} and ended_at is null`;
+      /* A change of role does not forget the device. They are still the same
+         person who read the same mailbox; what they may do has changed, and
+         ending the pass is what makes that take effect this minute. */
     }
   });
 

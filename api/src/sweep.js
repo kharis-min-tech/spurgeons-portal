@@ -41,6 +41,7 @@ async function tidyUp(sql) {
   return {
     requests: out.requests, bookings: out.bookings,
     codes: out.codes, handshakes: out.handshakes, sessions: out.sessions,
+    devices: out.devices,
     keptFor: { requests: out.kept_requests, register: out.kept_register },
   };
 }

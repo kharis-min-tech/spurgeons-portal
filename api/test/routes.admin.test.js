@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import api from '../src/index.js';
-import { startSession, whoIs } from '../src/auth.js';
+import { startSession, whoIs, rememberDevice, deviceRemembered } from '../src/auth.js';
 import { buildChurch, caller, fakeBucket, skipWithoutPostgres } from './fixture.js';
 
 const DB = 'seats_admin_' + process.pid;
@@ -131,6 +131,22 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       const [row] = await sql`select ended_reason from public.sessions
                                where person_id = ${added} order by id desc limit 1`;
       assert.equal(row.ended_reason, 'access-removed', 'and the record says why');
+    });
+
+    await t.test('and forgets any device that would walk back in without a code', async () => {
+      /* Remembering a device must not become a way round an Owner's no. */
+      await read('PATCH', `/people/${added}`, { signsIn: true }, token.owner);
+      const { remember } = await rememberDevice(sql, added, 'Chrome on a Mac');
+      assert.equal(await deviceRemembered(sql, added, remember), true);
+
+      await read('PATCH', `/people/${added}`, { signsIn: false }, token.owner);
+      assert.equal(await deviceRemembered(sql, added, remember), false,
+        'signing in does not argue with an Owner');
+
+      const [row] = await sql`
+        select forgotten_reason from public.remembered_devices
+         where person_id = ${added} order by id desc limit 1`;
+      assert.equal(row.forgotten_reason, 'access-removed');
     });
 
     await t.test('the last Owner cannot step down and leave nobody', async () => {
