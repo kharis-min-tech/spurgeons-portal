@@ -1,49 +1,22 @@
--- Spurgeons Hub — a code the first time, and not again on that device.
+-- A code the first time, and not again on that device.
 --
--- Ruth, 10 Dec: "i have already signed in more than 5 times, but its still
--- telling me to give a code... once is fine if its their first time entering
--- a new email, but twice and more its not needed."
+-- A pass lasts twelve hours, so the morning after, the Hub had nothing left to
+-- recognise anybody by and asked for a code again. Every day, for ever.
 --
--- She is right, and the reason it kept happening is that a pass lasts twelve
--- hours. Come back tomorrow morning and the Hub has nothing left to recognise
--- you by, so it does the only thing it can and asks for a code again. For the
--- church office, that is a code every single morning for ever.
+-- What is remembered is the DEVICE, never the address: this table holds the
+-- hash of a random token the browser keeps. A known address must never be
+-- enough on its own — everybody's address is on the church's website, so that
+-- would make an address a password.
 --
--- What the code is actually for is proving that the person reading the screen
--- reads that mailbox. Worth doing once. Worth doing again on a phone nobody
--- has seen before. Not worth doing every morning on the same computer in the
--- same office.
+--   six months       rolling, so a computer in daily use is never asked again
+--                    and one left in a drawer stops working
+--   an Owner's no    barring or switching somebody off forgets every device
+--   signed out       'everywhere' forgets them, for a lost phone. An ordinary
+--                    sign-out does not, or tomorrow morning is a code again
+--   an admin         still gives their password. This takes away the code
 --
--- So the proof is remembered — on the device, not on the address.
---
--- That distinction is the whole design, and it is deliberate. A code is not
--- asked for again because THIS BROWSER already answered one; it is not
--- skipped because the address is known to the church. If knowing an address
--- were enough, then an address would be a password, and everybody's address
--- is written on the church's own website. Anybody who knew the office
--- manager's email could approve bookings as her. The Hub already says out
--- loud that the one account allowed to work that way — the demo account — is
--- a hole (see /health), and this is the same hole for everybody.
---
--- What is kept here is a hash of a random token the browser holds. The row
--- cannot be used to sign in as anybody: it proves a token, and the token is
--- only in the browser that earned it.
---
---   six months        and rolling, so a device in daily use is never asked
---                     again, and one left in a drawer stops working
---   an Owner's no     barring somebody, or switching them off, forgets every
---                     device they had. Signing in does not argue with that
---   signing out       'everywhere' forgets them too, which is what a lost
---                     phone needs. An ordinary sign-out does not: the point
---                     of this is not having to type a code tomorrow
---   an admin          still gives their password. A remembered device takes
---                     away the code, not the password — they can change
---                     anybody's booking, so two things is the rule
---
--- Not deleted when it stops being used, for the same reason a session is not:
--- 'this device was trusted on 10 December and forgotten on 2 January' is
--- something the church may want to look back at. They are small and they
--- expire themselves, and the nightly tidy takes the long-dead ones.
+-- Not deleted when it stops being used, the same rule as sessions and codes.
+-- The nightly tidy takes the long-dead ones.
 
 begin;
 
@@ -51,9 +24,7 @@ create table public.remembered_devices (
   id            bigint      generated always as identity primary key,
   person_id     bigint      not null references public.people (id) on delete cascade,
   token_hash    text        not null,
-  -- 'Safari on an iPhone', worked out from what the browser says about
-  -- itself. For the person to recognise, never to check — it is not proof of
-  -- anything and nothing here treats it as such.
+  -- 'Safari on an iPhone'. For the person to recognise, never to check.
   looks_like    text,
   made_at       timestamptz not null default now(),
   last_used_at  timestamptz not null default now(),
@@ -73,8 +44,7 @@ create index remembered_devices_person_idx
 create index remembered_devices_live_idx
   on public.remembered_devices (expires_at) where forgotten_at is null;
 
--- The API may remember a device, use one and forget one. It may not delete
--- one, the same rule sessions and codes are held to.
+-- The API may remember, use and forget a device. It may not delete one.
 grant select, insert, update on public.remembered_devices to seats_api;
 grant usage, select on sequence public.remembered_devices_id_seq to seats_api;
 
@@ -83,11 +53,9 @@ revoke all on public.remembered_devices from public;
 create policy seats_api_all on public.remembered_devices
   for all to seats_api using (true) with check (true);
 
--- ------------------------------------------------------------- the tidying
--- The nightly tidy learns one more thing to sweep. Dropped and made again
--- rather than replaced, because it answers with one more column — and both
--- happen inside this transaction, so there is no moment where the sweep
--- would find no function at all.
+-- Dropped and made again rather than replaced, because it answers with one
+-- more column. Both inside this transaction, so the sweep never finds no
+-- function at all.
 drop function if exists public.tidy_old_records();
 
 create function public.tidy_old_records()
@@ -138,8 +106,7 @@ begin
     delete from public.sessions where expires_at < now() - interval '30 days' returning 1)
   select count(*)::integer into n_sessions from gone;
 
-  -- A device nobody has used for a month past its six months is not a record
-  -- of anything any more.
+  -- A month past its six months, it is not a record of anything.
   with gone as (
     delete from public.remembered_devices
      where expires_at < now() - interval '30 days' returning 1)

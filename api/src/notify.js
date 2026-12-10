@@ -34,11 +34,8 @@ async function detailsOf(sql, bookingId) {
   return row || null;
 }
 
-/* 'Room 2, Thursday 10 December 2026, 19:00 to 21:00'.
- *
- * The year is in it on purpose. An email in late December about 'Sunday 4
- * January' has had people turn up a year early. The times are the church's
- * own clock — GMT or BST, the only one the Hub keeps. */
+/* 'Room 2, Thursday 10 December 2026, 19:00 to 21:00'. The year is in it: an
+ * email in late December about 'Sunday 4 January' reads as this year. */
 const whenLine = row =>
   `${row.room_name}, ${ukLongDay(dayOf(row.on_date))}, ` +
   `${at(row.starts_at)} to ${at(row.ends_at)}`;

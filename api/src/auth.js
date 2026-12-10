@@ -27,9 +27,8 @@ export const CODE_LIFE_MINUTES = 10;
 export const CODE_MAX_ATTEMPTS = 3;
 export const SESSION_HOURS = 12;
 
-/* How long a device stays remembered, so the code is asked for once and not
- * every morning. Rolling: using it puts the six months back, so a computer in
- * daily use is never asked again and one left in a drawer stops working. */
+/* Rolling: using it puts the six months back, so a computer in daily use is
+ * never asked again and one left in a drawer stops working. */
 export const REMEMBER_DAYS = 180;
 
 /* Passwords are hashed slowly on purpose. A fast hash is a list of passwords
@@ -123,32 +122,15 @@ export async function beginSignIn(sql, email) {
 
 /* ------------------------------------------------- making oneself known */
 
-/* Anybody who can read their own email may use the Hub.
- *
- * Ruth, 10 Dec: an address typed into the sign-in box should work. Until now
- * it only worked if that address was already in the people table, and since
- * the portal must not say whether an address exists, everybody else was shown
- * the code box and sent nothing. It looked like broken email. It was a
- * missing account.
- *
- * So the account is made here, at the moment somebody asks for a code. The
- * code is still the proof — nobody is signed in by typing an address, they
- * are signed in by reading the mailbox they typed. See migration 0018.
- */
+/* An address nobody has makes itself an account when it asks for a code. The
+ * code is still the proof. See migration 0018. */
 
-/* How many strangers may make themselves known in an hour.
- *
- * Not a security boundary — the code is that. This is to stop somebody
- * hammering the sign-in box with made-up addresses from filling the church
- * directory or spending the day's email allowance. Past this, the portal goes
- * back to saying nothing, which is what it did for everybody before. */
+/* Not a security boundary — the code is that. It stops made-up addresses
+ * filling the directory or spending the day's email allowance. */
 export const NEWCOMERS_AN_HOUR = 20;
 
-/* Whose addresses are allowed to do it.
- *
- * SEATS_SIGN_IN_DOMAINS empty means anybody, which is the church's decision
- * and the default. Set it to 'kharis.org,spurgeonscentre.org' to narrow it to
- * the church's own addresses; subdomains of anything listed count too. */
+/* SEATS_SIGN_IN_DOMAINS empty means anybody. A list narrows it; subdomains of
+ * anything listed count. */
 export function mayJoin(env, email) {
   const at = String(email).lastIndexOf('@');
   if (at < 1) return false;
@@ -159,11 +141,7 @@ export function mayJoin(env, email) {
   return allowed.some(d => domain === d || domain.endsWith('.' + d));
 }
 
-/* A name to go on with, out of the address itself.
- *
- * 'rose.smith@kharis.org' becomes 'Rose Smith'. It is a guess and it is meant
- * to be corrected — but a name is required, and 'rose.smith' in the office's
- * list of people is worse than a guess at it. */
+/* 'rose.smith@kharis.org' -> 'Rose Smith'. A guess, meant to be corrected. */
 export function nameFrom(email) {
   const local = String(email).slice(0, String(email).lastIndexOf('@'));
   const words = local.replace(/[0-9]+$/, '').split(/[._+-]+/).filter(Boolean)
@@ -171,13 +149,10 @@ export function nameFrom(email) {
   return words.join(' ').slice(0, 60) || 'Somebody';
 }
 
-/* Make somebody an account because they asked for a code. Returns the person,
- * or null if no account was made and the portal should go on saying nothing.
+/* Returns the new person, or null to go on saying nothing.
  *
  * The insert does nothing if the address is already here, which is what keeps
- * an Owner's decisions standing: somebody barred, or somebody switched off,
- * has a row already, so nothing is created and no code is sent. Signing in
- * never argues with an Owner. */
+ * barring and switched-off accounts standing. */
 export async function admit(sql, env, email) {
   const who = tidyEmail(email);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)) return null;
@@ -188,7 +163,7 @@ export async function admit(sql, env, email) {
      where signed_up_at > now() - interval '1 hour'`;
   if (lately >= NEWCOMERS_AN_HOUR) return null;
 
-  /* A member, and nothing more. Roles are the office's to give. */
+  // A member, and nothing more.
   const [made] = await sql`
     insert into public.people (name, email, role, signs_in, signed_up_at)
     values (${nameFrom(who)}, ${who}, 'member', true, now())
@@ -292,8 +267,7 @@ export async function whoIs(sql, token) {
 export async function endSession(sql, token, everywhere = false) {
   const token_hash = await hashToken(token);
   if (!everywhere) {
-    /* An ordinary sign-out leaves the device remembered, on purpose: the whole
-       point of remembering it is not having to type a code tomorrow. */
+    // Leaves the device remembered, on purpose: otherwise tomorrow is a code.
     await sql`
       update public.sessions set ended_at = now(), ended_reason = 'signed-out'
        where token_hash = ${token_hash} and ended_at is null`;
@@ -304,25 +278,19 @@ export async function endSession(sql, token, everywhere = false) {
   await sql`
     update public.sessions set ended_at = now(), ended_reason = 'signed-out-everywhere'
      where ended_at is null and person_id = ${mine?.person_id ?? null}`;
-  // 'Everywhere' is what somebody asks for when they have lost a phone, so
-  // the phone must not be able to walk back in without a code.
+  // A lost phone must not walk back in without a code.
   if (mine) await forgetDevices(sql, mine.person_id, 'signed-out-everywhere');
 }
 
 /* ------------------------------------------------------- remembering a device */
 
-/* The rule, in one place: a code the first time, and not again on the device
- * that answered it.
+/* A code the first time, and not again on the device that answered it.
  *
- * What is remembered is the device, never the address. A code is skipped
- * because this browser already proved somebody reads that mailbox — not
- * because the Hub recognises the address. If knowing an address were enough,
- * an address would be a password, and everybody's is on the church's website.
- * See migration 0019.
- */
+ * The DEVICE is remembered, never the address: a code is skipped because this
+ * browser holds a token it earned, not because the Hub knows the address. A
+ * known address must never be enough on its own — everybody's is public. */
 
-/* Something a person would recognise, out of what the browser says about
- * itself. Not proof of anything, and nothing here treats it as proof. */
+/* For the person to recognise. Never proof of anything. */
 export function looksLike(userAgent) {
   const ua = String(userAgent || '');
   const device = /iPhone/i.test(ua) ? 'an iPhone'
@@ -344,8 +312,7 @@ export function looksLike(userAgent) {
   return null;
 }
 
-/* Remember the device a code was just answered on. Returns the token for the
- * browser to keep; the database only ever sees its hash. */
+/* Returns the token for the browser to keep; only its hash is stored. */
 export async function rememberDevice(sql, personId, userAgent) {
   const token = newToken();
   const token_hash = await hashToken(token);
@@ -356,15 +323,8 @@ export async function rememberDevice(sql, personId, userAgent) {
   return { remember: token };
 }
 
-/* Is this device remembered, and is it remembered for this person?
- *
- * Both halves matter. A token belonging to somebody else is no use at all
- * here: it has to be this person's own device, or the answer is no and a code
- * goes out as it did the first time.
- *
- * Using it rolls it on, so the only device that stops working is one nobody
- * has used for six months.
- */
+/* Both halves matter: the token has to be live AND this person's, or a code
+ * goes out as it did the first time. Using it rolls the six months on. */
 export async function deviceRemembered(sql, personId, token) {
   if (!token || !personId) return false;
   const token_hash = await hashToken(token);
@@ -384,8 +344,7 @@ export async function deviceRemembered(sql, personId, token) {
   return Boolean(row);
 }
 
-/* Forget every device somebody has. For a lost phone, and for an Owner
- * saying no — signing in does not argue with either. */
+/* For a lost phone, and for an Owner saying no. */
 export async function forgetDevices(sql, personId, reason = 'signed-out-everywhere') {
   await sql`
     update public.remembered_devices

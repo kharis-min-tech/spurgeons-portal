@@ -556,8 +556,7 @@ function viewCodes(){
         m + ' minutes after the start</option>').join('') + '</select>' +
       '<span class="dim">applies to every room, and to the countdowns running now</span></div></div>' +
     '<div class="card stack"><span class="eyebrow">How long things are kept</span>' +
-      '<p class="muted">The church\u2019s own decision, and it can be changed here rather than ' +
-      'in the database. An answered request is the conversation that led to a booking. The ' +
+      '<p class="muted">An answered request is the conversation that led to a booking. The ' +
       'register is what the building actually did, which is why it is kept far longer.</p>' +
       '<div class="row">' +
         '<label class="field">An answered request' +

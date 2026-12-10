@@ -19,13 +19,10 @@ export function minutesOf(time) {
   return (h || 0) * 60 + (m || 0);
 }
 
-/* 1140 -> '19:00'. One implementation of the 24-hour clock, in clock.js. */
+/* 1140 -> '19:00' */
 export { hhmm as timeOf } from './clock.js';
 
-/* The church's own day and the church's own clock used to be worked out here,
- * each with 'Europe/London' written into it again. They live in clock.js now,
- * with the two hours a year the clock does not behave. Passed through so the
- * screens' own words — isoDay, minutesNow — still mean what they meant. */
+/* One clock, in clock.js. Passed through under the names the screens use. */
 export { today as isoDay, minutesNow } from './clock.js';
 
 /* When a meeting actually finishes, counted from midnight on the day it

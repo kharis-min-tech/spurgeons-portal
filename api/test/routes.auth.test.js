@@ -76,10 +76,8 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       assert.equal(stranger.next, member.next, 'the two answers must be indistinguishable');
     });
 
-    /* The thing this was reported as: 'email is not working for the rest'.
-       It was never email. A code only went to an address the office had
-       already added, and the portal — which must not say whether an address
-       exists — showed the code box and sent nothing. */
+    /* Reported as 'email is not working for the rest'. It was never email: a
+       code only went to an address the office had already added. */
     await t.test('somebody nobody has added types their address and is signed in', async () => {
       const begun = await (await call('POST', '/auth/begin',
         { email: 'Rose.Smith@gmail.com' })).json();
@@ -174,9 +172,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       token = done.token;
     });
 
-    /* The rule Ruth asked for: a code the first time, and not again on the
-       device that answered it. A pass lasts twelve hours, so before this the
-       office typed a code every single morning. */
+    /* A code the first time, and not again on that device. */
     let remembered;
     await t.test('answering a code gives this device something to be known by', async () => {
       const begun = await (await call('POST', '/auth/begin', { email: 'joy@kharis.org' })).json();
@@ -217,8 +213,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
     });
 
     await t.test('somebody else’s remembered device is no use at all', async () => {
-      /* The token is the proof, and it is proof about one person. Somebody
-         holding Joy's token cannot use it to be Mary. */
+      // The token is proof about one person.
       const out = await (await call('POST', '/auth/begin',
         { email: 'mary@kharis.org', remember: remembered })).json();
       assert.equal(out.next, 'code');
@@ -233,9 +228,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
     });
 
     await t.test('knowing an address is never enough on its own', async () => {
-      /* The hinge of the whole design. If a known address were enough, an
-         address would be a password — and everybody's is on the church's own
-         website. */
+      // If a known address were enough, an address would be a password.
       const out = await (await call('POST', '/auth/begin', { email: 'esther@kharis.org' })).json();
       assert.equal(out.next, 'code');
       assert.match(out.code, /^\d{6}$/, 'verified before, and still asked');
@@ -307,9 +300,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
     });
 
     await t.test('an admin on a known device still gives their password, and no code', async () => {
-      /* A remembered device takes away the code, not the password. An admin
-         can change anybody's booking, so two things is the rule — and after
-         this the password is the second thing rather than the first. */
+      // Takes away the code, not the password.
       const first = await (await call('POST', '/auth/begin', { email: 'tech@kharis.org' })).json();
       assert.equal(first.next, 'password');
       const second = await (await call('POST', '/auth/password',

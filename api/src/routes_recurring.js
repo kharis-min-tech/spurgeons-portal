@@ -53,11 +53,9 @@ async function readPlan(sql, body, who) {
     return { bad: 'The first date is not the weekday the plan is for.' };
   }
 
-  /* A term of Sundays at the same time runs straight through whichever
-     Sunday the clocks change — which is the point of keeping a wall-clock
-     time rather than an instant, and needs nothing done to it. The one week
-     that cannot be held is a week whose time does not exist, so the whole
-     plan is refused rather than quietly booked with a hole in it. */
+  /* A term runs straight through a clock change on its own — wall-clock
+     times, not instants. A week whose time does not exist cannot be held, so
+     the plan is refused rather than booked with a hole in it. */
   for (let i = 0; i < weeks; i++) {
     const trouble = clockTrouble(addDays(startDate, i * 7), minutesOf(from), minutesOf(to));
     if (trouble) return { bad: trouble };

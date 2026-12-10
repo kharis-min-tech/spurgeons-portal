@@ -60,7 +60,7 @@ export async function create(sql, request, who, body, env) {
   if (!from || !to) return refuse('What time does it start and finish?');
   if (to <= from) return refuse('The finish time has to be after the start time.');
 
-  // The hour the clocks skip in March, which no room can be held for.
+  // The hour March skips, which no room can be held for.
   const trouble = clockTrouble(on, minutesOf(from), minutesOf(to));
   if (trouble) return refuse(trouble);
 

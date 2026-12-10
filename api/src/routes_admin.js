@@ -264,14 +264,11 @@ export async function editPerson(sql, request, who, id, body) {
       await sql`update public.sessions set ended_at = now(), ended_reason = 'access-removed'
                  where person_id = ${id} and ended_at is null`;
       // And every device that would otherwise walk back in without a code.
-      // An Owner's no is not undone by a browser remembering something.
       await forgetDevices(sql, id, 'access-removed');
     } else if (wantsRole) {
       await sql`update public.sessions set ended_at = now(), ended_reason = 'role-changed'
                  where person_id = ${id} and ended_at is null`;
-      /* A change of role does not forget the device. They are still the same
-         person who read the same mailbox; what they may do has changed, and
-         ending the pass is what makes that take effect this minute. */
+      // A change of role keeps the device: same person, same mailbox.
     }
   });
 
@@ -342,18 +339,12 @@ export async function editDepartment(sql, request, who, id, body) {
 
 /* ----------------------------------------------------------------- settings */
 
-/* The numbers an admin sets on Door codes. Each has a sensible range, because
- * a grace period of nine hours is not a setting, it is a mistake.
+/* The numbers an admin sets on Door codes. Each has a range, because a grace
+ * period of nine hours is a mistake, not a setting.
  *
- * The two keeping numbers are here so the church can change its mind without
- * anybody opening the database. Their floors are not arbitrary: the function
- * that does the actual deleting — tidy_old_records, in migration 0012 — will
- * not sweep below them whatever is written here, so the same numbers are used
- * in both places. A setting the API accepts and the database then quietly
- * overrules is worse than no setting at all.
- *
- * The ceilings are only there to catch a typo. Ten years of a church's
- * register is a decision; ten thousand days is a slipped finger. */
+ * The keeping floors match tidy_old_records (migration 0012), which will not
+ * sweep below them whatever is written here. A setting the API accepts and the
+ * database overrules is worse than no setting. */
 const SETTINGS = {
   grace_minutes: { min: 1, max: 120, label: 'the grace period' },
   open_early_minutes: { min: 0, max: 60, label: 'how early check-in opens' },

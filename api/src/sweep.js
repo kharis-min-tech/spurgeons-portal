@@ -52,9 +52,8 @@ export async function sweep(env, ctx) {
     const settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
     const grace = Number(settings.grace_minutes ?? 15);
 
-    /* The church's clock, which is GMT or BST and nothing else. The sweep
-       compares wall clock with wall clock — 19:00 against 19:00 — so the
-       week the clocks change needs nothing done to it. See clock.js. */
+    /* Wall clock against wall clock, so the week the clocks change needs
+       nothing done to it. */
     const at = new Date();
     const today = churchDay(at);
     const now = minutesNow(at);

@@ -22,14 +22,10 @@ const API = (function () {
 
   const PASS = 'kharis-seats-pass';
 
-  /* What this device was given for answering a code, so it is not asked for
-     one again. Not a pass: it cannot be used to do anything in the Hub. All
-     it does is save typing a code every morning, and the API will only take
-     it for the person who earned it. See api/src/auth.js and migration 0019.
-
-     Kept beside the pass, and deliberately NOT cleared by signing out — that
-     is the whole point. Signing out 'everywhere', which is what somebody asks
-     for when they have lost a phone, clears it and the API forgets it too. */
+  /* What this device got for answering a code, so it is not asked again. Not
+     a pass: it does nothing in the Hub on its own, and the API only takes it
+     for the person who earned it. Not cleared by an ordinary sign-out — that
+     is the point; signing out everywhere clears it. */
   const KNOWN = 'kharis-seats-known-device';
 
   /* The pass, kept where a refresh does not lose it. Browsers can refuse
@@ -48,9 +44,7 @@ const API = (function () {
     try { return (inMemory = localStorage.getItem(PASS)); } catch (e) { return null; }
   }
 
-  /* The device's own token, kept the same careful way the pass is. A browser
-     that refuses storage simply gets asked for a code each time, which is a
-     nuisance and not a fault. */
+  // A browser that refuses storage just gets asked for a code each time.
   let knownInMemory = null;
   function known(value) {
     if (value !== undefined) {
@@ -132,7 +126,7 @@ const API = (function () {
     async giveCode(email, code) {
       const out = await call('POST', '/auth/verify', { email, code });
       pass(out.token);
-      // A code answered on this device is a code not asked for again.
+      // A code answered here is a code not asked for again.
       if (out.remember) known(out.remember);
       return out.person;
     },
@@ -140,8 +134,7 @@ const API = (function () {
       try { await call('POST', '/auth/signout', { everywhere: everywhere === true }); }
       catch (e) { /* going is going, whether or not the API heard */ }
       pass(null);
-      // Only a lost phone forgets the device. An ordinary sign-out does not,
-      // or tomorrow morning is a code again.
+      // Only a lost phone forgets the device.
       if (everywhere === true) known(null);
     },
     whoAmI: () => call('GET', '/auth/me'),

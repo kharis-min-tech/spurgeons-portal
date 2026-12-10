@@ -32,8 +32,7 @@ export async function state(sql, request, who, env) {
   const settingRows = await sql`select key, value from public.settings`;
   const settings = Object.fromEntries(settingRows.map(r => [r.key, r.value]));
 
-  /* One clock: GMT and BST. Not read from the settings table, which is why
-     there is nothing here to get wrong. See clock.js. */
+  // One clock, in clock.js. Not read from the settings table.
   const now = new Date();
   const today = churchDay(now);
   const asked = {
@@ -146,8 +145,7 @@ export async function state(sql, request, who, env) {
       remindMin: Number(settings.remind_minutes ?? 60),
       requestKeepDays: Number(settings.request_keep_days ?? 14),
       registerKeepDays: Number(settings.register_keep_days ?? 400),
-      /* So a screen never has to guess which clock a time is on, and an
-         afternoon in July is not drawn an hour out on a laptop set to Accra. */
+      // So no screen has to guess which clock a time is on.
       timezone: LONDON,
       zone: zoneName(now),
     },

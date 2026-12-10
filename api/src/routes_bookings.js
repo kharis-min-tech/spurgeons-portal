@@ -109,9 +109,7 @@ export async function create(sql, request, who, body, env) {
     return refuse('That finishes the same evening, so it does not run past midnight.');
   }
 
-  /* The clocks. Twice a year a wall-clock time is not a plain answer, and the
-     one in March has no answer at all — see clock.js. Refused here rather
-     than taken and quietly released as absent later. */
+  // The hour March skips: refused rather than released as absent later.
   const trouble = clockTrouble(on, minutesOf(from), minutesOf(to), { overnight });
   if (trouble) return refuse(trouble);
   const clocks = clockNote(on, minutesOf(from));
@@ -177,8 +175,7 @@ export async function change(sql, request, who, id, body, env) {
     return refuse('The finish time has to be after the start time.');
   }
 
-  // Moving a booking into the hour the clocks skip is refused for the same
-  // reason making one there is.
+  // Same for moving one into it.
   const movedTrouble = clockTrouble(after.on_date,
     minutesOf(after.starts_at), minutesOf(after.ends_at),
     { overnight: row.ends_next_day === true });

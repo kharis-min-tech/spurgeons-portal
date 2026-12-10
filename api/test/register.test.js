@@ -60,8 +60,7 @@ test('exporting the register', { skip: skipWithoutPostgres }, async t => {
       assert.ok(text.includes('Room 2'));
       assert.ok(text.includes('Hall B'));
 
-      /* The way the church writes a date, and the way a spreadsheet opened
-         here reads one back. */
+      // dd/mm/yyyy, which is what a spreadsheet opened here reads back.
       for (const line of lines.slice(1)) {
         assert.match(line, /^\d{2}\/\d{2}\/\d{4},/,
           'every day is dd/mm/yyyy, not an ISO date for a machine');

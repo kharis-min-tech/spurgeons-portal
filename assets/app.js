@@ -999,10 +999,8 @@ function dropPhoto(roomId, at){
  * fixed string, with no expiry at all — one look at the page source was a
  * permanent key to every door in the building.
  */
-/* A setting the church has changed. Saved where every screen and the nightly
- * tidy will see it, which is the database — not this browser, which is what
- * the grace period used to do. The API has the ranges and says plainly what
- * is out of them, so there is nothing to check twice here. */
+/* Saved where every screen and the nightly tidy see it. The API holds the
+ * ranges and says what is out of them, so there is nothing to check here. */
 async function saveKeeping(values, said){
   if (!isAdmin()){ toast('Only the church office changes these.', 'bad'); return; }
   try {
@@ -1374,8 +1372,7 @@ document.addEventListener('click', e => {
       signinBusy(true);
       API.givePassword(email, $('in-pass').value).then(out => {
         signinMsg('');
-        /* On a device that has already answered a code, the password was the
-           second thing rather than the first, so there is nothing to type. */
+        // Device already known: the password was the second thing.
         if (out.next === 'in' && out.token){
           API.pass(out.token);
           return doSignIn(out.person);
@@ -1523,9 +1520,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'r-mark'){ S.reg.mark = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'r-room'){ S.reg.room = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'f-grace'){
-    /* This used to change the number in this browser and nowhere else, so a
-       refresh put it back and nobody else ever saw it. The church's settings
-       live in the church's database. */
+    // The church's settings live in the church's database, not this browser.
     saveKeeping({ grace_minutes: +e.target.value },
       'Grace period set to ' + (+e.target.value) + ' minutes for the whole building.');
     return;

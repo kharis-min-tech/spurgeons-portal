@@ -1,9 +1,5 @@
-/* The church's clock: GMT, BST, and the two hours a year in between.
- *
- * These need no database and no network. They are arithmetic about the United
- * Kingdom's clocks, checked against the days they actually change: forward on
- * the last Sunday in March, back on the last Sunday in October.
- */
+/* The church's clock, checked against the real UK transition days: forward on
+ * the last Sunday in March, back on the last Sunday in October. No database. */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,10 +36,7 @@ test('one clock, and it is the church’s', async t => {
   });
 
   await t.test('and 19:00 stays 19:00 across the change, which is the whole point', () => {
-    /* A term booked every Sunday at 19:00 runs straight through the Sunday
-       the clocks go forward, because what is kept is a wall-clock time and
-       not an instant. In real time those two Sundays are 167 hours apart,
-       not 168 — and the church still turns up at seven. */
+    // 167 real hours between those two Sundays, and still 19:00 on both.
     const before = wallClock('2026-03-22', 19 * 60).at;
     const after = wallClock('2026-03-29', 19 * 60).at;
     assert.equal((after - before) / 3600000, 167);

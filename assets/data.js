@@ -167,24 +167,17 @@ let TODAY_ISO = '';
 let THIS_YEAR = new Date().getFullYear();
 const WDAY = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
-/* One clock, and it is the church's: GMT in winter, BST in summer, and
-   nothing else. Every time on every screen is the time on the wall at
-   Spurgeons Centre — not the time on this device, which might be set to
-   anywhere at all, and is somebody else's business. The API keeps the same
-   single clock; see api/src/clock.js. */
+/* One clock, the church's: GMT or BST. Every time on screen is the time on
+   the wall at Spurgeons Centre, not the time on this device. */
 const CHURCH_TZ = 'Europe/London';
 
-/* '2026-12-10' -> '10/12/2026', the way the church writes a date down. The
-   portal sends and receives '2026-12-10' everywhere, because that can only be
-   read one way; this is for the places a person looks. */
+/* '2026-12-10' -> '10/12/2026'. For people; the wire stays ISO. */
 const ukDate = iso => {
   const p = String(iso || '').split('-');
   return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
 };
 
-/* A moment from the API, as the church's own clock and day. Not the device's:
-   an email sent at half past midnight in July is filed under that night here,
-   and under the day before if the browser is asked in UTC. */
+/* A moment from the API on the church's clock, not the device's. */
 function churchTime(at){
   try {
     return new Intl.DateTimeFormat('en-GB', { timeZone: CHURCH_TZ, hour12: false,

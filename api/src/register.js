@@ -81,15 +81,9 @@ export async function csv(sql, request, who) {
      where b.on_date between ${from}::date and ${to}::date
      order by b.on_date, b.starts_at, r.name`;
 
-  /* Dates are written the way they are written here: 10/12/2026. A
-     spreadsheet opened in this country reads that back as a date without
-     being asked twice, and nobody in the office has to wonder whether
-     03/04 is April or March.
-
-     Worth knowing: a machine set to American dates would read 10/12/2026 as
-     12 October. The Hub keeps and sends every date as 2026-12-10, which can
-     only be read one way — this is the one place it is written for a person,
-     and the church's own office is who opens it. */
+  /* dd/mm/yyyy, which is what a spreadsheet opened here reads back. A machine
+     set to American dates would read it as 12 October; everything the Hub
+     stores and sends stays ISO, and this file is for the church's office. */
   const head = ['Day', 'Room', 'What it is for', 'Branch', 'Booked by', 'Held for',
                 'From', 'Until', 'Finishes next day', 'Mark', 'Checked in at',
                 'Minutes late', 'Marked by hand by', 'Approved by', 'Status',

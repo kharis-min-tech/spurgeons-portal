@@ -429,16 +429,8 @@ test('a meeting that runs past midnight', { skip: skipWithoutPostgres }, async t
   }
 });
 
-/* The clocks changing.
- *
- * Twice a year a wall-clock time is not a plain fact. The Hub keeps bookings
- * as a date and two wall-clock times on purpose, so a term of Sundays at
- * 19:00 needs nothing done to it — but the hour the clocks skip in March has
- * no answer at all, and a room held for a time that never arrives would be
- * warned about and released as absent for a meeting nobody could attend.
- *
- * The days are worked out rather than written down, so these do not go stale.
- */
+/* The clocks changing. The days are worked out, not written down, so these do
+ * not go stale. */
 test('the clocks changing', { skip: skipWithoutPostgres }, async t => {
   const db = DB + '_clocks';
   const church = await buildChurch(db);
@@ -497,7 +489,7 @@ test('the clocks changing', { skip: skipWithoutPostgres }, async t => {
     });
 
     await t.test('a term of weeks is refused if one of its weeks is that hour', async () => {
-      // Start three weeks before, on the same weekday, so week four lands on it.
+      // Three weeks before, same weekday, so week four lands on it.
       const start = addDays(forward, -21);
       const { status, body } = await read('POST', '/recurring',
         { room: 'hb', startDate: start, from: '01:30', to: '02:30', weeks: 5,

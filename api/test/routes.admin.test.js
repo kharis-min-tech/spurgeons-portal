@@ -134,7 +134,7 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
     });
 
     await t.test('and forgets any device that would walk back in without a code', async () => {
-      /* Remembering a device must not become a way round an Owner's no. */
+      // Remembering a device must not become a way round an Owner's no.
       await read('PATCH', `/people/${added}`, { signsIn: true }, token.owner);
       const { remember } = await rememberDevice(sql, added, 'Chrome on a Mac');
       assert.equal(await deviceRemembered(sql, added, remember), true);
@@ -228,8 +228,7 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       assert.equal((await read('PATCH', '/settings', { grace_minutes: 1 }, token.leader)).status, 403);
     });
 
-    /* How long things are kept is the church's decision, so the church can
-       change it — without anybody opening the database. */
+    /* The church's decision, so the church can change it. */
     await t.test('how long things are kept is the church’s to change', async () => {
       const ok = await read('PATCH', '/settings',
         { request_keep_days: 30, register_keep_days: 1000 }, token.owner);
@@ -247,9 +246,7 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
     });
 
     await t.test('and it will not take a number that would sweep away last week', async () => {
-      /* The floor here is the floor the tidying function enforces anyway. A
-         setting the API accepts and the database then quietly overrules is
-         worse than no setting at all. */
+      // The floor the tidying function enforces anyway.
       for (const silly of [{ register_keep_days: 29 }, { register_keep_days: 4000 },
                            { request_keep_days: 0 }, { register_keep_days: 1.5 }]) {
         const out = await read('PATCH', '/settings', silly, token.owner);
