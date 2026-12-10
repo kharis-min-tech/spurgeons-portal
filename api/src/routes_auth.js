@@ -5,15 +5,20 @@
  *
  * The rule running through all of it: the portal's answer never reveals
  * whether an address belongs to somebody. 'No account with that address' is a
- * way to read the church directory one guess at a time. Every path here ends
- * the same way for a stranger as for a member — the code simply never arrives.
+ * way to read the church directory one guess at a time, so every path here
+ * answers a stranger in the same words it answers a member.
+ *
+ * Which used to mean the code never arrived for anybody the office had not
+ * already added. It does now: an address nobody has makes itself an account
+ * on the way past, and the code goes to it. Reading that mailbox is still the
+ * only way anybody gets in. See admit() in auth.js and migration 0018.
  */
 
 import { json, refuse, bodyOf, tokenFrom } from './http.js';
 import { sendCode } from './mail.js';
 import {
   beginSignIn, passwordIsRight, issueCode, redeemCode,
-  whoIs, endSession, tidyEmail,
+  whoIs, endSession, tidyEmail, startSession, admit,
 } from './auth.js';
 
 /* Step one. Which box does the portal show next? */
@@ -23,13 +28,41 @@ export async function begin(sql, env, request) {
 
   const { method, person } = await beginSignIn(sql, email);
 
-  // Somebody who signs in with a code gets one now. A stranger gets the same
-  // wait and the same words, and no email.
+  /* The demo account. Straight in, no code — which is why the database
+     refuses to let it be anything but an ordinary person, and why the
+     health check says out loud that one is open. */
+  if (method === 'open' && person) {
+    const { token } = await startSession(sql, person.id);
+    return json({
+      ok: true, next: 'in', token,
+      person: { id: person.id, name: person.name, email: person.email, role: person.role },
+      demo: true,
+    });
+  }
+
+  // Somebody the church already knows gets a code now.
   if (method === 'code' && person) {
     const code = await issueCode(sql, person.id, 'sign-in');
     const out = await sendCode(sql, env, person, code);
     return json({ ok: true, next: 'code', ...(out.code ? { code: out.code } : {}) });
   }
+
+  /* Nobody of that address yet. Anybody who can read their own email may use
+     the Hub, so the account is made now and the code goes out as it does for
+     everybody else. The address still has to be read for anybody to get in.
+
+     An address an Owner has barred, or switched off, is already in the people
+     table — so nothing is made, and the silence it used to get it still gets.
+     See auth.js and migration 0018. */
+  if (method === 'code' && !person) {
+    const newcomer = await admit(sql, env, email);
+    if (newcomer) {
+      const code = await issueCode(sql, newcomer.id, 'sign-in');
+      const out = await sendCode(sql, env, newcomer, code);
+      return json({ ok: true, next: 'code', ...(out.code ? { code: out.code } : {}) });
+    }
+  }
+
   if (method === 'code') return json({ ok: true, next: 'code' });
 
   return json({ ok: true, next: 'password' });
@@ -88,13 +121,7 @@ export async function verify(sql, env, request) {
 export async function me(sql, request, who) {
   if (!who) return refuse('You are not signed in.', 401);
   const [row] = await sql`
-    select p.id, p.name, p.email, p.role,
-           coalesce(array_agg(d.name order by d.name) filter (where d.name is not null), '{}') as departments
-      from public.people p
-      left join public.person_departments pd on pd.person_id = p.id
-      left join public.departments d on d.id = pd.department_id
-     where p.id = ${who.id}
-     group by p.id`;
+    select id, name, email, role from public.people where id = ${who.id}`;
   return json({ ok: true, person: row });
 }
 

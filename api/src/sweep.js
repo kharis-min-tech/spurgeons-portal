@@ -16,6 +16,34 @@ import { record } from './record.js';
 import { tell } from './notify.js';
 import { isoDay, minutesNow, timeOf } from './shape.js';
 
+/* What the church has decided not to keep.
+ *
+ * An answered request is the conversation that led to a booking. The booking
+ * is the record; nobody needs a year of the conversations, so they go after
+ * the fortnight the church set.
+ *
+ * The register goes back four hundred days — a little over a year, so last
+ * Christmas and last Easter are both still there to compare against — and
+ * then it goes too. A church should not hold who was in which room for ever
+ * without having decided to.
+ *
+ * Both numbers are the church's, on the Door codes screen.
+ */
+async function tidyUp(sql) {
+  /* One call, no arguments. The deleting is done by a function in the
+     database that runs with the owner's rights and reads the church's own
+     settings — see 0012. The API's own login still cannot delete a booking,
+     which is the promise 0002 made and this keeps.
+
+     A sweep that cannot be aimed cannot be aimed at today. */
+  const [out] = await sql`select * from public.tidy_old_records()`;
+  return {
+    requests: out.requests, bookings: out.bookings,
+    codes: out.codes, handshakes: out.handshakes, sessions: out.sessions,
+    keptFor: { requests: out.kept_requests, register: out.kept_register },
+  };
+}
+
 export async function sweep(env, ctx) {
   return withDb(env, ctx, async sql => {
     const rows = await sql`select key, value from public.settings`;
@@ -70,6 +98,12 @@ export async function sweep(env, ctx) {
 
     for (const row of warn) await tell(sql, env, 'warning', row.id);
 
-    return { released: letGo.length, warned: warn.length, at: `${today} ${rightNow}` };
+    /* The housekeeping. Once an hour rather than once a minute: these are
+       about days passing, and running a delete sixty times an hour to find
+       nothing is sixty times the work for the same answer. */
+    const tidied = now % 60 === 7 ? await tidyUp(sql) : null;
+
+    return { released: letGo.length, warned: warn.length,
+             ...(tidied ? { tidied } : {}), at: `${today} ${rightNow}` };
   });
 }

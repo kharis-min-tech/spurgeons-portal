@@ -17,6 +17,13 @@
 
   "observability": { "enabled": true },
 
+  // Photographs of the rooms. A photograph is a file, not a database row:
+  // written once, served by something built to serve files, cached for a
+  // year. See api/src/photos.js.
+  "r2_buckets": [
+    { "binding": "PHOTOS", "bucket_name": "spurgeons-hub-photos" }
+  ],
+
   // The grace period runs every minute, so a room nobody scanned into frees
   // itself whether or not anybody has the portal open. A closed laptop used
   // to mean the room stayed held all day.
@@ -50,6 +57,17 @@
     // noreply.kharis.org, so this is the pattern rather than a new idea.
     "SEATS_MAIL_FROM": "noreply@kharis.org",
 
+    // Who may sign in by typing their address into the portal.
+    //
+    // Empty means anybody who can read their own email, which is the church's
+    // decision and the point of the thing: somebody types their address, the
+    // code arrives, they are in. Nobody has to be added first, and nobody is
+    // let in without reading the mailbox they typed.
+    //
+    // Narrowing it is one line, if the church ever wants to:
+    //   "SEATS_SIGN_IN_DOMAINS": "kharis.org,spurgeonscentre.org"
+    "SEATS_SIGN_IN_DOMAINS": "",
+
     // The name people see in the sender column. An address nobody
     // recognises in an inbox is an email nobody opens.
     "SEATS_MAIL_NAME": "Spurgeons Hub",
@@ -57,6 +75,9 @@
     // Where the portal lives. iKharis sends people back to the API, and the
     // API sends them on to here.
     "SEATS_PORTAL_URL": "https://spurgeons-portal.itadmin-a94.workers.dev",
+
+    // Where the API answers from. Photograph links are built from it.
+    "SEATS_API_URL": "https://kharis-seats-api.itadmin-a94.workers.dev",
 
     // Signing in with iKharis. One address: everything else — the endpoints,
     // the signing keys — is read from iKharis itself, so moving from staging

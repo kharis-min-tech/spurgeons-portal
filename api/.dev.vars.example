@@ -20,5 +20,18 @@
 # And, for working without email:
 #   SEATS_SHOW_CODES="yes"   — shows the sign-in code on screen instead of
 #                              sending it. Never on the live Worker.
+#
+# DOOR_CODE_SECRET is what the six letters by the door are made from. Without
+# it there is no code at all and nobody can check in, which /health says.
+# Any long random string will do here; it does not have to match the live
+# Worker, and it should not. Make one with:
+#
+#   openssl rand -base64 48
+#
+# The live Worker has its own, set with `npx wrangler secret put
+# DOOR_CODE_SECRET` and held by Cloudflare. Nobody, including this file,
+# ever needs to know what it is.
+
+DOOR_CODE_SECRET="any-long-random-string-will-do-on-this-machine-only"
 
 SEATS_DATABASE_URL="postgresql://seats_api_user.PROJECT:PASSWORD@aws-1-eu-west-1.pooler.supabase.com:6543/postgres"

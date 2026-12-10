@@ -43,10 +43,10 @@ end $$;
 -- ------------------------------------------------------------- the fixtures
 insert into public.departments (name, source) values ('Youth','church'), ('Kids','church');
 insert into public.branches (name) values ('Croydon');
-insert into public.rooms (slug, name, seats, facilities, may_book)
-  values ('r2','Room 2',40,'screen','any'), ('main','Main Hall',300,'sound, screen','admins');
+insert into public.rooms (slug, name, seats, facilities)
+  values ('r2','Room 2',40,'screen'), ('main','Main Hall',300,'sound, screen');
 insert into public.people (name, email, role, signs_in) values
-  ('Demo Leader','demo@kharis.org','leader',true),
+  ('Demo Leader','a-test-address@example.invalid','leader',true),
   ('Samuel Boateng','samuel@kharis.org','admin',false),
   ('Demo Member','member@kharis.org','member',true);
 
@@ -82,7 +82,7 @@ select pg_temp.check_allowed(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by,
       department_id, approved_by, approved_at)
     values ((select id from public.rooms where slug='r2'), '2026-12-16','19:00','21:00','booked',
-            (select id from public.people where email='demo@kharis.org'),
+            (select id from public.people where email='a-test-address@example.invalid'),
             (select id from public.departments where name='Youth'),
             (select id from public.people where email='samuel@kharis.org'), now())$$,
   'a leader can book Room 2 for Wednesday evening');
@@ -142,33 +142,33 @@ select pg_temp.check_allowed(
 select pg_temp.check_refused(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by)
     values ((select id from public.rooms where slug='r2'), '2026-12-17','21:00','19:00','booked',
-            (select id from public.people where email='demo@kharis.org'))$$,
+            (select id from public.people where email='a-test-address@example.invalid'))$$,
   '23514', 'a booking cannot end before it starts');
 
 select pg_temp.check_refused(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by)
     values ((select id from public.rooms where slug='r2'), '2026-12-17','19:00','19:00','booked',
-            (select id from public.people where email='demo@kharis.org'))$$,
+            (select id from public.people where email='a-test-address@example.invalid'))$$,
   '23514', 'a booking cannot last no time at all');
 
 select pg_temp.check_refused(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by)
     values ((select id from public.rooms where slug='r2'), '2026-12-17','19:00','20:00','in-use',
-            (select id from public.people where email='demo@kharis.org'))$$,
+            (select id from public.people where email='a-test-address@example.invalid'))$$,
   '23514', 'a room cannot be in use without somebody scanning at the door');
 
 select pg_temp.check_refused(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by,
       checked_in_at)
     values ((select id from public.rooms where slug='r2'), '2026-12-17','19:00','20:00','pending',
-            (select id from public.people where email='demo@kharis.org'), now())$$,
+            (select id from public.people where email='a-test-address@example.invalid'), now())$$,
   '23514', 'a room nobody has approved yet cannot have been scanned into');
 
 select pg_temp.check_refused(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by,
       approved_by)
     values ((select id from public.rooms where slug='r2'), '2026-12-17','19:00','20:00','booked',
-            (select id from public.people where email='demo@kharis.org'),
+            (select id from public.people where email='a-test-address@example.invalid'),
             (select id from public.people where email='samuel@kharis.org'))$$,
   '23514', 'an approval without a date on it is not a record of anything');
 
@@ -176,13 +176,13 @@ select pg_temp.check_refused(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by,
       series_week)
     values ((select id from public.rooms where slug='r2'), '2026-12-17','19:00','20:00','booked',
-            (select id from public.people where email='demo@kharis.org'), 3)$$,
+            (select id from public.people where email='a-test-address@example.invalid'), 3)$$,
   '23514', 'week three of nothing is not a week of a plan');
 
 select pg_temp.check_refused(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by)
     values (99999, '2026-12-17','19:00','20:00','booked',
-            (select id from public.people where email='demo@kharis.org'))$$,
+            (select id from public.people where email='a-test-address@example.invalid'))$$,
   '23503', 'a booking cannot be made in a room that does not exist');
 
 -- ============================================================ room deletion
@@ -191,7 +191,7 @@ select pg_temp.check_refused(
   'a room with bookings against it cannot be deleted out from under them');
 
 select pg_temp.check_refused(
-  $$delete from public.people where email='demo@kharis.org'$$, '23503',
+  $$delete from public.people where email='a-test-address@example.invalid'$$, '23503',
   'the person who made a booking cannot be deleted off the record');
 
 -- ========================================================= scheduled plans
@@ -199,7 +199,7 @@ select pg_temp.check_allowed(
   $$insert into public.recurring_bookings (room_id, weekday, starts_at, ends_at,
       start_date, weeks, created_by, department_id)
     values ((select id from public.rooms where slug='main'), 3, '18:00','20:00',
-            '2026-12-16', 8, (select id from public.people where email='demo@kharis.org'),
+            '2026-12-16', 8, (select id from public.people where email='a-test-address@example.invalid'),
             (select id from public.departments where name='Youth'))$$,
   'a term can be booked in one go');
 
@@ -207,21 +207,21 @@ select pg_temp.check_refused(
   $$insert into public.recurring_bookings (room_id, weekday, starts_at, ends_at,
       start_date, weeks, created_by)
     values ((select id from public.rooms where slug='main'), 5, '18:00','20:00',
-            '2026-12-16', 8, (select id from public.people where email='demo@kharis.org'))$$,
+            '2026-12-16', 8, (select id from public.people where email='a-test-address@example.invalid'))$$,
   '23514', 'a Friday plan cannot start on a Wednesday');
 
 select pg_temp.check_refused(
   $$insert into public.recurring_bookings (room_id, weekday, starts_at, ends_at,
       start_date, weeks, created_by)
     values ((select id from public.rooms where slug='main'), 3, '18:00','20:00',
-            '2026-12-16', 0, (select id from public.people where email='demo@kharis.org'))$$,
+            '2026-12-16', 0, (select id from public.people where email='a-test-address@example.invalid'))$$,
   '23514', 'a plan that runs for no weeks is not a plan');
 
 select pg_temp.check_refused(
   $$insert into public.recurring_bookings (room_id, weekday, starts_at, ends_at,
       start_date, weeks, created_by)
     values ((select id from public.rooms where slug='main'), 8, '18:00','20:00',
-            '2026-12-16', 4, (select id from public.people where email='demo@kharis.org'))$$,
+            '2026-12-16', 4, (select id from public.people where email='a-test-address@example.invalid'))$$,
   '23514', 'there is no eighth day of the week');
 
 -- =============================================================== requests
@@ -338,7 +338,7 @@ select pg_temp.check_allowed(
 do $$
 declare prefs jsonb;
 begin
-  select email_prefs into prefs from public.people where email='demo@kharis.org';
+  select email_prefs into prefs from public.people where email='a-test-address@example.invalid';
   if prefs->>'booked' <> 'true' then
     raise exception 'FAIL: a new person does not get booking confirmations by default';
   end if;
@@ -364,8 +364,8 @@ end $$;
 do $$
 declare t text; n integer := 0;
 begin
-  for t in select unnest(array['departments','branches','rooms','room_departments','people',
-                               'person_departments','recurring_bookings','bookings','requests',
+  for t in select unnest(array['departments','branches','rooms','people',
+                               'recurring_bookings','bookings','requests',
                                'booking_events','booking_guests','emails','settings'])
   loop
     if not (select relrowsecurity from pg_class

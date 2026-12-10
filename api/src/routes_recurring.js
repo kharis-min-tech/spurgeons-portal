@@ -14,7 +14,7 @@
 import { json, refuse } from './http.js';
 import { record } from './record.js';
 import { timeOf, minutesOf, dayOf, isAdmin } from './shape.js';
-import { mayBook } from './routes_bookings.js';
+
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const MAX_WEEKS = 104;
@@ -58,19 +58,9 @@ async function readPlan(sql, body, who) {
   }
 
   const [room] = await sql`
-    select r.id, r.slug, r.name, r.may_book, r.active,
-           coalesce(array_agg(d.name) filter (where d.name is not null), '{}') as departments
-      from public.rooms r
-      left join public.room_departments rd on rd.room_id = r.id
-      left join public.departments d on d.id = rd.department_id
-     where lower(r.slug) = lower(${String(body.room || '')})
-     group by r.id`;
+    select id, slug, name, active from public.rooms
+     where lower(slug) = lower(${String(body.room || '')})`;
   if (!room || !room.active) return { bad: 'That is not one of our rooms.' };
-  if (!mayBook(room, body.dept, who)) {
-    return { bad: room.may_book === 'admins'
-      ? `${room.name} is booked through the church office.`
-      : `${room.name} is kept for ${(room.departments || []).join(' and ')}.` , status: 403 };
-  }
 
   const days = [];
   for (let n = 0; n < weeks; n++) days.push(addDays(startDate, n * 7));

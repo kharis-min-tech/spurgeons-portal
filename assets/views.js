@@ -53,49 +53,49 @@ function navFor(){
   return nav;
 }
 
-/* ---------- door codes: one per room, rotating every minute ---------- */
+/* ---------- door codes ----------
+ *
+ * The browser no longer knows how to make one. It used to: six letters from a
+ * string printed in this very file, which meant anybody who opened the
+ * developer tools could produce any room's code, for any minute, from
+ * anywhere in the world. The printed cards were the same trick with no expiry
+ * at all.
+ *
+ * Now the office asks the API for this minute's codes and is told them, a
+ * member is refused, and the code a camera reads is checked by the server at
+ * check-in. What is left here is display and parsing.
+ */
 const CODE_SECONDS = 60;
-function codeFor(roomId, slot){
-  const s = slot === undefined ? Math.floor(Date.now() / (CODE_SECONDS * 1000)) : slot;
-  let h = 2166136261;
-  const seed = 'kharis-seats|' + roomId + '|' + s;
-  for (let i = 0; i < seed.length; i++){ h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 6; i++){ h = Math.imul(h ^ (h >>> 13), 16777619); out += A[(h >>> 0) % A.length]; }
-  return out;
+
+/* This minute's codes, as the API last gave them. Nothing is worked out. */
+let DOOR = { codes: {}, secondsLeft: 60, at: 0 };
+const codeFor = roomId => DOOR.codes[roomId] || '\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7';
+function codeSecondsLeft(){
+  const gone = Math.floor((Date.now() - DOOR.at) / 1000);
+  return Math.max(0, DOOR.secondsLeft - gone);
 }
-/* What the square by the door actually holds.
-   It used to hold the bare text KHARIS-SEATS:r2:ABC123, which a phone's own
-   camera app has no idea what to do with — point a phone at it and nothing
-   happens. So it holds a link to the portal instead, with the room and the
-   code in it. Any camera app offers to open it, and the portal checks in.
-   It still cannot be used away from the door: the code in the link is the one
-   on the screen this minute, and it is checked on arrival.                  */
+
+/* What the square by the door holds: a link to the portal with the room and
+   the code in it, so any phone's camera app offers to open it. */
 const scanHash = (roomId, code) => '#scan-' + roomId + '-' + (code || codeFor(roomId));
 const payloadFor = roomId => portalBase() + scanHash(roomId);
 
-/* A printed card cannot carry this minute's code — it would be refused a
-   minute after it came off the printer. So a card carries a token that belongs
-   to the room and never changes. The portal takes both, and the difference is
-   worth knowing: a screen's code proves somebody was at that door this minute,
-   a printed card proves they had the card.                                  */
-const cardToken = roomId => 'card' + tokenFrom('kharis-door-card|' + roomId, 8);
-const cardPayloadFor = roomId => portalBase() + scanHash(roomId, cardToken(roomId));
-const isCardCode = (roomId, code) => code === cardToken(roomId);
+/* A printed card carries a token of its own, because a card cannot carry a
+   code that changes every minute. The office prints it; the API makes it and
+   shows it once. The difference is worth keeping: a screen's code says
+   somebody was at that door this minute, a card says they hold the card. */
+const cardPayloadFor = (roomId, token) => portalBase() + scanHash(roomId, token);
 
 /* Read any of the three: the link off a screen, the link off a printed card,
-   or the bare text the very first cards were printed with.                  */
+   or the bare text the very first cards were printed with. The server decides
+   whether any of it is right. */
 function parseScanPayload(text){
   const t = String(text || '').trim();
-  let m = /#scan-([a-z0-9]+)-(card[a-z0-9]{8}|[A-Z0-9]{6})$/.exec(t);
+  let m = /#scan-([a-z0-9-]+)-(card[0-9a-f]{32}|[A-Z0-9]{6})$/.exec(t);
   if (m) return { room:m[1], code:m[2], card:m[2].indexOf('card') === 0 };
-  m = /^KHARIS-SEATS:([a-z0-9]+):([A-Z0-9]{6})$/.exec(t);
+  m = /^KHARIS-SEATS:([a-z0-9-]+):([A-Z0-9]{6})$/.exec(t);
   if (m) return { room:m[1], code:m[2], card:false };
   return null;
-}
-function codeSecondsLeft(){
-  return CODE_SECONDS - Math.floor((Date.now() / 1000) % CODE_SECONDS);
 }
 
 /* ---------- shared fragments ---------- */
@@ -118,7 +118,7 @@ function dayViewHTML(roomId){
   return '<div class="card stack">' +
     '<div class="row"><div style="flex:1 1 auto;min-width:0"><h2>' + esc(r.name) + '</h2>' +
       '<p class="dim">' + esc(S.dayLabel) + ' · ' + r.seats + ' seats · ' + esc(r.facilities) +
-      ' · ' + esc(mayLine(r)) + '</p></div>' +
+      '</p></div>' +
       '<button class="btn ghost" data-close="1">Back</button></div>' +
     '<div class="day">' + slots.map(s =>
       '<div class="slot"><span class="t">' + hhmm(s.from) + '–' + hhmm(s.to) + '</span>' +
@@ -179,24 +179,6 @@ function roomPhotosHTML(r){
     '<div class="row"><button class="btn ghost" data-closemodal="1">Close</button></div>';
 }
 
-/* Which departments run a room. Tick as many as apply, and write one in if the
-   list does not have it. Nothing is ticked for you.                        */
-function deptPickerHTML(r){
-  const chosen = Array.isArray(r.may) ? r.may : [];
-  return '<h2>Who may ask for ' + esc(r.name) + '?</h2>' +
-    '<p class="muted">Tick every department that runs this room. Anybody else asks the office, as ' +
-    'they do for any room.</p>' +
-    '<div class="deptgrid">' + allDepartments().map(d =>
-      '<label class="deptbox"><input type="checkbox" data-dept="' + esc(d) + '"' +
-      (chosen.some(c => c.toLowerCase() === d.toLowerCase()) ? ' checked' : '') + '>' +
-      '<span>' + esc(d) + '</span></label>').join('') + '</div>' +
-    '<label class="field">Not on the list? Write it' +
-      '<input id="dept-new" maxlength="40" autocomplete="off" placeholder="Bereavement, Prayer chain\u2026">' +
-    '</label>' +
-    '<div class="row"><button class="btn" data-savedepts="' + r.id + '">Save</button>' +
-    '<button class="btn ghost" data-closemodal="1">Cancel</button>' +
-    '<span class="dim" id="dept-count"></span></div>';
-}
 
 /* The lists behind the two typable boxes. Typing is not limited to them. */
 function datalistsHTML(){
@@ -326,7 +308,14 @@ function viewBook(){
   const depts = S.user.depts && S.user.depts.length ? S.user.depts : ['Youth','Kids','Choir','Prayer','Alpha','Setup'];
   let result = '';
   if (S.bookResult === 'badtime'){
-    result = '<div class="note bad"><strong>Refused.</strong> The end time has to be after the start.</div>';
+    /* The end being before the start is usually a typo and occasionally a
+       watchnight service. The portal asks rather than deciding. */
+    result = '<div class="note bad"><strong>That finishes before it starts.</strong> ' +
+      'Change the time, or say it runs past midnight.' +
+      '<label class="row" style="margin-top:10px;justify-content:flex-start;gap:8px">' +
+        '<input type="checkbox" id="f-overnight"' + (f.overnight ? ' checked' : '') + '>' +
+        '<span>It runs past midnight and finishes at ' + esc(f.to) + ' the next morning</span>' +
+      '</label></div>';
   } else if (S.bookResult && S.bookResult.ok){
     const b = S.bookResult.b;
     const sent = !!S.bookResult.sent;          // sent to the office, not booked
@@ -355,7 +344,8 @@ function viewBook(){
       'A clash is refused, never flagged — a warning somebody could ignore is not good enough.</div>';
   }
 
-  return '<div class="stack"><div class="band"><span class="eyebrow">' + ROLE_LABEL[S.user.role] + '</span>' +
+  return '<div class="stack">' +
+    '<div class="band"><span class="eyebrow">' + ROLE_LABEL[S.user.role] + '</span>' +
     '<h1>' + (needsApproval() ? 'Request a room' : 'Book a room') + '</h1><p class="muted">' +
     (needsApproval()
       ? 'Six boxes, then it goes to the church office. Nobody books a room here — you ask for one, and ' +
@@ -378,11 +368,6 @@ function viewBook(){
     '<button class="btn" id="btn-check">' +
       (needsApproval() ? 'Check and send the request' : 'Check and book') + '</button>' +
     '<p class="dim">' +
-    (needsApproval() && !mayBook(roomById(f.room) || ROOMS[0], f.dept)
-      ? esc((roomById(f.room) || ROOMS[0]).name) + ' is normally ' +
-        esc(mayLine(roomById(f.room) || ROOMS[0]).toLowerCase()) +
-        ', so say in the box what it is for and the office will decide. '
-      : '') +
     'Start typing in either box, or click it for the list.</p></div>' +
     '</div>';
 }
@@ -427,7 +412,7 @@ function viewAdminRooms(){
     '<p class="muted">The room list, and who is allowed to ask for each one.</p></div>' +
     '<span class="spacer"></span><button class="btn" id="btn-addroom">Add a room</button></div>' +
     '<div class="card stack"><div class="scroller"><table>' +
-    '<thead><tr><th>Room</th><th style="text-align:right">Seats</th><th>Facilities</th><th>Who may ask</th>' +
+    '<thead><tr><th>Room</th><th style="text-align:right">Seats</th><th>Facilities</th>' +
     '<th style="text-align:right">Now</th><th></th></tr></thead><tbody>' +
     ROOMS.map(r => {
       const st = roomState(r.id);
@@ -435,20 +420,6 @@ function viewAdminRooms(){
           roomShotHTML(r, 'tiny') +
           '<button class="linkbtn name" data-open="' + r.id + '">' + esc(r.name) + '</button></span></td>' +
         '<td class="tnum" style="text-align:right">' + r.seats + '</td><td class="muted">' + esc(r.facilities) + '</td>' +
-        '<td><select data-may="' + r.id + '" style="font-size:.84rem;padding:6px 8px">' +
-          ['any','admins','depts'].map(v => '<option value="' + v + '"' +
-            ((v === 'any' && r.may === 'any') || (v === 'admins' && r.may === 'admins') ||
-             (v === 'depts' && Array.isArray(r.may)) ? ' selected' : '') + '>' +
-            (v === 'any' ? 'Any group leader' : v === 'admins' ? 'Admins only'
-                                              : 'Certain departments') + '</option>').join('') +
-          '</select>' +
-          /* which ones, written out, and a way to change them — the portal does
-             not choose any on somebody's behalf                               */
-          (Array.isArray(r.may)
-            ? '<div class="deptpicked"><span>' + esc(r.may.join(', ')) + '</span>' +
-              '<button class="linkbtn" data-pickdepts="' + r.id + '">Change</button></div>'
-            : '') +
-        '</td>' +
         '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill free">free</span>'
           : st.kind === 'inuse' ? '<span class="pill free">in use</span>' : '<span class="pill held">booked</span>') +
         '</td>' +
@@ -458,8 +429,8 @@ function viewAdminRooms(){
         '</button> ' +
         '<button class="btn danger sm" data-delroom="' + r.id + '">Remove</button></td></tr>';
     }).join('') + '</tbody></table></div>' +
-    '<p class="dim">Who may book a room decides who may ask for it. The answer itself is always yours: ' +
-    'every booking in the building waits for an admin, whoever made it.</p></div>' +
+    '<p class="dim">Anybody may ask for any room. Every booking in the building waits ' +
+    'for an admin, whoever made it \u2014 the answer is where the deciding happens.</p></div>' +
     '</div>';
 }
 
@@ -662,13 +633,17 @@ function shareCalendarHTML(){
     'Whoever opens it needs no account, and sees the room, the time and what the room is for \u2014 never ' +
     'who booked it, never whether anybody scanned, and never anything still waiting for the office. ' +
     'It always opens on the current week, whichever week you are looking at here.</p>' +
-    '<div class="invite"><span class="qrbox sm" data-qrcal="1"></span>' +
+    (!url
+      ? '<div class="row"><button class="btn" data-makecal="1">Make a link</button>' +
+        '<span class="dim">A link is made when you ask for one, and can be stopped again.</span></div>'
+      : '<div class="invite"><span class="qrbox sm" data-qrcal="1"></span>' +
       '<span class="iv"><code class="ivurl">' + esc(url) + '</code>' +
       '<span class="row"><button class="btn shareb" data-sharecal="1">' + SHARE_ICON + 'Share</button>' +
       '<button class="btn ghost sm" data-copycal="1">Copy the link</button>' +
+      '<button class="btn ghost sm" data-stopcal="1">Stop it</button>' +
       '<a class="btn ghost sm" href="mailto:?subject=' + encodeURIComponent(subject) +
         '&body=' + encodeURIComponent(body) + '">Email it</a>' +
-      '<button class="btn ghost sm" data-opencal="1">See what they see</button></span></span></div>' +
+      '<button class="btn ghost sm" data-opencal="1">See what they see</button></span></span></div>') +
     '<p class="dim">\u201CShare\u201D opens whatever this device already has \u2014 WhatsApp, AirDrop, Messages, ' +
     'Files. Or pin the square up and anybody can scan it to the same page.</p></div>';
 }
@@ -733,17 +708,37 @@ function viewCalendar(){
 }
 
 /* The same week, for somebody who opened the shared link and has no account. */
-function publicCalendarHTML(scope){
-  const sc = scope || { kind:'building' };
-  const week = calendarWeek(sc, true);
-  const total = week.reduce((n, d) => n + d.items.length, 0);
+/* The calendar a shared link opens.
+ *
+ * Whoever opens it has no account and no data, so it is drawn from what the
+ * API sent and nothing else. The API decides what that is: the room, the time
+ * and what the room is for — never a name, never a scan, and never anything
+ * still waiting for the office. There is nothing to strip out here, and so
+ * nothing to forget to strip.
+ */
+function publicCalendarHTML(out){
+  const days = (out && out.days) || [];
+  const byDay = {};
+  for (const d of days) (byDay[d.on] = byDay[d.on] || []).push(d);
+  const dates = Object.keys(byDay).sort();
+
   return '<div class="row" style="margin-bottom:14px">' +
       '<img class="mark-block" src="kharis-logo.png" alt="">' +
       '<div style="flex:1 1 auto;min-width:0"><h1 style="font-size:1.4rem">Room calendar</h1>' +
-      '<p class="muted">Spurgeons Road \u00b7 ' + calWeek()[0].num + '\u2013' + calWeek()[6].num +
-      ' March \u00b7 ' + total + ' booking' + (total === 1 ? '' : 's') +
-      (sc.kind === 'person' ? ' \u00b7 the meetings this link covers' : ' \u00b7 every room') + '</p></div></div>' +
-    calendarGridHTML(sc, true) +
+      '<p class="muted">Spurgeons Road \u00b7 ' + days.length + ' booking' +
+      (days.length === 1 ? '' : 's') + ' \u00b7 ' +
+      esc((out && out.shows) || 'the whole building') + '</p></div></div>' +
+    (dates.length
+      ? '<div class="stack">' + dates.map(on =>
+          '<div class="card stack"><span class="eyebrow">' + esc(longDate(on)) +
+          (on === (out && out.today) ? ' \u00b7 today' : '') + '</span>' +
+          byDay[on].map(d =>
+            '<div class="row"><b style="min-width:150px">' + esc(d.room) + '</b>' +
+            '<span class="tnum">' + hhmm(d.from) + '\u2013' + hhmm(d.to) +
+            (d.endsNextDay ? ' <span class="dim">next day</span>' : '') + '</span>' +
+            '<span class="spacer"></span><span class="muted">' + esc(d.dept) + '</span></div>').join('') +
+          '</div>').join('') + '</div>'
+      : '<div class="note">Nothing is booked in the weeks this link covers.</div>') +
     '<p class="dim" style="margin-top:16px">Read only, and updated the moment a booking changes. ' +
     'It shows the room, the time and what the room is for. It never shows who booked a room, and never ' +
     'whether anybody turned up \u2014 that is between them and the church office.</p>';
@@ -1077,8 +1072,7 @@ function viewSchedule(){
         '<label class="field">Weeks<input id="p-weeks" type="number" min="1" max="26" value="' + f.weeks + '"></label>' +
       '</div>' + datalistsHTML() +
       '<p class="dim">Starts ' + esc(f.weekday) + ' ' + longDate(f.startDate || planStart()) + '. ' +
-      esc(room.name) + ' is ' + esc(mayLine(room).toLowerCase()) +
-      (needsApproval() ? '. The plan goes to an admin, like every other booking.' : '.') + '</p>' +
+      (needsApproval() ? 'The plan goes to an admin, like every other booking.' : '') + '</p>' +
       '<button class="btn" id="btn-checkplan">Check every week</button></div>' +
     preview +
 
@@ -1189,7 +1183,10 @@ function inviteBlockHTML(b){
     '<span class="spacer"></span><span class="dim">' + guests.length + ' accepted</span></div>' +
     '<p class="muted">Anybody you send this to can see the booking and, once they accept, ' +
     '<strong>check the room in at the door</strong> like the holder of the meeting. Nobody else can, link or no link.</p>' +
-    '<div class="invite"><span class="qrbox sm" data-qrlink="' + b.id + '"></span>' +
+    (!url
+      ? '<div class="row"><button class="btn" data-makeinvite="' + b.id + '">Make an invite link</button>' +
+        '<span class="dim">Made when you ask for one, and nobody can guess it.</span></div>'
+      : '<div class="invite"><span class="qrbox sm" data-qrlink="' + b.id + '"></span>' +
       '<span class="iv"><code class="ivurl">' + esc(url) + '</code>' +
       '<span class="row">' +
         '<button class="btn shareb sm" data-shareinvite="' + b.id + '">' + SHARE_ICON + 'Share</button>' +
@@ -1200,7 +1197,10 @@ function inviteBlockHTML(b){
       '</span>' +
       (guests.length ? '<span class="chiprow" style="margin-top:4px">' +
         guests.map(g => '<span class="chip">' + esc(g) + '</span>').join('') + '</span>' : '') +
-      '</span></div>' +
+      '</span></div>') +
+    (guests.length && !url
+      ? '<span class="chiprow">' + guests.map(g => '<span class="chip">' + esc(g) + '</span>').join('') + '</span>'
+      : '') +
     '</div>';
 }
 

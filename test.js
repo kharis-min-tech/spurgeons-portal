@@ -20,7 +20,7 @@
 const fs = require('fs'), vm = require('vm'), path = require('path'), cp = require('child_process');
 const dir = path.join(__dirname, 'assets');
 
-let fails = 0, passes = 0;
+let fails = 0, passes = 0, PEOPLE_HTML = '';
 const ok = (label, cond, extra) => {
   if (cond) passes++; else fails++;
   console.log((cond ? '  ok  ' : 'FAIL  ') + label + (extra ? '   ' + extra : ''));
@@ -95,11 +95,11 @@ const BUILDING = {
   window: { from: day(-7), to: day(28) },
   me: { id: 2, name: 'Joy Mensah', email: 'joy@kharis.org', role: 'leader' },
   rooms: [
-    { id: 'main', name: 'Main Hall', seats: 300, facilities: 'sound, screen', may: 'admins', photos: [] },
-    { id: 'r2',   name: 'Room 2',    seats: 40,  facilities: 'screen', may: 'any', photos: [] },
-    { id: 'r4',   name: 'Room 4',    seats: 30,  facilities: '—', may: ["Children's Department", 'Music'], photos: [] },
-    { id: 'hb',   name: 'Hall B',    seats: 120, facilities: 'sound', may: 'any', photos: [] },
-    { id: 'r5',   name: 'Room 5',    seats: 15,  facilities: '—', may: 'any', photos: [] },
+    { id: 'main', name: 'Main Hall', seats: 300, facilities: 'sound, screen', photos: [] },
+    { id: 'r2',   name: 'Room 2',    seats: 40,  facilities: 'screen', photos: [] },
+    { id: 'r4',   name: 'Room 4',    seats: 30,  facilities: '—', photos: [] },
+    { id: 'hb',   name: 'Hall B',    seats: 120, facilities: 'sound', photos: [] },
+    { id: 'r5',   name: 'Room 5',    seats: 15,  facilities: '—', photos: [] },
   ],
   departments: ['Administration', "Children's Department", 'Drama', 'Music', 'Prayer', 'Youth'],
   branches: [],
@@ -152,7 +152,7 @@ ok('five rooms',                            run('ROOMS.length') === 5);
 ok('today’s bookings are separated',   run('BOOKINGS.length') === 4);
 ok('the other days are kept apart',         run('LATER.length') === 3);
 ok('a room speaks its short name',          run('roomById("r2").name') === 'Room 2');
-ok('a room kept by departments names them', run('Array.isArray(roomById("r4").may)'));
+ok('and is kept for nobody in particular',   run('roomById("r4").may') === undefined);
 
 section('Time, as the screens count it');
 ok('1140 is 19:00',                         run('hhmm(1140)') === '19:00');
@@ -186,14 +186,16 @@ ok('check-in opens five minutes before',    run('checkInOpensAt(BOOKINGS.find(b=
 ok('a booking the office has not answered cannot be scanned',
    run('checkInState(LATER.find(b=>b.id===6))') === 'unapproved');
 
-section('Who may book which room');
+section('Who may ask for which room');
+/* Anybody. There used to be a rule here — a room kept for particular
+   departments, or for the office only — and it was a second gate in front of
+   the one that decides. Nothing is booked until the office says yes. */
 as('Joy Mensah', 'leader', 2);
-ok('a leader may book an open room',        run('mayBook(roomById("r2"), "Youth")'));
-ok('not one the office keeps',              run('!mayBook(roomById("main"), "Youth")'));
-ok('not one kept for another department',   run('!mayBook(roomById("r4"), "Youth")'));
-ok('but may for the right one',             run('mayBook(roomById("r4"), "Music")'));
+ok('anybody may ask for an open room',      run('mayBook(roomById("r2"), "Youth")'));
+ok('and for the big hall as well',          run('mayBook(roomById("main"), "Youth")'));
+ok('it still waits for the office',         run('needsApproval()'));
 as('Samuel Boateng', 'admin', 9);
-ok('the office may book anything',          run('mayBook(roomById("main"), "Anything")'));
+ok('the office books without waiting',      run('!needsApproval()'));
 
 section('Clashes');
 ok('a room taken now reads as busy',        run('!!clashFor("r2", 630, 700)'));
@@ -217,16 +219,36 @@ ok('a shared link never shows a pending ask',
 ok('a week is seven days',                  run('calendarWeek({kind:"building"}, false, TODAY_ISO).length') === 7);
 ok('the week starts on Monday',             run('calWeek(TODAY_ISO)[0].key') === 'Mon');
 
-section('Invite links');
-ok('a link is the same every time',         run('inviteToken(1)') === run('inviteToken(1)'));
-ok('and different for another booking',     run('inviteToken(1)') !== run('inviteToken(2)'));
-ok('a wrong token opens nothing',           run('bookingByInvite(1, "nonsense")') === null);
-ok('the right one opens the booking',       run('!!bookingByInvite(1, inviteToken(1))'));
+section('Links and door codes are the server’s, not the browser’s');
+/* All of this used to be worked out here, from seeds printed in the page
+   source: 'kharis-invite|' + a booking's number, 'kharis-calendar|spurgeons',
+   'kharis-seats|' + a room + the minute. Anybody who opened the developer
+   tools could produce the invite link for any booking, the whole building's
+   calendar link, and the code for any door. These check they cannot. */
+const asrc = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+const dsrc = fs.readFileSync(path.join(dir, 'data.js'), 'utf8');
+const vsrc2 = fs.readFileSync(path.join(dir, 'views.js'), 'utf8');
+const all = asrc + dsrc + vsrc2;
 
-section('Door codes');
-ok('a code is six characters',              run('codeFor("r2").length') === 6);
-ok('each room has its own',                 run('codeFor("r2")') !== run('codeFor("hb")'));
-ok('a printed card never expires',          run('isCardCode("r2", cardToken("r2"))'));
+ok('no seed is left in the source',         !/kharis-invite\||kharis-calendar\||kharis-seats\||kharis-door-card\|/.test(all));
+ok('nothing makes a token here',            !/function tokenFrom/.test(all));
+ok('and nothing makes a door code here',    !/Math\.imul/.test(all));
+
+ok('a door code is only what the API said', run('DOOR = { codes:{ r2:"KH7Q2M" }, secondsLeft:30, at:Date.now() }; codeFor("r2")') === 'KH7Q2M');
+ok('and is dots until it has said',         run('DOOR = { codes:{}, secondsLeft:0, at:Date.now() }; codeFor("r2")') === '\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7');
+ok('the office asks the API for them',      /API\.doorCodes\(\)/.test(dsrc));
+ok('and only the office asks',              /isAdmin\(\)[\s\S]{0,80}API\.doorCodes/.test(dsrc));
+
+ok('an invite link is empty until made',    run('LINKS = { calendar:{}, invite:{} }; inviteUrl({ id:1 })') === '');
+ok('and is whatever the API gave',          run('LINKS.invite[1] = "https://x/#shared-' + 'a'*32 + '"; inviteUrl({ id:1 })').indexOf('#shared-') > 0);
+ok('a calendar link likewise',              run('calendarUrl({kind:"building"})') === '');
+ok('the API is asked to make one',          /API\.shareCalendar|API\.shareInvite/.test(asrc));
+ok('and a link can be stopped',             /API\.stopLink/.test(asrc));
+
+ok('a scanned link is parsed, not trusted', run('JSON.stringify(parseScanPayload("https://x/#scan-r2-ABC123"))').indexOf('"code":"ABC123"') > 0);
+ok('a card token is the full length',       run('!parseScanPayload("https://x/#scan-r2-carddeadbeef")'));
+ok('and the code goes to the API to check', /code:\s*code|\{ code/.test(asrc));
+run('LINKS = { calendar:{}, invite:{} }');
 
 section('Requests');
 as('Joy Mensah', 'leader', 2);
@@ -322,6 +344,28 @@ section('Signing in with Kharis');
   run('API.pass(null)');
 }
 
+section('A meeting that runs past midnight');
+ok('25:00 is written as 01:00',             run('hhmm(1500)') === '01:00');
+ok('and 23:00 is still 23:00',              run('hhmm(1380)') === '23:00');
+ok('a watchnight service ends at 1500, not 60',
+   run('endOf({ to:60, endsNextDay:true })') === 1500);
+ok('an ordinary booking is unchanged',      run('endOf({ to:1260 })') === 1260);
+ok('the room is still held at half past midnight',
+   run('checkInState({ status:"booked", from:1320, to:60, endsNextDay:true, on:TODAY_ISO })') !== 'over' ||
+   run('S.now') >= 1500);
+ok('a clash just after midnight is caught', run(`
+     BOOKINGS.push({ id:9001, room:'r2', from:1320, to:60, endsNextDay:true,
+                     dept:'Prayer', status:'booked', mine:true });
+     const hit = !!clashFor('r2', 1440 + 30, 1440 + 90);
+     BOOKINGS.pop(); hit`));
+ok('and the hour after it is free',         run(`
+     BOOKINGS.push({ id:9001, room:'r2', from:1320, to:60, endsNextDay:true,
+                     dept:'Prayer', status:'booked', mine:true });
+     const free = !clashFor('r2', 1440 + 90, 1440 + 150);
+     BOOKINGS.pop(); free`));
+ok('the form offers to say so, rather than refusing',
+   fs.readFileSync(path.join(dir, 'views.js'), 'utf8').includes('id="f-overnight"'));
+
 section('A room has to show itself');
 {
   const src = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
@@ -345,6 +389,18 @@ section('Everybody books the same way');
   as('Samuel Boateng', 'admin', 9);
   const admin = run('navFor().map(n => n[0]).join()');
   ok('and the office does not', admin !== member);
+}
+
+section('A bad moment is not a sign-out');
+{
+  const src = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+  const dsrc = fs.readFileSync(path.join(dir, 'data.js'), 'utf8');
+  ok('the pass is kept when the building cannot be reached',
+     /Being unable to reach the building is not the same as not being signed/.test(src));
+  ok('and only a refused pass signs anybody out',
+     /if \(e\.signedOut\) S\.user = null;/.test(dsrc));
+  ok('what went wrong is said rather than swallowed',
+     /toast\(S\.problem \|\|/.test(src));
 }
 
 section('Coming back with the browser\u2019s Back button');

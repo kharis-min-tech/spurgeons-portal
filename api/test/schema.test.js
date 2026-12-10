@@ -12,6 +12,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -156,4 +158,24 @@ test('the API login can work, and cannot cover its tracks',
     run('dropdb', ['--if-exists', db]);
     try { run('psql', ['-q', '-d', 'postgres', '-c', `drop role if exists ${user}`]); } catch {}
   }
+});
+
+test('nothing meant for the SQL Editor uses a psql command', () => {
+  /* The Supabase SQL Editor is not psql. A line starting with a backslash
+     fails on the spot with 'syntax error at or near "\"', and whoever pasted
+     it sees nothing happen. This has caught us twice. */
+  const { readdirSync, readFileSync } = require('node:fs');
+  const dirs = ['supabase/', 'supabase/migrations/'];
+  const bad = [];
+  for (const d of dirs) {
+    for (const f of readdirSync(root + d).filter(x => x.endsWith('.sql'))) {
+      const lines = readFileSync(root + d + f, 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        if (/^\s*\\/.test(line)) bad.push(`${d}${f} line ${i + 1}: ${line.trim()}`);
+      });
+    }
+  }
+  assert.deepEqual(bad, [],
+    'these are pasted into the SQL Editor, which does not understand psql:\n  ' +
+    bad.join('\n  '));
 });

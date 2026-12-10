@@ -149,6 +149,24 @@ const API = (function () {
     editDepartment: (id, d) => call('PATCH', '/departments/' + id, d),
     saveSettings: s => call('PATCH', '/settings', s),
     emails: limit => call('GET', '/emails?limit=' + (limit || 50)),
+
+    /* ---- links that carry their own permission ---------------------------
+       The token is made by the API, from real randomness, and kept there.
+       The browser used to work these out for itself from a string printed in
+       the page source, which meant anybody could produce the invite link for
+       any booking, and the whole building's calendar link was a constant. */
+    shareCalendar: scope => call('POST', '/share/calendar', scope || {}),
+    shareInvite: id => call('POST', '/bookings/' + id + '/invite', {}),
+    myLinks: () => call('GET', '/share/links'),
+    stopLink: token => call('POST', '/shared/' + token + '/revoke', {}),
+
+    /* ---- the door --------------------------------------------------------
+       The office is told this minute's codes; a member is refused. The code
+       itself is made and checked by the API, never here. */
+    doorCodes: () => call('GET', '/door-codes'),
+    doorCards: () => call('GET', '/door-cards'),
+    printCard: slug => call('POST', '/rooms/' + slug + '/card', {}),
+    stopCard: slug => call('DELETE', '/rooms/' + slug + '/card'),
   };
 })();
 

@@ -213,13 +213,43 @@ function openScanFromHash(){
   return true;
 }
 
-function openCalendarFromHash(){
-  const m = /^#calendar-([a-z0-9]+)$/.exec(location.hash || '');
+/* A shared link, calendar or invite.
+ *
+ * The token is the whole of the permission and the API holds it: what the
+ * link opens, what it shows and whether it still works are all decided there.
+ * The portal used to work these tokens out for itself, which meant the link
+ * was a formula anybody could run. Now it asks. */
+function openSharedFromHash(){
+  const m = /^#shared-([0-9a-f]{32})$/.exec(location.hash || '');
   if (!m) return false;
-  const scope = calendarScopeFor(m[1]);
-  if (!scope) return false;
-  showPublicCalendar(scope);
+  openShared(m[1]);
   return true;
+}
+
+async function openShared(token){
+  show('screen-cal');
+  $('cal-body').innerHTML = '<div class="note">Opening\u2026</div>';
+  try {
+    const out = await API.get('/shared/' + token);
+    if (out.kind === 'invite'){
+      /* The API answers an invite link with the booking, shaped the way the
+         screens read one: the room, the time, what it is for and who is
+         inviting you. Never who else accepted, never a scan. */
+      S.inviteBooking = { id: out.bookingId, room: out.roomId, when: out.on,
+                          from: out.from, to: out.to, dept: out.dept,
+                          by: out.from_whom, holder: out.holder, status: out.status,
+                          ...(out.endsNextDay ? { endsNextDay: true } : {}) };
+      S.inviteToken = token;
+      if (S.user){ S.page = 'invite'; show('screen-app'); render(); }
+      else showInviteSignedOut();
+      return;
+    }
+    $('cal-body').innerHTML = publicCalendarHTML(out);
+    history.replaceState(null, '', location.pathname + location.hash);
+  } catch (e) {
+    $('cal-body').innerHTML = '<div class="note warn"><strong>That link does not work any more.</strong> ' +
+      'Whoever shared it can make another one.</div>';
+  }
 }
 function showPublicCalendar(scope){
   $('cal-body').innerHTML = publicCalendarHTML(scope || calendarScope());
@@ -315,14 +345,6 @@ async function thenRefresh(work, said, tone){
 async function scanConfirm(roomId, code, byAdmin){
   const room = roomById(roomId);
   if (!room){ toast('That code is not one of ours.', 'bad'); return false; }
-  const nowSlot = Math.floor(Date.now() / (CODE_SECONDS * 1000));
-  // a screen's code is good for this minute and the one before; a printed card never expires
-  if (code && !isCardCode(roomId, code) &&
-      code !== codeFor(roomId, nowSlot) && code !== codeFor(roomId, nowSlot - 1)){
-    toast('That code has expired \u2014 the screen by the door shows a new one every minute. ' +
-          'Point the camera at it again.', 'bad');
-    return false;
-  }
   const b = BOOKINGS.find(x => x.room === roomId && x.to > S.now && x.from <= S.now + S.openEarlyMin &&
                                (x.status === 'booked' || x.status === 'released'));
   if (!b){
@@ -335,13 +357,18 @@ async function scanConfirm(roomId, code, byAdmin){
   const wasLate = S.now > b.from + S.graceMin;
   tick();
 
-  /* The API checks all of this again — whether the window is open, whether
-     this person is named on the booking, whether the office has answered it.
-     It has to: a screen can be edited by anybody who can open it. What the
-     portal does here is say so before the round trip, so the usual refusals
-     are instant and the API is the one that actually decides. */
+  /* The code goes to the API, which is the only thing that can tell whether
+     it is right: the secret it is made from lives in the Worker and nowhere
+     else. The portal used to check it here, against a code it worked out for
+     itself from a string printed in the page source — which is to say it
+     checked nothing.
+
+     Everything else is checked at both ends: whether the window is open,
+     whether this person is named on the booking, whether the office has
+     answered it. The portal says so before the round trip so the usual
+     refusals are instant, and the API is what actually decides. */
   const out = await thenRefresh(
-    () => API.checkIn(b.id, { byHand: byAdmin === true }),
+    () => API.checkIn(b.id, { code: code || '', byHand: byAdmin === true }),
     byAdmin ? 'Confirmed on their behalf. The entry records that you did it.'
       : wasLate ? room.name + ' is in use, recorded as a late check-in.'
                 : room.name + ' is in use \u2014 everybody can see that now.',
@@ -387,7 +414,8 @@ function readForm(){
   S.form = {
     room: r ? r.id : S.form.room, typedRoom,
     day: $('f-day').value, from: $('f-from').value, to: $('f-to').value,
-    dept: ($('f-dept').value || '').trim(), holder: $('f-holder').value, repeat: $('f-repeat').checked
+    dept: ($('f-dept').value || '').trim(), holder: $('f-holder').value, repeat: $('f-repeat').checked,
+    overnight: $('f-overnight') ? $('f-overnight').checked : false
   };
   return S.form;
 }
@@ -405,13 +433,24 @@ function dayFromForm(label){
   return /^\d{4}-\d{2}-\d{2}$/.test(String(label || '')) ? label : isoFromLabel(label);
 }
 
+/* Does this look like a meeting that runs past midnight?
+ *
+ * Only ever a question, never an assumption. 19:00 to 18:00 is a typo far
+ * more often than it is a twenty-three hour booking, so the portal shows the
+ * tick box and lets the person say which they meant. */
+function looksOvernight(from, to){ return to <= from; }
+
 async function tryBook(){
   const f = readForm();
   const room = roomFromTyped(f.typedRoom);
   if (!room) return;
   if (!f.dept){ toast('Say what the room is for \u2014 that is what everybody else sees against it.', 'bad'); return; }
   const from = toMin(f.from), to = toMin(f.to);
-  if (to <= from){ S.bookResult = 'badtime'; render(); return; }
+  const overnight = looksOvernight(from, to) && S.form.overnight === true;
+  if (looksOvernight(from, to) && !overnight){
+    // Show the tick box rather than refusing outright.
+    S.bookResult = 'badtime'; render(); return;
+  }
   const on = dayFromForm(f.day);
   if (!on){ S.bookResult = 'badtime'; render(); return; }
 
@@ -434,7 +473,9 @@ async function tryBook(){
      with their own name on the decision. The API decides which, not this
      screen \u2014 it comes back saying what happened.                        */
   try {
-    const out = await API.book({ room: room.id, on, from, to, dept: f.dept, holder: f.holder || '' });
+    const out = await API.book({ room: room.id, on, from, to, dept: f.dept,
+                                 holder: f.holder || '',
+                                 ...(overnight ? { endsNextDay: true } : {}) });
     await refreshBuilding();
     const waiting = out.booking.status === 'pending';
     S.bookResult = { ok:true, b: out.booking, day: f.day, sent: waiting };
@@ -522,15 +563,7 @@ async function ruleRequest(id, status){
 /* ---------- invites ---------- */
 /* An invite link names somebody onto the booking. It does not let a stranger
    check a room in — accepting is what adds you, and only then can you scan.  */
-function openInviteFromHash(){
-  const m = /^#invite-(\d+)-([a-z0-9]+)$/.exec(location.hash || '');
-  if (!m) return false;
-  const b = bookingByInvite(m[1], m[2]);
-  S.inviteBooking = b;
-  if (S.user){ S.page = 'invite'; show('screen-app'); render(); }
-  else { showInviteSignedOut(); }
-  return true;
-}
+
 function showInviteSignedOut(){
   show('screen-app');
   $('nav').innerHTML = '';
@@ -880,30 +913,6 @@ let photoBeat = 0;
 const stillPictures = () =>
   !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-/* ---------- which departments run a room ---------- */
-function openDeptPicker(roomId){
-  const r = roomById(roomId);
-  if (!r || !isAdmin()) return;
-  openModal(deptPickerHTML(r));
-}
-function saveDepts(roomId){
-  const r = roomById(roomId);
-  if (!r || !isAdmin()) return;
-  const picked = Array.prototype.slice
-    .call(document.querySelectorAll('[data-dept]'))
-    .filter(b => b.checked)
-    .map(b => b.dataset.dept);
-  const written = (($('dept-new') || {}).value || '').trim();
-  if (written && !picked.some(p => p.toLowerCase() === written.toLowerCase())) picked.push(written);
-  if (!picked.length){
-    toast('Tick at least one department, or choose a different answer to \u201Cwho may ask\u201D.', 'bad');
-    return;
-  }
-  closeModal();
-  return thenRefresh(() => API.editRoom(roomId, { may: picked }),
-    r.name + ': ' + picked.join(', ') + '.', 'good');
-}
-
 /* ---------- photographs of a room ----------
    A phone photograph is three or four megabytes, and everything the portal
    keeps has to fit in one browser's store. So a picture is drawn onto a canvas
@@ -945,54 +954,79 @@ function redrawPhotos(){
 async function addPhotos(roomId, files){
   const r = roomById(roomId);
   if (!r || !isAdmin()) return;
-  const room = r.photos || (r.photos = []);
-  const space = MAX_ROOM_PHOTOS - room.length;
+  const space = MAX_ROOM_PHOTOS - (r.photos || []).length;
   if (space <= 0){
     toast(r.name + ' already has ' + MAX_ROOM_PHOTOS + ' photographs. Remove one first.', 'bad');
     return;
   }
-  const take = Array.prototype.slice.call(files, 0, space);
-  let added = 0;
-  for (const f of take){
-    try { room.push(await shrinkPhoto(f)); added++; }
-    catch (e){ toast(f.name + ' ' + e.message + '.', 'bad'); }
-  }
-  if (!added) return;
-  /* The store has a ceiling, and a silent failure would lose the lot on the
-     next refresh — so a picture too many is handed back straight away.      */
-  try { localStorage.setItem('spurgeons-portal-probe', '1'); localStorage.removeItem('spurgeons-portal-probe'); }
-  catch (e){
-    room.splice(room.length - added, added);
+  const chosen = Array.prototype.slice.call(files || []).slice(0, space);
+  if (!chosen.length) return;
+
+  /* Shrunk here before they go. A phone photograph is four megabytes and a
+     thumbnail of a room is forty; the difference is the church's storage and
+     everybody's page load. The picture itself goes to R2 — it is a file, and
+     it is no longer kept in this browser or in a database row. */
+  toast('Getting the photographs ready\u2026');
+  try {
+    const photos = await Promise.all(chosen.map(f => shrinkPhoto(f)));
+    await thenRefresh(() => API.post('/rooms/' + roomId + '/photos', { photos }),
+      photos.length + ' photograph' + (photos.length === 1 ? '' : 's') + ' added to ' + r.name + '.',
+      'good');
     redrawPhotos();
-    toast('There is no room left in this browser for that. Remove a photograph somewhere first.', 'bad');
-    return;
+  } catch (e) {
+    toast('That photograph ' + (e.message || 'could not be used') + '.', 'bad');
   }
-  saveState(); redrawPhotos(); render();
-  toast(added + ' photograph' + (added === 1 ? '' : 's') + ' added to ' + r.name + '.', 'good');
 }
 
 function dropPhoto(roomId, at){
   const r = roomById(roomId);
   if (!r || !isAdmin() || !r.photos) return;
-  r.photos.splice(at, 1);
-  if (!r.photos.length) delete r.photos;
+  const key = String(r.photos[at] || '').split('/').pop();
+  if (!/^[0-9a-f]{32}$/.test(key)) return;
   S.photoAt = Math.max(0, at - 1);
-  saveState(); redrawPhotos(); render();
-  toast('Photograph removed from ' + r.name + '.', 'bad');
+  return thenRefresh(() => API.call('DELETE', '/rooms/' + roomId + '/photos/' + key),
+    'Photograph removed from ' + r.name + '.', 'bad').then(() => redrawPhotos());
 }
 
 /* ---------- printing ---------- */
-function printCodes(only){
+/* Printing the cards by the doors.
+ *
+ * Each card carries a token the API makes and keeps as a hash: it is shown
+ * here once, as it is printed, and never again. Printing a room's card again
+ * stops the one before it, which is what a card left in a corridor needs.
+ *
+ * It used to carry a token worked out in this file from the room's name and a
+ * fixed string, with no expiry at all — one look at the page source was a
+ * permanent key to every door in the building.
+ */
+async function printCodes(only){
   const list = only ? [roomById(only)] : ROOMS;
+  if (!isAdmin()){ toast('Only the church office prints door cards.', 'bad'); return; }
+
+  toast(list.length === 1 ? 'Making a new card\u2026' : 'Making ' + list.length + ' new cards\u2026', '');
+  const made = {};
+  for (const r of list){
+    try {
+      const out = await API.printCard(r.id);
+      made[r.id] = out.token;
+    } catch (e) {
+      toast('Could not make a card for ' + r.name + '. ' + e.message, 'bad');
+      return;
+    }
+  }
+
   $('printsheet').innerHTML = list.map(r =>
     '<div class="pcard"><h2>' + esc(r.name) + '</h2>' +
     '<div class="qrbox" data-printqr="' + r.id + '"></div>' +
     '<p>Scan this when you arrive, to confirm you are using ' + esc(r.name) + '.<br>' +
     'If nobody scans within ' + S.graceMin + ' minutes, the room goes back to free.</p>' +
-    '<p style="font-size:.8rem">Spurgeons Hub · Spurgeons Hub</p></div>').join('');
-  // a card is printed once, so it carries the room's permanent token, never the minute
-  $('printsheet').querySelectorAll('[data-printqr]').forEach(el => makeQR(el, cardPayloadFor(el.dataset.printqr), 190));
-  setTimeout(() => window.print(), 120);
+    '<p style="font-size:.8rem">Spurgeons Hub \u00b7 Spurgeons Road</p></div>').join('');
+  $('printsheet').querySelectorAll('[data-printqr]').forEach(el =>
+    makeQR(el, cardPayloadFor(el.dataset.printqr, made[el.dataset.printqr]), 190));
+  toast(list.length === 1
+    ? 'A new card. Any card printed for that room before has stopped working.'
+    : 'New cards. Any printed before have stopped working \u2014 take the old ones down.', 'good');
+  setTimeout(() => window.print(), 300);
 }
 
 /* ---------- camera scanner ---------- */
@@ -1219,8 +1253,6 @@ document.addEventListener('click', e => {
     S.pickMonth = ((S.page === 'calendar' ? S.calDay : S.regDay) || TODAY_ISO).slice(0,7) + '-01';
     render(); return;
   }
-  if (d.pickdepts){ openDeptPicker(d.pickdepts); return; }
-  if (d.savedepts){ saveDepts(d.savedepts); return; }
   if (d.photos){ openPhotos(d.photos); return; }
   if (d.photostep){
     const n = roomPhotos(roomById(S.photoRoom)).length;
@@ -1263,6 +1295,33 @@ document.addEventListener('click', e => {
   if (d.dodelete){ doDelete(d.dodelete.split(',').map(Number)); return; }
   if (d.closemodal){ closeModal(); return; }
 
+  /* Links that carry their own permission. The API makes the token; the
+     portal only asks for one and remembers what it was given. */
+  if (d.makecal){
+    const scope = calendarScope();
+    thenRefresh(() => API.shareCalendar(scope.kind === 'person' ? { mine: true } : {})
+      .then(out => { LINKS.calendar[scopeKey(scope)] = out.url; return out; }),
+      'A link made. Anybody who opens it sees the week, read only.', 'good');
+    return;
+  }
+  if (d.stopcal){
+    const scope = calendarScope();
+    const url = LINKS.calendar[scopeKey(scope)];
+    const token = (/#shared-([0-9a-f]{32})$/.exec(url || '') || [])[1];
+    if (!token) return;
+    thenRefresh(() => API.stopLink(token)
+      .then(out => { delete LINKS.calendar[scopeKey(scope)]; return out; }),
+      'That link has stopped working. Make another when you need one.', 'good');
+    return;
+  }
+  if (d.makeinvite){
+    const id = d.makeinvite;
+    thenRefresh(() => API.shareInvite(id)
+      .then(out => { LINKS.invite[id] = out.url; return out; }),
+      'An invite link made. Whoever accepts it can check the room in at the door.', 'good');
+    return;
+  }
+
   switch (t.id){
     case 'btn-usecode': showCodeWayIn(); break;
     case 'btn-backtokharis': signinMsg(''); offerKharis(); break;
@@ -1277,6 +1336,11 @@ document.addEventListener('click', e => {
       signinBusy(true);
       API.beginSignIn(email).then(out => {
         signinMsg('');
+        /* The demo account comes back already signed in. Nothing to type. */
+        if (out.next === 'in' && out.token){
+          API.pass(out.token);
+          return doSignIn(out.person);
+        }
         if (out.next === 'password'){
           $('step-email').hidden = true; $('step-pass').hidden = false; $('in-pass').focus();
         } else {
@@ -1397,8 +1461,14 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const d = e.target.dataset || {};
   if (d.addphotos){ addPhotos(d.addphotos, e.target.files); e.target.value = ''; return; }
+  if (e.target.id === 'f-overnight'){
+    S.form.overnight = e.target.checked;
+    if (e.target.checked) tryBook();
+    return;
+  }
   if (['f-room','f-dept','f-day','f-from','f-to','f-holder','f-repeat'].includes(e.target.id)){
-    readForm(); S.bookResult = null;
+    const keep = S.form.overnight;
+    readForm(); S.form.overnight = keep; S.bookResult = null;
     if (['f-room','f-dept','f-holder'].includes(e.target.id)) return;   // keep the caret where it is
     render(); return;
   }
@@ -1425,14 +1495,6 @@ document.addEventListener('change', e => {
   if (e.target.id === 'f-grace'){
     S.graceMin = +e.target.value; armDeadlines(); render();
     toast('Grace period set to ' + S.graceMin + ' minutes for the whole building.', 'good'); return;
-  }
-  if (d.may){
-    const r = roomById(d.may); const v = e.target.value;
-    /* Choosing "certain departments" used to pick two at random on somebody's
-       behalf. It asks instead, and nothing changes until they say so.      */
-    if (v === 'depts'){ openDeptPicker(r.id); return; }
-    r.may = v;
-    render(); toast(r.name + ': ' + mayLine(r) + '.', 'good'); return;
   }
 });
 
@@ -1495,6 +1557,16 @@ setInterval(() => {
     el.textContent = graceLeftText(b);
   });
 
+  /* The door codes on screen. They are the API's, so when the minute turns
+     the portal asks for the new ones rather than working them out. Only the
+     office is told them at all. */
+  if (isAdmin() && (S.page === 'codes' || S.page === 'foyer') && codeSecondsLeft() <= 0 && !DOOR.asking){
+    DOOR.asking = true;
+    API.doorCodes()
+      .then(out => { DOOR = { codes: out.codes, secondsLeft: out.secondsLeft, at: Date.now() }; render(); })
+      .catch(() => { DOOR.asking = false; });
+  }
+
   /* the pictures turn over, one square at a time rather than all at once, and
      they hold still for anybody who has asked for less movement */
   if (!stillPictures()){
@@ -1532,8 +1604,7 @@ loadView();
    to read first.                                                           */
 function route(){
   if (openScanFromHash()) return;
-  if (openInviteFromHash()) return;
-  if (openCalendarFromHash()) return;
+  if (openSharedFromHash()) return;
   if (S.user){ show('screen-app'); render(); } else { show('screen-signin'); }
 }
 
@@ -1643,11 +1714,21 @@ async function start(){
 
   const got = await refreshBuilding();
   if (!got){
-    S.user = null;
-    route();
-    offerKharis();
-    signinMsg('<div class="note bad">' + esc(S.problem ||
-      'The portal cannot reach the church\u2019s system.') + '</div>');
+    /* Being unable to reach the building is not the same as not being signed
+       in, and signing somebody out because the API had a bad moment makes
+       them do the whole thing again for nothing. The pass is kept; what
+       went wrong is said on the screen. refreshBuilding has already signed
+       them out if it was the pass that was refused. */
+    if (!S.user){
+      route(); offerKharis();
+      signinMsg('<div class="note bad">' + esc(S.problem ||
+        'The portal cannot reach the church\u2019s system.') + '</div>');
+      return;
+    }
+    S.page = S.page || navFor()[0][0];
+    show('screen-app');
+    render();
+    toast(S.problem || 'The portal cannot reach the church\u2019s system just now.', 'bad');
     return;
   }
 

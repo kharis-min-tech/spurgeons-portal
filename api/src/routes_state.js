@@ -11,6 +11,7 @@
 
 import { json } from './http.js';
 import { bookingFor, requestFor, roomFor, isAdmin, isoDay, minutesNow, dayOf } from './shape.js';
+import { photoUrl } from './photos.js';
 
 /* How far either side of today the portal asks for by default. The register
  * can ask for any day there has ever been one; it says so when it does. */
@@ -24,7 +25,7 @@ const dayShift = (iso, days) => {
   return d.toISOString().slice(0, 10);
 };
 
-export async function state(sql, request, who) {
+export async function state(sql, request, who, env) {
   const url = new URL(request.url);
 
   const settingRows = await sql`select key, value from public.settings`;
@@ -60,15 +61,11 @@ export async function state(sql, request, who) {
    */
   const queries = ([
     sql`
-      select r.id, r.slug, r.name, r.seats, r.facilities, r.may_book,
-             coalesce(array_agg(distinct d.name) filter (where d.name is not null), '{}') as departments,
-             coalesce((select array_agg(ph.image order by ph.position, ph.id)
-                         from public.room_photos ph where ph.room_id = r.id), '{}') as photos
+      select r.id, r.slug, r.name, r.seats, r.facilities,
+             coalesce((select array_agg(ph.key order by ph.position, ph.id)
+                         from public.room_photos ph where ph.room_id = r.id), '{}') as photo_keys
         from public.rooms r
-        left join public.room_departments rd on rd.room_id = r.id
-        left join public.departments d on d.id = rd.department_id
        where r.active
-       group by r.id
        order by r.name`,
 
     sql`select name from public.departments where active order by name`,
@@ -76,7 +73,7 @@ export async function state(sql, request, who) {
     sql`select id, name from public.branches where active order by name`,
 
     sql`
-      select b.id, b.on_date, b.starts_at, b.ends_at, b.status, b.holder,
+      select b.id, b.on_date, b.starts_at, b.ends_at, b.ends_next_day, b.status, b.holder,
              b.booked_by, b.series_id, b.series_week, b.checked_in_at,
              (b.checked_in_at at time zone ${timezone})::time as checked_in_local,
              r.slug as room_slug, d.name as dept_name, br.name as branch_name,
@@ -99,7 +96,7 @@ export async function state(sql, request, who) {
        order by b.on_date, b.starts_at, r.slug`,
 
     sql`
-      select q.id, q.on_date, q.starts_at, q.ends_at, q.status, q.holder, q.detail,
+      select q.id, q.on_date, q.starts_at, q.ends_at, q.ends_next_day, q.status, q.holder, q.detail,
              q.note, q.typed_room, q.booking_id,
              r.slug as room_slug, d.name as dept_name,
              p.name as requested_by_name, rb.name as ruled_by_name
@@ -126,12 +123,8 @@ export async function state(sql, request, who) {
     admin
       ? sql`
           select p.id, p.name, p.email, p.role, p.signs_in, p.barred_at,
-                 (p.password_hash is not null) as has_password,
-                 coalesce(array_agg(d.name order by d.name) filter (where d.name is not null), '{}') as departments
+                 (p.password_hash is not null) as has_password
             from public.people p
-            left join public.person_departments pd on pd.person_id = p.id
-            left join public.departments d on d.id = pd.department_id
-           group by p.id
            order by p.name`
       : null,
   ]);
@@ -153,7 +146,8 @@ export async function state(sql, request, who) {
     },
     window: { from, to },
     me: { id: who.id, name: who.name, email: who.email, role: who.role },
-    rooms: rooms.map(roomFor),
+    rooms: rooms.map(r => roomFor({ ...r,
+      photos: (r.photo_keys || []).map(k => photoUrl(env, k)) })),
     departments: departments.map(d => d.name),
     branches: branches.map(b => ({ id: b.id, name: b.name })),
     bookings: bookings.map(b => bookingFor(b, who)),
@@ -166,7 +160,6 @@ export async function state(sql, request, who) {
     people: people.map(p => ({
       id: p.id, name: p.name, email: p.email, role: p.role,
       signsIn: p.signs_in, barred: p.barred_at != null, hasPassword: p.has_password,
-      dept: p.departments.length ? p.departments.join(', ') : '—',
     })),
   });
 }

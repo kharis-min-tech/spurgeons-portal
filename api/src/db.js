@@ -77,10 +77,16 @@ export async function withDb(env, ctx, work) {
  * API, not something the person did, and is reported as one.
  */
 const REFUSALS = {
+  door_cards_one_live_per_room:
+    'There is already a card out for that room. Printing a new one stops the old one, ' +
+    'so print again rather than making a second.',
+
   bookings_no_double_booking:
     'That room is already taken for part of that time.',
   bookings_ends_after_start:
-    'The finish time has to be after the start time.',
+    'The finish time has to be after the start time, unless the meeting runs past midnight.',
+  bookings_not_longer_than_a_day:
+    'A booking cannot run for more than a day.',
   requests_ends_after_start:
     'The finish time has to be after the start time.',
   recurring_ends_after_start:
@@ -142,7 +148,27 @@ const REFUSALS = {
   sso_handshakes_one_ending:
     'A sign-in either worked or it did not, never both.',
   room_photos_is_a_picture:
-    'A room photograph has to be a picture.',
+    'A room photograph has to be a JPEG, a PNG or a WebP.',
+  room_photos_key_is_unguessable:
+    'That is not a photograph this portal wrote.',
+  room_photos_a_sensible_size:
+    'That photograph is too big. Two megabytes is the limit.',
+  room_photos_key_unique:
+    'That photograph has already been stored.',
+  share_links_token_key:
+    'That link already exists.',
+  share_links_token_is_unguessable:
+    'That is not a link this portal made.',
+  share_links_revoking_paired:
+    'Taking a link back has to say who did it.',
+  share_links_expires_after_making:
+    'A link has to last longer than no time at all.',
+  share_links_points_somewhere:
+    'A link has to point at something.',
+  people_demo_is_never_an_owner:
+    'A demo account signs in by typing the address, so it can never be an Owner.',
+  people_demo_has_no_password:
+    'A demo account has nothing to prove, so it has no password.',
   people_barring_paired:
     'Barring somebody has to say who did it.',
   people_barred_cannot_sign_in:

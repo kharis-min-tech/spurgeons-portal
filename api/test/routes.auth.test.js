@@ -12,7 +12,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import api from '../src/index.js';
-import { hashPassword } from '../src/auth.js';
+import { hashPassword, NEWCOMERS_AN_HOUR } from '../src/auth.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const MIGRATIONS = readdirSync(root + 'supabase/migrations')
@@ -51,7 +51,8 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       const res = await call('GET', '/health');
       const body = await res.json();
       assert.equal(body.database, 'answering');
-      assert.equal(body.tables, 17);
+      assert.equal(body.tables, 17,
+        'two fewer for departments, one more for the cards by the doors');
       assert.equal(body.email, 'not set up');
       assert.ok(body.warnings.some(w => /SEATS_SHOW_CODES is on/.test(w)),
         'it must say out loud that codes are being handed back');
@@ -72,7 +73,91 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       const stranger = await (await call('POST', '/auth/begin', { email: 'nobody@example.com' })).json();
       const member = await (await call('POST', '/auth/begin', { email: 'tech@kharis.org' })).json();
       assert.equal(stranger.next, member.next, 'the two answers must be indistinguishable');
-      assert.equal(stranger.code, undefined, 'and a stranger is never sent a code');
+    });
+
+    /* The thing this was reported as: 'email is not working for the rest'.
+       It was never email. A code only went to an address the office had
+       already added, and the portal — which must not say whether an address
+       exists — showed the code box and sent nothing. */
+    await t.test('somebody nobody has added types their address and is signed in', async () => {
+      const begun = await (await call('POST', '/auth/begin',
+        { email: 'Rose.Smith@gmail.com' })).json();
+      assert.equal(begun.next, 'code');
+      assert.match(begun.code, /^\d{6}$/, 'a code must actually go out');
+
+      const done = await (await call('POST', '/auth/verify',
+        { email: 'rose.smith@gmail.com', code: begun.code })).json();
+      assert.equal(done.ok, true);
+      assert.equal(done.person.role, 'member', 'and nobody appoints themselves');
+
+      const [made] = await sql`
+        select name, email, role, signs_in, signed_up_at, verified_at
+          from public.people where email = 'rose.smith@gmail.com'`;
+      assert.equal(made.name, 'Rose Smith', 'a name out of the address, to be corrected later');
+      assert.equal(made.signs_in, true);
+      assert.ok(made.signed_up_at, 'and the office can see they came in this way');
+      assert.ok(made.verified_at, 'verified only because the code was actually read');
+    });
+
+    await t.test('an address an Owner has barred gets nothing, as before', async () => {
+      const [owner] = await sql`select id from public.people where email = 'tech@kharis.org'`;
+      await sql`insert into public.people (name, email, role, signs_in, barred_at, barred_by)
+                values ('Gone Away', 'gone@example.com', 'member', false, now(), ${owner.id})`;
+
+      const begun = await (await call('POST', '/auth/begin', { email: 'gone@example.com' })).json();
+      assert.equal(begun.next, 'code', 'the words do not change');
+      assert.equal(begun.code, undefined, 'but signing in never argues with an Owner');
+
+      const [still] = await sql`
+        select signs_in, barred_at from public.people where email = 'gone@example.com'`;
+      assert.equal(still.signs_in, false, 'and nothing resurrects them');
+      assert.ok(still.barred_at);
+    });
+
+    await t.test('somebody the office has switched off gets nothing either', async () => {
+      await sql`insert into public.people (name, email, role, signs_in)
+                values ('Not Yet', 'notyet@example.com', 'member', false)`;
+      const begun = await (await call('POST', '/auth/begin', { email: 'notyet@example.com' })).json();
+      assert.equal(begun.next, 'code');
+      assert.equal(begun.code, undefined);
+    });
+
+    await t.test('the church can narrow it to its own addresses', async () => {
+      const only = (method, path, body) => api.fetch(
+        new Request('http://api.test' + path, {
+          method, headers: { 'content-type': 'application/json', origin: PORTAL },
+          body: JSON.stringify(body),
+        }),
+        { ...env, SEATS_SIGN_IN_DOMAINS: 'kharis.org' }, ctx);
+
+      const inside = await (await only('POST', '/auth/begin',
+        { email: 'anybody@kharis.org' })).json();
+      assert.match(inside.code, /^\d{6}$/);
+
+      const outside = await (await only('POST', '/auth/begin',
+        { email: 'anybody@hotmail.com' })).json();
+      assert.equal(outside.next, 'code', 'same words');
+      assert.equal(outside.code, undefined, 'and no account');
+    });
+
+    await t.test('somebody hammering the box with made-up addresses is stopped', async () => {
+      await sql`update public.people set signed_up_at = now()
+                 where signed_up_at is not null`;
+      for (let i = 0; i < NEWCOMERS_AN_HOUR; i++) {
+        await sql`insert into public.people (name, email, role, signs_in, signed_up_at)
+                  values ('Made Up', ${'madeup' + i + '@example.com'}, 'member', true, now())`;
+      }
+      const begun = await (await call('POST', '/auth/begin',
+        { email: 'one-too-many@example.com' })).json();
+      assert.equal(begun.next, 'code', 'the words never change');
+      assert.equal(begun.code, undefined, 'past the hour\u2019s allowance it goes quiet again');
+
+      // An hour on, the next person is let in as normal.
+      await sql`update public.people set signed_up_at = now() - interval '2 hours'
+                 where email like 'madeup%@example.com'`;
+      const later = await (await call('POST', '/auth/begin',
+        { email: 'an-hour-later@example.com' })).json();
+      assert.match(later.code, /^\d{6}$/);
     });
 
     let token;
@@ -202,7 +287,8 @@ test('a database that is not finished being set up says so', { skip: havePostgre
       const body = await (await hit('GET', '/health')).json();
       assert.equal(body.ok, false);
       assert.equal(body.set_up, false);
-      assert.deepEqual(body.missing, ['auth_codes', 'sessions', 'sso_handshakes', 'room_photos']);
+      assert.deepEqual(body.missing,
+        ['auth_codes', 'sessions', 'sso_handshakes', 'room_photos', 'share_links', 'door_cards']);
       assert.ok(body.warnings.some(w => /not finished being set up/.test(w)));
     });
 
@@ -215,6 +301,114 @@ test('a database that is not finished being set up says so', { skip: havePostgre
         'in the wrong place');
       assert.match(body.message, /password_hash|auth_codes/,
         'and it should name the missing piece');
+    });
+  } finally {
+    execFileSync('dropdb', ['--if-exists', db]);
+  }
+});
+
+test('the demo account', { skip: havePostgres() ? false : 'No Postgres.' }, async t => {
+  const db = DB + '_demo';
+  execFileSync('dropdb', ['--if-exists', db]);
+  execFileSync('createdb', [db]);
+  for (const f of MIGRATIONS) psql('-q', '-v', 'ON_ERROR_STOP=1', '-d', db, '-f', f);
+  psql('-q', '-v', 'ON_ERROR_STOP=1', '-d', db, '-f', 'supabase/seed.sql');
+
+  const env = { SEATS_DATABASE_URL: `postgres:///${db}` };
+  const hit = (method, path, body, token) => api.fetch(new Request('http://api.test' + path, {
+    method,
+    headers: { ...(body ? { 'content-type': 'application/json' } : {}),
+               ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  }), env, {});
+
+  const sql = postgres(`postgres:///${db}`, { max: 1, onnotice: () => {} });
+
+  try {
+    await t.test('typing the address is enough, with no code at all', async () => {
+      const res = await hit('POST', '/auth/begin', { email: 'demo@kharis.org' });
+      const body = await res.json();
+      assert.equal(body.next, 'in');
+      assert.match(body.token, /^[0-9a-f]{64}$/);
+      assert.equal(body.demo, true);
+      assert.equal(body.person.role, 'admin',
+        'a demonstration that cannot show the Approvals screen is not a demonstration');
+
+      assert.equal((await hit('GET', '/auth/me', null, body.token)).status, 200,
+        'and the pass works straight away');
+    });
+
+    await t.test('nothing else gets in that way', async () => {
+      const body = await (await hit('POST', '/auth/begin', { email: 'tech@kharis.org' })).json();
+      assert.equal(body.next, 'code', 'THE HOLE IS ONE ACCOUNT WIDE');
+      assert.equal(body.token, undefined);
+    });
+
+    await t.test('the database refuses to let it be an Owner', async () => {
+      /* An Owner appoints admins, bars people and changes what anybody may
+         do. Whoever has the address is signed in, and that is not a thing to
+         hand to an address. */
+      await assert.rejects(
+        () => sql`update public.people set role = 'owner' where is_demo`,
+        /people_demo_is_never_an_owner/);
+    });
+
+    await t.test('and refuses to give it a password', async () => {
+      await assert.rejects(
+        () => sql`update public.people set password_hash = 'x', password_set_at = now()
+                   where is_demo`,
+        /people_demo_has_no_password|people_password_is_for_admins/);
+    });
+
+    await t.test('the health check will not let it be forgotten', async () => {
+      const body = await (await hit('GET', '/health')).json();
+      assert.ok(body.warnings?.some(w => /demo@kharis\.org signs in with no code/.test(w)),
+        'a hole left open quietly is the one nobody remembers');
+      assert.ok(body.warnings?.some(w => /approve or cancel a real booking/.test(w)),
+        'and it says what that now costs, so nobody has to work it out');
+      assert.equal(body.ok, false, 'so the portal does not report itself as well');
+    });
+
+    await t.test('unticking it on the People screen shuts it', async () => {
+      await sql`update public.people set signs_in = false, barred_at = now(),
+                       barred_by = (select id from public.people where role = 'owner' limit 1)
+                 where is_demo`;
+      const body = await (await hit('POST', '/auth/begin', { email: 'demo@kharis.org' })).json();
+      assert.equal(body.next, 'code', 'no longer walks in');
+      assert.equal(body.token, undefined);
+    });
+  } finally {
+    await sql.end({ timeout: 5 });
+    execFileSync('dropdb', ['--if-exists', db]);
+  }
+});
+
+test('a migration skipped in the middle is noticed', { skip: havePostgres() ? false : 'No Postgres.' }, async t => {
+  /* Every table can be present and the portal still broken: a migration that
+     adds a column to a table that already exists leaves the table list
+     complete. The health check said 'ok' while nobody could sign in. */
+  const db = DB + '_gap';
+  execFileSync('dropdb', ['--if-exists', db]);
+  execFileSync('createdb', [db]);
+  for (const f of MIGRATIONS) psql('-q', '-v', 'ON_ERROR_STOP=1', '-d', db, '-f', f);
+
+  const env = { SEATS_DATABASE_URL: `postgres:///${db}` };
+  const health = () => api.fetch(new Request('http://api.test/health'), env, {});
+
+  try {
+    await t.test('a complete database reports itself complete', async () => {
+      const body = await (await health()).json();
+      assert.equal(body.set_up, true);
+      assert.equal(body.missingColumns, undefined);
+    });
+
+    await t.test('and one with a column missing does not', async () => {
+      psql('-q', '-d', db, '-c', 'alter table public.bookings drop column ends_next_day cascade');
+      const body = await (await health()).json();
+      assert.equal(body.set_up, false, 'EVERY TABLE PRESENT IS NOT THE SAME AS SET UP');
+      assert.deepEqual(body.missingColumns, ['bookings.ends_next_day']);
+      assert.ok(body.warnings.some(w => /A migration has been skipped/.test(w)),
+        'and it says what kind of problem it is');
     });
   } finally {
     execFileSync('dropdb', ['--if-exists', db]);

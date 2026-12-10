@@ -12,6 +12,7 @@ import { json, refuse } from './http.js';
 import { record } from './record.js';
 import { hashPassword, tidyEmail } from './auth.js';
 import { isAdmin, roomFor } from './shape.js';
+import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
 
 const isOwner = who => who?.role === 'owner';
 
@@ -20,34 +21,25 @@ const picturesIn = body => (Array.isArray(body.photos) ? body.photos
   : body.photo ? [body.photo] : [])
   .map(x => String(x || '').trim()).filter(Boolean);
 
-/* A picture, not a link to somewhere else. The same shape the database
- * insists on, said here so the refusal is a sentence rather than a
- * constraint name. */
-const ok_picture = x => /^data:image\//.test(x) || /^https:\/\//.test(x);
-
 /* How many a room may have. Enough to show a space; not a gallery. */
 const MAX_PHOTOS = 6;
 
 /* A room with its departments and its pictures, in the shape the screens
  * read. One place, so adding and changing a room answer the same way. */
-async function readRoom(sql, id) {
+async function readRoom(sql, env, id) {
   const [row] = await sql`
     select r.*,
-           coalesce(array_agg(distinct d.name) filter (where d.name is not null), '{}') as departments,
-           coalesce((select array_agg(ph.image order by ph.position, ph.id)
-                       from public.room_photos ph where ph.room_id = r.id), '{}') as photos
+           coalesce((select array_agg(ph.key order by ph.position, ph.id)
+                       from public.room_photos ph where ph.room_id = r.id), '{}') as photo_keys
       from public.rooms r
-      left join public.room_departments rd on rd.room_id = r.id
-      left join public.departments d on d.id = rd.department_id
-     where r.id = ${id}
-     group by r.id`;
-  return row ? roomFor(row) : null;
+     where r.id = ${id}`;
+  return row ? roomFor({ ...row, photos: (row.photo_keys || []).map(k => photoUrl(env, k)) }) : null;
 }
 const office = (who, what) => isAdmin(who) ? null : refuse(`Only the church office can ${what}.`, 403);
 
 /* -------------------------------------------------------------------- rooms */
 
-export async function addRoom(sql, request, who, body) {
+export async function addRoom(sql, request, who, body, env) {
   const no = office(who, 'add a room'); if (no) return no;
 
   const slug = String(body.id || body.slug || '').trim().toLowerCase();
@@ -66,35 +58,41 @@ export async function addRoom(sql, request, who, body) {
    * the chairs are. */
   const photos = picturesIn(body);
   if (!photos.length) return refuse('Add at least one photograph of the room.');
-  if (photos.some(x => !ok_picture(x))) {
-    return refuse('A room photograph has to be a picture.');
+  if (!canStorePhotos(env)) {
+    return refuse('The portal has nowhere to keep photographs yet.', 503);
   }
 
-  const may = body.may ?? 'any';
-  const kind = Array.isArray(may) ? 'departments' : (may === 'admins' ? 'admins' : 'any');
+  /* Written to R2 before the room exists, so a picture that will not go
+     anywhere stops the whole thing rather than leaving a room with no
+     photograph of it. Anything already written is tidied away. */
+  const kept = [];
+  for (const value of photos.slice(0, MAX_PHOTOS)) {
+    const out = await keep(env, value);
+    if (out.bad) {
+      for (const done of kept) await forget(env, done.key);
+      return refuse(out.bad);
+    }
+    kept.push(out);
+  }
 
   const made = await sql.begin(async sql => {
     const [room] = await sql`
-      insert into public.rooms (slug, name, seats, facilities, may_book)
+      insert into public.rooms (slug, name, seats, facilities)
       values (${slug}, ${name}, ${seats},
-              ${String(body.facilities || '').trim() || '—'}, ${kind})
+              ${String(body.facilities || '').trim() || '—'})
       returning id`;
-    for (const [at, image] of photos.slice(0, MAX_PHOTOS).entries()) {
-      await sql`insert into public.room_photos (room_id, image, position, added_by)
-                values (${room.id}, ${image}, ${at}, ${who.id})`;
-    }
-    if (kind === 'departments' && may.length) {
-      await sql`
-        insert into public.room_departments (room_id, department_id)
-        select ${room.id}, id from public.departments where name = any(${may}::text[])`;
+    for (const [at, pic] of kept.entries()) {
+      await sql`insert into public.room_photos
+                  (room_id, key, content_type, bytes, position, added_by)
+                values (${room.id}, ${pic.key}, ${pic.type}, ${pic.bytes}, ${at}, ${who.id})`;
     }
     return room;
   });
 
-  return json({ ok: true, room: await readRoom(sql, made.id) }, 201);
+  return json({ ok: true, room: await readRoom(sql, env, made.id) }, 201);
 }
 
-export async function editRoom(sql, request, who, slug, body) {
+export async function editRoom(sql, request, who, slug, body, env) {
   const no = office(who, 'change a room'); if (no) return no;
 
   const [room] = await sql`select * from public.rooms where lower(slug) = lower(${slug})`;
@@ -111,23 +109,77 @@ export async function editRoom(sql, request, who, slug, body) {
          set name = ${name}, seats = ${seats},
              facilities = ${body.facilities === undefined ? room.facilities
                             : (String(body.facilities).trim() || '—')},
-             active = ${body.active === undefined ? room.active : body.active !== false},
-             may_book = ${body.may === undefined ? room.may_book
-                          : (Array.isArray(body.may) ? 'departments'
-                             : body.may === 'admins' ? 'admins' : 'any')}
+             active = ${body.active === undefined ? room.active : body.active !== false}
        where id = ${room.id}`;
+  });
 
-    if (body.may !== undefined) {
-      await sql`delete from public.room_departments where room_id = ${room.id}`;
-      if (Array.isArray(body.may) && body.may.length) {
-        await sql`
-          insert into public.room_departments (room_id, department_id)
-          select ${room.id}, id from public.departments where name = any(${body.may}::text[])`;
-      }
+  return json({ ok: true, room: await readRoom(sql, env, room.id) });
+}
+
+/* Another photograph of a room somebody already added. */
+export async function addRoomPhotos(sql, request, who, slug, body, env) {
+  const no = office(who, 'add a photograph'); if (no) return no;
+  if (!canStorePhotos(env)) return refuse('The portal has nowhere to keep photographs yet.', 503);
+
+  const [room] = await sql`select id, name from public.rooms where lower(slug) = lower(${slug})`;
+  if (!room) return refuse('That is not one of our rooms.', 404);
+
+  const [{ have }] = await sql`
+    select count(*)::int as have from public.room_photos where room_id = ${room.id}`;
+  const photos = picturesIn(body);
+  if (!photos.length) return refuse('Choose a photograph.');
+  if (have + photos.length > MAX_PHOTOS) {
+    return refuse(`A room shows ${MAX_PHOTOS} photographs at most. ` +
+                  `${room.name} already has ${have}.`);
+  }
+
+  const kept = [];
+  for (const value of photos) {
+    const out = await keep(env, value);
+    if (out.bad) {
+      for (const done of kept) await forget(env, done.key);
+      return refuse(out.bad);
+    }
+    kept.push(out);
+  }
+
+  await sql.begin(async sql => {
+    for (const [at, pic] of kept.entries()) {
+      await sql`insert into public.room_photos
+                  (room_id, key, content_type, bytes, position, added_by)
+                values (${room.id}, ${pic.key}, ${pic.type}, ${pic.bytes},
+                        ${have + at}, ${who.id})`;
     }
   });
 
-  return json({ ok: true, room: await readRoom(sql, room.id) });
+  return json({ ok: true, room: await readRoom(sql, env, room.id) }, 201);
+}
+
+/* Taking one down. The file goes from R2 as well as the row from the table —
+ * a bucket quietly filling with pictures nothing points at is somebody's
+ * problem later. */
+export async function removeRoomPhoto(sql, request, who, slug, key, env) {
+  const no = office(who, 'remove a photograph'); if (no) return no;
+
+  const [row] = await sql`
+    delete from public.room_photos ph
+     using public.rooms r
+     where ph.room_id = r.id and lower(r.slug) = lower(${slug}) and ph.key = ${key}
+    returning ph.key, r.id as room_id`;
+  if (!row) return refuse('That photograph is not there.', 404);
+
+  const [{ left }] = await sql`
+    select count(*)::int as left from public.room_photos where room_id = ${row.room_id}`;
+  if (left === 0) {
+    // Put it back. A room without a picture of it is the thing the church
+    // asked the portal to stop.
+    await sql`insert into public.room_photos (room_id, key, content_type, position, added_by)
+              select ${row.room_id}, ${row.key}, 'image/jpeg', 0, ${who.id}`;
+    return refuse('That is the only photograph of the room. Add another first.', 409);
+  }
+
+  await forget(env, row.key);
+  return json({ ok: true, room: await readRoom(sql, env, row.room_id) });
 }
 
 /* ------------------------------------------------------------------- people */
@@ -153,11 +205,6 @@ export async function addPerson(sql, request, who, body) {
     values (${name}, ${email}, ${role}, ${body.signsIn === true})
     returning id, name, email, role, signs_in`;
 
-  if (Array.isArray(body.departments) && body.departments.length) {
-    await sql`
-      insert into public.person_departments (person_id, department_id)
-      select ${made.id}, id from public.departments where name = any(${body.departments}::text[])`;
-  }
 
   return json({ ok: true, person: {
     id: made.id, name: made.name, email: made.email, role: made.role, signsIn: made.signs_in,
@@ -211,15 +258,6 @@ export async function editPerson(sql, request, who, id, body) {
              password_set_at = ${losesPassword ? null : person.password_set_at}
        where id = ${id}`;
 
-    if (Array.isArray(body.departments)) {
-      await sql`delete from public.person_departments where person_id = ${id}`;
-      if (body.departments.length) {
-        await sql`
-          insert into public.person_departments (person_id, department_id)
-          select ${id}, id from public.departments where name = any(${body.departments}::text[])`;
-      }
-    }
-
     // Taking somebody's access away, or changing what they may do, ends every
     // pass they are holding. Waiting for it to run out is not good enough.
     if (wantsSignIn && body.signsIn !== true) {
@@ -232,19 +270,14 @@ export async function editPerson(sql, request, who, id, body) {
   });
 
   const [after] = await sql`
-    select p.id, p.name, p.email, p.role, p.signs_in, p.barred_at,
-           (p.password_hash is not null) as has_password,
-           coalesce(array_agg(d.name order by d.name) filter (where d.name is not null), '{}') as departments
-      from public.people p
-      left join public.person_departments pd on pd.person_id = p.id
-      left join public.departments d on d.id = pd.department_id
-     where p.id = ${id} group by p.id`;
+    select id, name, email, role, signs_in, barred_at,
+           (password_hash is not null) as has_password
+      from public.people where id = ${id}`;
 
   return json({ ok: true, person: {
     id: after.id, name: after.name, email: after.email, role: after.role,
     signsIn: after.signs_in, barred: after.barred_at != null,
     hasPassword: after.has_password,
-    dept: after.departments.length ? after.departments.join(', ') : '—',
   } });
 }
 

@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import api from '../src/index.js';
 import { startSession } from '../src/auth.js';
 import { minutesNow, timeOf, isoDay } from '../src/shape.js';
-import { buildChurch, caller, skipWithoutPostgres, dayShift } from './fixture.js';
+import { buildChurch, caller, skipWithoutPostgres, dayShift, doorCode } from './fixture.js';
 
 const DB = 'seats_book_' + process.pid;
 
@@ -151,22 +151,22 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       assert.match(row.cancel_reason, /away/);
     });
 
-    await t.test('a leader cannot book a room the office keeps', async () => {
-      const { status, body } = await read('POST', '/bookings',
-        { room: 'main', on: soon, from: 540, to: 600, dept: 'Youth' }, token.leader);
-      assert.equal(status, 403);
-      assert.match(body.message, /through the church office/);
-    });
+    await t.test('anybody may ask for any room, and the office answers', async () => {
+      /* There used to be two rules here: a room kept for the office only, and
+         a room kept for particular departments. Both were a second gate in
+         front of the one that decides — nothing is booked until the office
+         says yes — so all they did was turn somebody away before the office
+         had seen the ask. */
+      const theBigHall = await read('POST', '/bookings',
+        { room: 'main', on: dayShift(today, 14), from: 540, to: 600, dept: 'Youth' }, token.leader);
+      assert.equal(theBigHall.status, 201);
+      assert.equal(theBigHall.body.booking.status, 'pending',
+        'and it waits for the office, which is the rule that matters');
 
-    await t.test('a room kept for a department is kept for that department', async () => {
-      const wrong = await read('POST', '/bookings',
-        { room: 'r4', on: dayShift(today, 9), from: 540, to: 600, dept: 'Youth' }, token.leader);
-      assert.equal(wrong.status, 403);
-      assert.match(wrong.body.message, /kept for/);
-
-      const right = await read('POST', '/bookings',
-        { room: 'r4', on: dayShift(today, 9), from: 540, to: 600, dept: 'Music' }, token.leader);
-      assert.equal(right.status, 201);
+      const theKidsRoom = await read('POST', '/bookings',
+        { room: 'r4', on: dayShift(today, 14), from: 540, to: 600, dept: 'Prayer' }, token.member);
+      assert.equal(theKidsRoom.status, 201);
+      assert.equal(theKidsRoom.body.booking.status, 'pending');
     });
 
     await t.test('a backwards booking is refused in words, not in Postgres', async () => {
@@ -194,10 +194,19 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
         { room: 'hb', on: today, from, to, dept: 'Youth' }, token.admin);
       const id = body.booking.id;
 
-      const stranger = await read('POST', `/bookings/${id}/check-in`, {}, token.member);
+      const stranger = await read('POST', `/bookings/${id}/check-in`,
+        { code: await doorCode('hb') }, token.member);
       assert.equal(stranger.status, 403, 'somebody not on the booking cannot check it in');
 
-      const scan = await read('POST', `/bookings/${id}/check-in`, {}, token.admin);
+      const noCode = await read('POST', `/bookings/${id}/check-in`, {}, token.admin);
+      assert.equal(noCode.status, 400,
+        'EVEN THE OFFICE HAS TO HAVE BEEN AT THE DOOR, unless it says it is by hand');
+
+      const wrong = await read('POST', `/bookings/${id}/check-in`, { code: 'ZZZZZZ' }, token.admin);
+      assert.equal(wrong.status, 403, 'and the server is what decides, not the browser');
+
+      const scan = await read('POST', `/bookings/${id}/check-in`,
+        { code: await doorCode('hb') }, token.admin);
       assert.equal(scan.status, 200);
       assert.equal(scan.body.booking.status, 'in-use');
       assert.ok(scan.body.booking.checkInAt >= from, 'the scan is timed');
@@ -210,7 +219,8 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       const { body } = await read('POST', '/bookings',
         { room: 'r5', on: dayShift(today, 2), from: 600, to: 660, dept: 'Prayer' }, token.leader);
       await read('POST', `/bookings/${body.booking.id}/approve`, {}, token.admin);
-      const early = await read('POST', `/bookings/${body.booking.id}/check-in`, {}, token.leader);
+      const early = await read('POST', `/bookings/${body.booking.id}/check-in`,
+        { code: await doorCode('r5') }, token.leader);
       assert.equal(early.status, 409);
       assert.match(early.body.message, /not today/);
     });
@@ -220,7 +230,8 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       const { body } = await read('POST', '/bookings',
         { room: 'r2', on: today, from: Math.max(0, now - 5), to: Math.min(1439, now + 30),
           dept: 'Prayer' }, token.leader);
-      const out = await read('POST', `/bookings/${body.booking.id}/check-in`, {}, token.leader);
+      const out = await read('POST', `/bookings/${body.booking.id}/check-in`,
+        { code: await doorCode('r2') }, token.leader);
       assert.equal(out.status, 409);
       assert.match(out.body.message, /has not answered/);
     });
@@ -303,7 +314,8 @@ test('accepting an invite', { skip: skipWithoutPostgres }, async t => {
     const id = body.booking.id;
 
     await t.test('having the link is not enough; accepting is what names you', async () => {
-      const before = await read('POST', `/bookings/${id}/check-in`, {}, token.member);
+      const before = await read('POST', `/bookings/${id}/check-in`,
+        { code: await doorCode('r2') }, token.member);
       assert.equal(before.status, 403, 'a stranger with the link cannot check the room in');
 
       const accepted = await read('POST', `/bookings/${id}/accept-invite`, {}, token.member);
@@ -341,6 +353,74 @@ test('accepting an invite', { skip: skipWithoutPostgres }, async t => {
         { room: 'r5', on: dayShift(today, -3), from: 600, to: 700, dept: 'Prayer' }, token.admin);
       const out = await read('POST', `/bookings/${old.body.booking.id}/accept-invite`, {}, token.member);
       assert.equal(out.status, 409);
+    });
+  } finally {
+    await church.close();
+  }
+});
+
+test('a meeting that runs past midnight', { skip: skipWithoutPostgres }, async t => {
+  const db = DB + '_night';
+  const church = await buildChurch(db);
+  const { sql, people } = church;
+  const c = caller(db);
+  const read = async (m, p, b, tk) => { const r = await c(api, m, p, b, tk); return { status: r.status, body: await r.json() }; };
+  const admin = (await startSession(sql, people.admin)).token;
+  const today = isoDay(new Date());
+  const eve = dayShift(today, 20);
+
+  try {
+    await t.test('a watchnight service can be booked at all', async () => {
+      // 22:00 to 01:00 the following morning. The old rule refused this
+      // outright, with a message about the finish time being wrong.
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'hb', on: eve, from: 22 * 60, to: 60, endsNextDay: true,
+          dept: 'Prayer' }, admin);
+      assert.equal(status, 201);
+      assert.equal(body.booking.from, 1320);
+      assert.equal(body.booking.to, 60);
+      assert.equal(body.booking.endsNextDay, true);
+    });
+
+    await t.test('and the room is held into the small hours', async () => {
+      const clash = await read('POST', '/bookings',
+        { room: 'hb', on: dayShift(eve, 1), from: 30, to: 120, dept: 'Youth' }, admin);
+      assert.equal(clash.status, 409,
+        'HALF PAST MIDNIGHT IS STILL IN THE MEETING');
+      assert.match(clash.body.message, /already taken/);
+    });
+
+    await t.test('but the room is free again once it ends', async () => {
+      const after = await read('POST', '/bookings',
+        { room: 'hb', on: dayShift(eve, 1), from: 90, to: 180, dept: 'Youth' }, admin);
+      assert.equal(after.status, 201);
+    });
+
+    await t.test('a backwards time is still a typo, not an all-nighter', async () => {
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r5', on: eve, from: 19 * 60, to: 18 * 60, dept: 'Prayer' }, admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /finish time has to be after/);
+      assert.match(body.message, /unless the meeting runs past midnight/,
+        'and the message says what to do about it');
+    });
+
+    await t.test('saying it runs past midnight when it plainly does not is refused', async () => {
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r5', on: eve, from: 10 * 60, to: 12 * 60, endsNextDay: true,
+          dept: 'Prayer' }, admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /does not run past midnight/);
+    });
+
+    await t.test('nothing may be booked for more than a day', async () => {
+      await assert.rejects(
+        () => sql`insert into public.bookings
+                    (room_id, on_date, starts_at, ends_at, ends_next_day, booked_by, status)
+                  select r.id, ${eve}, '10:00', '11:00', true, ${people.admin}, 'booked'
+                    from public.rooms r where r.slug = 'r4'`,
+        /bookings_not_longer_than_a_day/,
+        'a day and an hour is not a booking, it is a mistake');
     });
   } finally {
     await church.close();

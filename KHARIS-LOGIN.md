@@ -60,9 +60,33 @@ iKharis for the first time is added and let straight in — no queue, no Owner
 having to tick them. The people who book rooms are the people the church
 already has on its books.
 
-**An Owner can still bar somebody, and signing in does not undo it.** Unticking
-them on the People screen bars them, which is a different thing in the database
-from never having signed in — `people.barred_at`. Without that difference the
+**And the same goes for the code.** Ruth, 10 December: an address typed into
+the sign-in box should work. Until then it only worked if that address was
+already in `people`, and because the portal must never say whether an address
+exists, everybody else got the code box and no email — which reads exactly
+like email being broken. It was not email. It was a missing account: three
+addresses had one, and the portal has had no People screen since accounts
+moved to the API.
+
+So an address nobody has makes itself an account on the way past, as a
+**member**, and the code goes to it. Reading that mailbox is still the only
+way anybody gets in, which is the same proof everybody else gives — so this
+is not a door left open, it is the same door with nobody standing in front of
+it. `people.signed_up_at` says somebody came in this way rather than being
+added by the office, `verified_at` is still only set when a code is actually
+redeemed, and no more than twenty strangers an hour can do it, so hammering
+the box with made-up addresses cannot fill the directory or spend the day's
+email allowance. Past that count the portal goes quiet, exactly as it used to.
+
+An Owner's decisions are untouched by it: somebody barred, or somebody
+switched off, already has a row, so nothing is created and no code is sent.
+`SEATS_SIGN_IN_DOMAINS` in `api/wrangler.jsonc` narrows it to listed domains
+if the church ever wants that; empty means anybody, which is the decision as
+it stands. `/health` says which, in words.
+
+**An Owner can still bar somebody, and signing in does not undo it.** There is
+no screen for it — `PATCH /people/:id` with `{"signsIn": false}`, or SQL — and
+barred is a different thing in the database from never having signed in — `people.barred_at`. Without that difference the
 next sign-in would simply let them back in. The database refuses to hold
 somebody who is barred and signed in at once, so it is not a rule the API has
 to remember.
@@ -165,7 +189,7 @@ screen. The ones you are most likely to meet:
 | What it says | What it means |
 |---|---|
 | "is not set up yet" | the client id or secret has not been put |
-| "Your access to room booking has been stopped" | an Owner barred them. Tick them on the People screen to lift it |
+| "Your access to room booking has been stopped" | an Owner barred them. `PATCH /people/:id {"signsIn": true}` lifts it |
 | "does not match the one that was started" | a stale tab, or somebody pressed back. Start again |
 | "expired or was already used" | the same, or they took more than fifteen minutes |
 | "could not be shown to come from iKharis" | serious. The token failed its signature check. Do not wave it through |

@@ -20,6 +20,10 @@ import * as requests from './routes_requests.js';
 import * as series from './routes_recurring.js';
 import * as admin from './routes_admin.js';
 import { sweep } from './sweep.js';
+import { serve as servePhoto, canStorePhotos } from './photos.js';
+import * as share from './routes_share.js';
+import * as door from './routes_door.js';
+import { csv as registerCsv } from './register.js';
 import * as sso from './routes_sso.js';
 import { bodyOf } from './http.js';
 
@@ -40,6 +44,11 @@ const OPEN = new Set([
   'POST /auth/verify',
 ]);
 
+/* A shared link carries its own permission. The token is sixteen random
+ * bytes the API made and wrote down, so having it is the whole of the
+ * proof — there is nobody to be signed in as. */
+const SHARED = /^\/shared\/([0-9a-f]{32})$/;
+
 async function handle(request, env, ctx) {
   const route = routeOf(request.url);
   const method = request.method.toUpperCase();
@@ -59,6 +68,18 @@ async function handle(request, env, ctx) {
 
   if (at === 'GET /health') return health(env, ctx);
 
+  /* A photograph of a room. The key is sixteen random bytes, and the key is
+     the permission — whoever has the link can see the picture and nobody can
+     go looking. No database, no sign-in, so it works in an <img> tag and the
+     browser caches it for a year. */
+  const picture = /^\/photos\/([0-9a-f]{32})$/.exec(route);
+  if (picture && method === 'GET') return servePhoto(env, picture[1]);
+
+  const shared = SHARED.exec(route);
+  if (shared && method === 'GET') {
+    return withDb(env, ctx, sql => share.open(sql, request, shared[1], env));
+  }
+
   return withDb(env, ctx, async sql => {
     const who = OPEN.has(at) ? null : await auth.signedInAs(sql, request);
     if (!OPEN.has(at) && !who) {
@@ -77,8 +98,15 @@ async function handle(request, env, ctx) {
       case 'POST /auth/verify':   return auth.verify(sql, env, request);
       case 'GET /auth/me':        return auth.me(sql, request, who);
       case 'POST /auth/signout':  return auth.signOut(sql, request, who);
-      case 'GET /state':            return state(sql, request, who);
+
+      /* Door codes. The office only — see routes_door.js. */
+      case 'GET /door-codes':     return door.doorCodes(sql, request, who, env);
+      case 'GET /door-cards':     return door.cardsInUse(sql, request, who);
+      case 'GET /state':            return state(sql, request, who, env);
+      case 'GET /share/links':      return share.mine(sql, request, who, env);
+      case 'POST /share/calendar':  return share.shareCalendar(sql, request, who, await bodyOf(request), env);
       case 'GET /emails':           return admin.emails(sql, request, who);
+      case 'GET /register.csv':     return registerCsv(sql, request, who);
 
       case 'POST /bookings':        return bookings.create(sql, request, who, await bodyOf(request), env);
       case 'POST /requests':        return requests.create(sql, request, who, await bodyOf(request), env);
@@ -92,7 +120,7 @@ async function handle(request, env, ctx) {
       case 'POST /recurring':       return series.create(sql, request, who, await bodyOf(request), env);
       case 'POST /recurring/preview': return series.preview(sql, request, who, await bodyOf(request));
 
-      case 'POST /rooms':           return admin.addRoom(sql, request, who, await bodyOf(request));
+      case 'POST /rooms':           return admin.addRoom(sql, request, who, await bodyOf(request), env);
       case 'POST /people':          return admin.addPerson(sql, request, who, await bodyOf(request));
       case 'POST /departments':     return admin.addDepartment(sql, request, who, await bodyOf(request));
       case 'PATCH /settings':       return admin.editSettings(sql, request, who, await bodyOf(request));
@@ -109,12 +137,13 @@ async function handle(request, env, ctx) {
       if (method === 'PATCH' && !what) return bookings.change(sql, request, who, id, body, env);
       if (method === 'GET' && what === 'history') return bookings.history(sql, request, who, id);
       if (method === 'POST') switch (what) {
-        case 'check-in': return bookings.checkIn(sql, request, who, id, body);
+        case 'check-in': return bookings.checkIn(sql, request, who, id, body, env);
         case 'release':  return bookings.release(sql, request, who, id, body, env);
         case 'cancel':   return bookings.cancel(sql, request, who, id, body, env);
         case 'approve':  return bookings.rule(sql, request, who, id, 'approve', body, env);
         case 'decline':  return bookings.rule(sql, request, who, id, 'decline', body, env);
         case 'accept-invite': return bookings.acceptInvite(sql, request, who, id);
+        case 'invite':   return share.shareInvite(sql, request, who, id, body, env);
       }
     }
 
@@ -131,13 +160,39 @@ async function handle(request, env, ctx) {
     }
 
     const room = /^\/rooms\/([a-z0-9-]+)$/.exec(route);
-    if (room && method === 'PATCH') return admin.editRoom(sql, request, who, room[1], body);
+    if (room && method === 'PATCH') return admin.editRoom(sql, request, who, room[1], body, env);
+
+    /* A printed card for one room. POST prints a new one, which stops the
+       one before it; DELETE stops the live one without printing another. */
+    const card = /^\/rooms\/([a-z0-9-]+)\/card$/.exec(route);
+    if (card && method === 'POST')   return door.printCard(sql, request, who, card[1], env);
+    if (card && method === 'DELETE') return door.stopCard(sql, request, who, card[1]);
+
+    const pics = /^\/rooms\/([a-z0-9-]+)\/photos$/.exec(route);
+    if (pics && method === 'POST') {
+      return admin.addRoomPhotos(sql, request, who, pics[1], body, env);
+    }
+    const onePic = /^\/rooms\/([a-z0-9-]+)\/photos\/([0-9a-f]{32})$/.exec(route);
+    if (onePic && method === 'DELETE') {
+      return admin.removeRoomPhoto(sql, request, who, onePic[1], onePic[2], env);
+    }
 
     const person = /^\/people\/(\d+)(?:\/([a-z-]+))?$/.exec(route);
     if (person) {
       const id = Number(person[1]), what = person[2] || '';
       if (method === 'PATCH' && !what) return admin.editPerson(sql, request, who, id, body);
       if (method === 'POST' && what === 'password') return admin.setPassword(sql, request, who, id, body);
+    }
+
+    /* Accepting an invitation needs an account: being named on a booking is
+       what lets somebody scan the room in at the door, and that cannot be
+       handed to whoever forwarded the link. */
+    const sharedIn = /^\/shared\/([0-9a-f]{32})\/(accept|revoke)$/.exec(route);
+    if (sharedIn && method === 'POST') {
+      if (sharedIn[2] === 'revoke') return share.revoke(sql, request, who, sharedIn[1], body);
+      const got = await share.accept(sql, request, who, sharedIn[1]);
+      if (!Number.isFinite(got)) return got;            // a refusal, not a booking
+      return bookings.acceptInvite(sql, request, who, got);
     }
 
     const dept = /^\/departments\/(\d+)$/.exec(route);
@@ -150,6 +205,10 @@ async function handle(request, env, ctx) {
 /* Is the portal in a fit state to be used? */
 async function health(env, ctx) {
   const warnings = [];
+  if (!canStorePhotos(env)) {
+    warnings.push('There is nowhere to keep photographs of the rooms, so no room ' +
+                  'can be added. The Worker needs the PHOTOS bucket.');
+  }
   if (!canSend(env)) {
     warnings.push('Email is not wired up, so sign-in codes cannot be delivered. ' +
                   'The Worker needs the EMAIL binding and SEATS_MAIL_FROM.');
@@ -157,6 +216,13 @@ async function health(env, ctx) {
   if (env.SEATS_SHOW_CODES === 'yes') {
     warnings.push('SEATS_SHOW_CODES is on — sign-in codes are being handed back to the browser. ' +
                   'This is for working on the portal and must never be set on the live Worker.');
+  }
+
+  /* Without this there is no door code at all, and check-in refuses
+     everybody. Better said here than found out at a door on a Sunday. */
+  if (!env.DOOR_CODE_SECRET || String(env.DOOR_CODE_SECRET).length < 32) {
+    warnings.push('DOOR_CODE_SECRET is not set, so no door code can be made and nobody ' +
+                  'can check in. Set it with: npx wrangler secret put DOOR_CODE_SECRET');
   }
 
   try {
@@ -173,8 +239,49 @@ async function health(env, ctx) {
     const NEEDED = ['rooms', 'departments', 'branches', 'people', 'bookings',
                     'recurring_bookings', 'requests', 'booking_guests',
                     'booking_events', 'emails', 'settings',
-                    'auth_codes', 'sessions', 'sso_handshakes', 'room_photos'];
+                    'auth_codes', 'sessions', 'sso_handshakes', 'room_photos',
+                    'share_links', 'door_cards'];
     const missing = NEEDED.filter(t => !seen.tables.includes(t));
+
+    /* Tables are not enough. A migration that adds a column to a table that
+       already exists leaves every table present and the portal broken — and
+       the health check said 'ok' while somebody could not sign in. So the
+       columns the API actually reads are checked by name. */
+    const NEEDED_COLUMNS = [
+      ['people', 'password_hash'], ['people', 'verified_at'],
+      ['people', 'barred_at'], ['people', 'is_demo'],
+      ['people', 'ikharis_id'], ['people', 'signed_up_at'],
+      ['bookings', 'ends_next_day'], ['bookings', 'checked_in_how'],
+      ['room_photos', 'key'], ['room_photos', 'content_type'],
+    ];
+    const missingColumns = missing.length ? [] : await withDb(env, ctx, async sql => {
+      const have = await sql`
+        select table_name, column_name from information_schema.columns
+         where table_schema = 'public'`;
+      const seenCols = new Set(have.map(r => r.table_name + '.' + r.column_name));
+      return NEEDED_COLUMNS.filter(([t, c]) => !seenCols.has(t + '.' + c))
+                           .map(([t, c]) => t + '.' + c);
+    });
+    if (missingColumns.length) {
+      warnings.push('The database is not finished being set up. Still missing: ' +
+                    missingColumns.join(', ') + '. A migration has been skipped — ' +
+                    'see supabase/SETUP.md.');
+    }
+
+    /* A demo account signs in by typing the address. That is deliberate and
+       it is still a hole, so it is never left on quietly. */
+    if (!missing.length) {
+      const open = await withDb(env, ctx, sql => sql`
+        select email, role from public.people where is_demo and signs_in and barred_at is null`);
+      for (const row of open) {
+        const cost = row.role === 'admin' || row.role === 'owner'
+          ? 'as an admin \u2014 so anybody who learns that address can approve or ' +
+            'cancel a real booking'
+          : 'as an ordinary member';
+        warnings.push(row.email + ' signs in with no code at all, ' + cost +
+                      '. Untick it on the People screen when the demonstration is over.');
+      }
+    }
     if (missing.length) {
       warnings.push('The database is not finished being set up. Still to run: ' +
                     'whichever migration makes ' + missing.join(', ') + '. ' +
@@ -186,10 +293,18 @@ async function health(env, ctx) {
       database: 'answering',
       at: seen.now,
       tables: seen.tables.length,
-      set_up: missing.length === 0,
+      set_up: missing.length === 0 && missingColumns.length === 0,
       ...(missing.length ? { missing } : {}),
+      ...(missingColumns.length ? { missingColumns } : {}),
       email: canSend(env) ? 'ready, from ' + env.SEATS_MAIL_FROM : 'not set up',
+      photographs: canStorePhotos(env) ? 'ready' : 'nowhere to keep them',
       ikharis: ssoReady(env) ? 'ready, ' + issuerOf(env) : 'not set up',
+      /* Who may sign in by typing their address. Worth saying out loud: it is
+         the difference between 'nobody got the email' and 'nobody has an
+         account'. See admit() in auth.js. */
+      sign_in: env.SEATS_SIGN_IN_DOMAINS
+        ? 'anybody at ' + env.SEATS_SIGN_IN_DOMAINS
+        : 'anybody who can read their email',
       ...(warnings.length ? { warnings } : {}),
     });
   } catch (err) {

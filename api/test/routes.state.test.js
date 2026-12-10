@@ -68,11 +68,9 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
       const r2 = s.rooms.find(r => r.id === 'r2');
       assert.equal(r2.name, 'Room 2');
       assert.equal(r2.seats, 40);
-      assert.equal(r2.may, 'any');
-      const r4 = s.rooms.find(r => r.id === 'r4');
-      assert.deepEqual(r4.may, ["Children's Department", 'Music'],
-        'a room kept by departments names them');
-      assert.equal(s.rooms.find(r => r.id === 'main').may, 'admins');
+      assert.equal('may' in r2, false,
+        'a room is no longer kept for anybody \u2014 the office answers instead');
+      assert.ok(Array.isArray(r2.photos));
     });
 
     await t.test('times come back as the minutes the screens count in', async () => {

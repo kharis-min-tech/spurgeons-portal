@@ -17,6 +17,7 @@ import { json, refuse } from './http.js';
 import { record, whatMoved } from './record.js';
 import { timeOf, minutesOf, dayOf, isoDay, minutesNow, namedOn, isAdmin, bookingFor } from './shape.js';
 import { tell } from './notify.js';
+import { isTheCode, looksLikeCard, cardFor } from './door.js';
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
@@ -28,28 +29,23 @@ function asTime(v) {
   return Number.isFinite(n) && n >= 0 && n < 24 * 60 ? timeOf(n) : null;
 }
 
-/* Who may book which room.
+/* Who may ask for which room.
  *
- * This decides whether the portal will take the booking. It is not the same
- * question as whether the group may use the room — the office decides that,
- * by approving it or not.
+ * Anybody. The office answers.
+ *
+ * There used to be a rule here — a room kept for particular departments, or
+ * for the office only — and it was a second gate in front of the one that
+ * actually decides. Nothing is booked until the office says yes, so all the
+ * first gate did was turn somebody away before the office had seen the ask.
+ * Kept as a function because every caller asks the question, and because the
+ * day a room genuinely cannot be asked for, this is where that goes.
  */
-export function mayBook(room, deptName, who) {
-  if (isAdmin(who)) return true;
-  if (room.may_book === 'admins') return false;
-  if (room.may_book === 'any') return true;
-  return (room.departments || []).some(d => d.toLowerCase() === String(deptName || '').toLowerCase());
-}
+export function mayBook() { return true; }
 
 async function roomBySlug(sql, slug) {
   const [room] = await sql`
-    select r.id, r.slug, r.name, r.may_book, r.active,
-           coalesce(array_agg(d.name) filter (where d.name is not null), '{}') as departments
-      from public.rooms r
-      left join public.room_departments rd on rd.room_id = r.id
-      left join public.departments d on d.id = rd.department_id
-     where lower(r.slug) = lower(${String(slug || '')})
-     group by r.id`;
+    select id, slug, name, active from public.rooms
+     where lower(slug) = lower(${String(slug || '')})`;
   return room || null;
 }
 
@@ -69,7 +65,7 @@ async function departmentId(sql, name) {
 
 async function readBack(sql, id, who) {
   const [row] = await sql`
-    select b.id, b.on_date, b.starts_at, b.ends_at, b.status, b.holder,
+    select b.id, b.on_date, b.starts_at, b.ends_at, b.ends_next_day, b.status, b.holder,
            b.booked_by, b.series_id, b.series_week, b.checked_in_at,
            (b.checked_in_at at time zone 'Europe/London')::time as checked_in_local,
            r.slug as room_slug, d.name as dept_name, br.name as branch_name,
@@ -101,17 +97,19 @@ export async function create(sql, request, who, body, env) {
   const on = isDay(body.on) ? body.on : null;
   const from = asTime(body.from);
   const to = asTime(body.to);
+  const overnight = body.endsNextDay === true;
   if (!on) return refuse('Which day is it for?');
   if (!from || !to) return refuse('What time does it start and finish?');
-  if (to <= from) return refuse('The finish time has to be after the start time.');
+  if (!overnight && to <= from) {
+    return refuse('The finish time has to be after the start time, ' +
+                  'unless the meeting runs past midnight.');
+  }
+  if (overnight && to > from) {
+    return refuse('That finishes the same evening, so it does not run past midnight.');
+  }
 
   const room = await roomBySlug(sql, body.room);
   if (!room || !room.active) return refuse('That is not one of our rooms.');
-  if (!mayBook(room, body.dept, who)) {
-    return refuse(room.may_book === 'admins'
-      ? `${room.name} is booked through the church office.`
-      : `${room.name} is kept for ${(room.departments || []).join(' and ')}.`, 403);
-  }
 
   // An admin is the office, so their own booking is approved as it is made —
   // and their name goes on the decision.
@@ -121,9 +119,9 @@ export async function create(sql, request, who, body, env) {
     const deptId = await departmentId(sql, body.dept);
     const [row] = await sql`
       insert into public.bookings
-        (room_id, on_date, starts_at, ends_at, department_id, booked_by, holder, status,
-         approved_by, approved_at)
-      values (${room.id}, ${on}, ${from}, ${to}, ${deptId}, ${who.id},
+        (room_id, on_date, starts_at, ends_at, ends_next_day, department_id, booked_by,
+         holder, status, approved_by, approved_at)
+      values (${room.id}, ${on}, ${from}, ${to}, ${overnight}, ${deptId}, ${who.id},
               ${String(body.holder || '').trim() || null},
               ${office ? 'booked' : 'pending'},
               ${office ? who.id : null}, ${office ? new Date() : null})
@@ -174,7 +172,6 @@ export async function change(sql, request, who, id, body, env) {
   if (body.room && String(body.room) !== row.room_slug) {
     const room = await roomBySlug(sql, body.room);
     if (!room || !room.active) return refuse('That is not one of our rooms.');
-    if (!mayBook(room, body.dept, who)) return refuse(`${room.name} is not yours to book.`, 403);
     roomId = room.id;
     after.room = room.slug;
   }
@@ -242,8 +239,15 @@ export async function rule(sql, request, who, id, decision, body, env) {
 /* The scan at the door. Anybody named on the booking may do it — the booker,
  * the person it is held for, or somebody who accepted an invite. Nobody else,
  * invite link or not. An admin may mark a room used when the code will not
- * scan, and that is recorded as a different thing from a scan. */
-export async function checkIn(sql, request, who, id, body) {
+ * scan, and that is recorded as a different thing from a scan.
+ *
+ * The code itself is checked here, not in the browser. It used to be checked
+ * only in the browser, against a code the browser worked out for itself from
+ * a string printed in the page source — so the check could be skipped by
+ * calling this endpoint directly, and the code could be produced by anybody
+ * who opened the developer tools. Both are now the server's business.
+ */
+export async function checkIn(sql, request, who, id, body, env) {
   const [row] = await sql`
     select b.*, r.slug as room_slug,
            coalesce(array_agg(g.person_id) filter (where g.person_id is not null), '{}') as guest_ids
@@ -277,16 +281,41 @@ export async function checkIn(sql, request, who, id, body) {
     if (now >= minutesOf(row.ends_at)) return refuse('That booking has finished.', 409);
   }
 
+  /* How they got in. An admin waving somebody through is its own thing and is
+     recorded as such; everybody else has to have been at the door. */
   const byHand = office && body.byHand === true;
+  let how = 'code';
+  if (byHand) {
+    how = 'by-hand';
+  } else {
+    const given = String(body.code || '').trim();
+    if (!given) {
+      return refuse('Point the camera at the square by the door. ' +
+                    'A booking cannot be checked in from anywhere else.', 400);
+    }
+    if (looksLikeCard(given)) {
+      const card = await cardFor(sql, row.room_id, given);
+      if (!card) {
+        return refuse('That card is not in use any more. ' +
+                      'Ask the office to print another one.', 403);
+      }
+      how = 'card';
+    } else if (!(await isTheCode(env, row.room_slug, given))) {
+      return refuse('That code has expired \u2014 the screen by the door shows a new one ' +
+                    'every minute. Point the camera at it again.', 403);
+    }
+  }
+
   await sql.begin(async sql => {
     await sql`
       update public.bookings
-         set status = 'in-use', checked_in_at = now(),
+         set status = 'in-use', checked_in_at = now(), checked_in_how = ${how},
              checked_in_by = ${byHand ? who.id : null}, released_at = null
        where id = ${id}`;
     await record(sql, {
       bookingId: id, action: byHand ? 'marked-used' : 'checked-in', who,
-      note: byHand ? (String(body.note || '').trim() || 'The code would not scan.') : null,
+      note: byHand ? (String(body.note || '').trim() || 'The code would not scan.')
+                   : (how === 'card' ? 'Printed card.' : null),
     });
   });
 

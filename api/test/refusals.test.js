@@ -22,9 +22,26 @@ const sql = FILES.map(f => readFileSync(DIR + f, 'utf8')).join('\n');
  * and anything the schema insists is one of a kind. Plain indexes are left
  * out — nobody can break an index by booking a room. */
 function rulesInSchema(text) {
+  /* Walked in order, adding and dropping as the migrations do.
+   *
+   * A rule a later migration takes away is not a rule any more, and should
+   * not want a sentence for something that can no longer happen. But one
+   * that is dropped and put back — which is how a constraint is changed —
+   * still counts, so the order matters and a plain list of names will not
+   * do. */
+  const events = [];
+  const add = /constraint\s+([a-z0-9_]+)\s+(?:check|exclude|unique|primary)/gi;
+  const drop = /drop\s+constraint\s+(?:if\s+exists\s+)?([a-z0-9_]+)/gi;
+  const unique = /create\s+unique\s+index\s+([a-z0-9_]+)/gi;
+
+  for (const re of [add, unique]) {
+    for (const m of text.matchAll(re)) events.push({ at: m.index, name: m[1], gone: false });
+  }
+  for (const m of text.matchAll(drop)) events.push({ at: m.index, name: m[1], gone: true });
+  events.sort((a, b) => a.at - b.at);
+
   const names = new Set();
-  for (const m of text.matchAll(/constraint\s+([a-z0-9_]+)\s+(?:check|exclude|unique|primary)/gi)) names.add(m[1]);
-  for (const m of text.matchAll(/create\s+unique\s+index\s+([a-z0-9_]+)/gi)) names.add(m[1]);
+  for (const e of events) e.gone ? names.delete(e.name) : names.add(e.name);
   return [...names].sort();
 }
 

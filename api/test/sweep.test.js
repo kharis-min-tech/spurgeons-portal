@@ -111,3 +111,75 @@ test('the grace period', { skip: skipWithoutPostgres }, async t => {
     await church.close();
   }
 });
+
+test('what the church does not keep', { skip: skipWithoutPostgres }, async t => {
+  const name = 'seats_tidy_' + process.pid;
+  const church = await buildChurch(name);
+  const { sql, rooms, people } = church;
+  const env = { SEATS_DATABASE_URL: `postgres:///${name}` };
+
+  try {
+    await t.test('an answered request goes after the fortnight', async () => {
+      await sql`insert into public.requests
+                  (room_id, on_date, starts_at, ends_at, requested_by, status, note, ruled_by, ruled_at)
+                values (${rooms.r2}, current_date - 30, '10:00', '11:00', ${people.member},
+                        'declined', 'Not this time.', ${people.admin}, now() - interval '30 days')`;
+      await sql`insert into public.requests
+                  (room_id, on_date, starts_at, ends_at, requested_by, status)
+                values (${rooms.r2}, current_date + 3, '10:00', '11:00', ${people.member},
+                        'processing')`;
+
+      const [out] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(out.requests, 1);
+      const left = await sql`select status from public.requests`;
+      assert.equal(left.length, 1);
+      assert.equal(left[0].status, 'processing',
+        'SOMEBODY STILL WAITING TO HEAR IS NEVER TIDIED AWAY');
+    });
+
+    await t.test('the register goes back four hundred days and no further', async () => {
+      const made = async days => sql`
+        insert into public.bookings (room_id, on_date, starts_at, ends_at, booked_by, status)
+        values (${rooms.hb}, (current_date - ${days}::int), '10:00', '11:00', ${people.admin}, 'booked')
+        returning id`;
+      const old = (await made(401))[0];
+      const recent = (await made(399))[0];
+
+      const [out] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(out.bookings, 1);
+      assert.equal(out.kept_register, 400);
+
+      const [stillThere] = await sql`select id from public.bookings where id = ${recent.id}`;
+      assert.ok(stillThere, 'last Christmas is still there to compare against');
+      const [gone] = await sql`select id from public.bookings where id = ${old.id}`;
+      assert.equal(gone, undefined);
+    });
+
+    await t.test('and the throwaways go with it', async () => {
+      await sql`insert into public.auth_codes (person_id, code_hash, expires_at, created_at)
+                values (${people.member}, 'x', now() - interval '30 days',
+                        now() - interval '31 days')`;
+      const [out] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(out.codes, 1);
+    });
+
+    await t.test('the sweep cannot be aimed at today', async () => {
+      // It takes no arguments at all. There is no date to pass and no row to
+      // name, which is the point: the API can ask for the sweep and cannot
+      // ask for anything else.
+      await assert.rejects(() => sql`select * from public.tidy_old_records(1)`,
+        /does not exist/,
+        'no argument, so nothing to get wrong');
+    });
+
+    await t.test('and the settings cannot be used to sweep away last week', async () => {
+      await sql`update public.settings set value = '1'::jsonb where key = 'register_keep_days'`;
+      const [out] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(out.kept_register, 30,
+        'THIRTY DAYS IS THE FLOOR, WHATEVER THE SETTING SAYS');
+      await sql`update public.settings set value = '400'::jsonb where key = 'register_keep_days'`;
+    });
+  } finally {
+    await church.close();
+  }
+});

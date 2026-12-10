@@ -30,14 +30,6 @@ insert into public.people (name, email, role, signs_in) values
   ('Demo Member',       'member@kharis.org', 'member', true)
 on conflict do nothing;
 
--- The leader runs a few departments, so the Rooms screen has something to say
--- about what they may and may not ask for.
-insert into public.person_departments (person_id, department_id)
-select p.id, d.id
-  from public.people p, public.departments d
- where p.email = 'demo@kharis.org'
-   and d.name in ('Youth', 'Music', 'Administration')
-on conflict do nothing;
 
 commit;
 

@@ -174,12 +174,12 @@ Hospitality, Host Team, Tech Team, Guest Relations Team, Production, Music, Foll
 Evangelism, Sanctuary Keepers, Set-up, Social Media, Sound, Uniform, Ushers, Welfare, Photography,
 K-Music, Security, Spoken Word.
 
-On the Rooms table, **Who may ask** → *Certain departments* opens a picker: tick as many as run that
-room, and **write one in** if the list does not have it. A written one is kept from then on. Nothing is
-ticked on your behalf — choosing that option used to assign two departments by itself, which is the bug
-this replaces — and saving with none ticked is refused rather than quietly emptying the room.
+**Anybody may ask for any room.** A room is not kept for particular departments, and the Main Hall is
+not admins-only. There used to be a rule for both, and it was a second gate in front of the one that
+decides: nothing is booked until an admin says yes, so all the first gate did was turn somebody away
+before the office had seen the ask. The deciding happens on the Approvals screen.
 
-The list also feeds the **what it is for** box, so typing offers the real departments without limiting
+The list feeds the **what it is for** box, so typing offers the real departments without limiting
 anybody to them.
 
 ## The rooms list

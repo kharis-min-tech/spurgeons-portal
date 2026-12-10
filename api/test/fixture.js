@@ -1,3 +1,4 @@
+import { codeFor } from '../src/door.js';
 /* A scratch building, for tests to work against.
  *
  * Builds a real database on this machine, puts the migrations and the seed on
@@ -42,24 +43,23 @@ export async function buildChurch(name) {
 
   // The rooms the prototype used, so the screens see names they know.
   const rooms = {};
-  for (const [slug, label, seats, may] of [
-    ['main', 'Main Hall', 300, 'admins'],
-    ['r2', 'Room 2', 40, 'any'],
-    ['r4', 'Room 4', 30, 'departments'],
-    ['hb', 'Hall B', 120, 'any'],
-    ['r5', 'Room 5', 15, 'any'],
+  for (const [slug, label, seats] of [
+    ['main', 'Main Hall', 300],
+    ['r2', 'Room 2', 40],
+    ['r4', 'Room 4', 30],
+    ['hb', 'Hall B', 120],
+    ['r5', 'Room 5', 15],
   ]) {
-    const [r] = await sql`insert into public.rooms (slug, name, seats, may_book)
-                          values (${slug}, ${label}, ${seats}, ${may}) returning id`;
-    // Every room has a picture of it, as the church now insists.
-    await sql`insert into public.room_photos (room_id, image, position)
-              values (${r.id}, ${'data:image/png;base64,' + slug}, 0)`;
+    const [r] = await sql`insert into public.rooms (slug, name, seats)
+                          values (${slug}, ${label}, ${seats}) returning id`;
+    // Every room has a picture of it, as the church now insists. The key is
+    // what R2 holds it under; the picture itself is not in the database.
+    const key = [...slug].map(c => c.charCodeAt(0).toString(16).padStart(2, '0'))
+      .join('').padEnd(32, '0').slice(0, 32);
+    await sql`insert into public.room_photos (room_id, key, content_type, bytes, position)
+              values (${r.id}, ${key}, 'image/jpeg', 1024, 0)`;
     rooms[slug] = r.id;
   }
-  // Room 4 belongs to two departments.
-  await sql`insert into public.room_departments (room_id, department_id)
-            select ${rooms.r4}, id from public.departments
-             where name in ('Children''s Department', 'Music')`;
 
   const people = {};
   const [owner] = await sql`select id from public.people where email = 'tech@kharis.org'`;
@@ -88,9 +88,43 @@ export async function buildChurch(name) {
   } };
 }
 
+/* Somewhere to put photographs that is not R2. Keeps what it is given in
+   memory and hands it back, which is all the Worker asks of a bucket. */
+export function fakeBucket() {
+  const held = new Map();
+  return {
+    held,
+    async put(key, bytes, opts) {
+      held.set(key, { bytes, type: opts?.httpMetadata?.contentType });
+      return { key };
+    },
+    async get(key) {
+      const it = held.get(key);
+      if (!it) return null;
+      return {
+        body: it.bytes,
+        httpEtag: '"' + key + '"',
+        writeHttpMetadata(headers) { headers.set('content-type', it.type || 'image/jpeg'); },
+      };
+    },
+    async delete(key) { held.delete(key); },
+  };
+}
+
+/* The door code secret the tests run under. Long enough to be accepted, and
+   obviously not a real one. */
+export const TEST_DOOR_SECRET =
+  'a-door-secret-for-the-tests-only-not-a-real-one';
+
+/* The code on the screen by a door, this minute, as the server would make it. */
+export const doorCode = (roomSlug, env = { DOOR_CODE_SECRET: TEST_DOOR_SECRET }) =>
+  codeFor(env, roomSlug);
+
 /* A Worker-shaped caller for the real fetch handler. */
 export function caller(dbName, extraEnv = {}) {
-  const env = { SEATS_DATABASE_URL: `postgres:///${dbName}`, SEATS_SHOW_CODES: 'yes', ...extraEnv };
+  const env = { SEATS_DATABASE_URL: `postgres:///${dbName}`, SEATS_SHOW_CODES: 'yes',
+                SEATS_API_URL: 'https://api.test', PHOTOS: fakeBucket(),
+                DOOR_CODE_SECRET: TEST_DOOR_SECRET, ...extraEnv };
   const ctx = {};   // no waitUntil, so each call closes its connection first
   return async (api, method, path, body, token) => api.fetch(new Request('http://api.test' + path, {
     method,

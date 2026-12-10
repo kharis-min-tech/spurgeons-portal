@@ -110,7 +110,7 @@ never deployed, and the health check shouts if it is ever on in the live one.
 **What should not work**
 
 - [ ] Sign out, then open `http://localhost:8787/state` directly. It refuses.
-- [ ] Sign in as a leader and try the People screen. It is not there.
+- [ ] Sign in as a leader. There is no People screen, for anybody.
 
 ---
 

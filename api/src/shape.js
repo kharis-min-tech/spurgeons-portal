@@ -43,6 +43,12 @@ export function minutesNow(when = new Date(), timezone = 'Europe/London') {
   return get('hour') * 60 + get('minute');
 }
 
+/* When a meeting actually finishes, counted from midnight on the day it
+ * started. 23:00 to 01:00 is 1380 to 1500, not 1380 to 60. Every sum about
+ * how long a room is held has to use this rather than the raw finish. */
+export const endMinutes = b =>
+  minutesOf(b.ends_at ?? b.to) + (b.ends_next_day || b.endsNextDay ? 24 * 60 : 0);
+
 /* Is this person named on this booking?
  *
  * The house rule the whole of scan privacy hangs on: the booker, the person it
@@ -73,6 +79,9 @@ export function bookingFor(row, who) {
     room: row.room_slug,
     from: minutesOf(row.starts_at),
     to: minutesOf(row.ends_at),
+    // A meeting that runs past midnight finishes on the next day. The screens
+    // need to know, or a watchnight service looks like a typo.
+    ...(row.ends_next_day ? { endsNextDay: true } : {}),
     dept: row.dept_name || '',
     branch: row.branch_name || null,
     status: row.status,
@@ -94,6 +103,7 @@ export function requestFor(row) {
     typedRoom: row.typed_room || '',
     from: minutesOf(row.starts_at),
     to: minutesOf(row.ends_at),
+    ...(row.ends_next_day ? { endsNextDay: true } : {}),
     dept: row.dept_name || '',
     by: row.requested_by_name,
     holder: row.holder || null,
@@ -111,9 +121,6 @@ export function roomFor(row) {
     name: row.name,
     seats: row.seats,
     facilities: row.facilities,
-    // 'any' | 'admins' | a list of department names, exactly as the screens
-    // have always read it
-    may: row.may_book === 'departments' ? (row.departments || []) : row.may_book,
     photos: row.photos || [],
   };
 }

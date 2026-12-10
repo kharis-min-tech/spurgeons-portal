@@ -326,6 +326,13 @@ export async function finish(sql, env, { code, state }) {
       update public.people
          set ikharis_seen_at = now(),
              ikharis_role = ${wanted},
+             /* What iKharis said, kept whether or not the Hub can read it.
+                Its grants carry department ids with no names — iKharis signs
+                its OAuth tokens one way and checks its own API another, so
+                there is no looking them up. When names are added over there,
+                this is what gets matched up, and nothing will have been lost
+                in the meantime. */
+             ikharis_grants = ${info.grants ? sql.json(info.grants) : null},
              name = ${name || row.name},
              email = ${nowEmail},
              verified_at = ${reverify ? null : row.verified_at},

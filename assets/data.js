@@ -35,6 +35,12 @@ const S = {
 };
 const PAGE = 40;
 
+/* When a meeting actually finishes, counted from midnight on the day it
+   started. 23:00 to 01:00 is 1380 to 1500, not 1380 to 60. Every sum about
+   how long a room is held has to use this rather than the raw finish, or a
+   watchnight service looks like a booking that ended before it began. */
+const endOf = b => (b ? b.to + (b.endsNextDay ? 1440 : 0) : 0);
+
 /* Filter a list of bookings the way the register bar asks for. */
 function filterBookings(list, f){
   const q = (f.q || '').trim().toLowerCase();
@@ -303,7 +309,7 @@ function usageByRoom(){
   const live = allKnownBookings().filter(b => b.status !== 'cancelled' && b.status !== 'pending');
   return ROOMS.map(r => {
     const theirs = live.filter(b => b.room === r.id);
-    const hours = theirs.reduce((t, b) => t + (b.to - b.from) / 60, 0);
+    const hours = theirs.reduce((t, b) => t + (endOf(b) - b.from) / 60, 0);
     return { room: r.name, seats: r.seats, bookings: theirs.length,
              hours: Math.round(hours * 10) / 10 };
   }).sort((a, b) => b.hours - a.hours);
@@ -335,19 +341,28 @@ function busiestTimes(){
 }
 
 /* ---- helpers ------------------------------------------------------------- */
-const hhmm = m => String(Math.floor(m / 60)).padStart(2,'0') + ':' + String(m % 60).padStart(2,'0');
+/* Minutes as a clock face. A meeting that runs past midnight is counted in
+   minutes past the day it started — 01:00 the next morning is 1500 — so the
+   count is brought back into the day before it is written down. Nobody says
+   twenty-five o'clock. */
+function hhmm(m){
+  const t = ((Math.round(m) % 1440) + 1440) % 1440;
+  return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+}
+/* A finish past midnight, written the way somebody would say it. */
+const endText = b => hhmm(b.to) + (b.endsNextDay ? ' next morning' : '');
 const toMin = v => { const [h,m] = String(v).split(':').map(Number); return (h||0)*60 + (m||0); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const live = () => BOOKINGS.filter(b => b.status === 'booked' || b.status === 'in-use');
 const mine = () => S.user ? BOOKINGS.filter(b => b.by === S.user.name) : [];
 
 function roomState(roomId){
-  const b = live().find(x => x.room === roomId && x.from <= S.now && x.to > S.now);
+  const b = live().find(x => x.room === roomId && x.from <= S.now && endOf(x) > S.now);
   if (!b){
     const next = live().filter(x => x.room === roomId && x.from > S.now).sort((a,c) => a.from - c.from)[0];
     return { kind:'free', until: next ? next.from : null, next };
   }
-  return { kind: b.status === 'in-use' ? 'inuse' : 'held', booking:b, until:b.to };
+  return { kind: b.status === 'in-use' ? 'inuse' : 'held', booking:b, until: endOf(b) };
 }
 function stateLine(st){
   if (st.kind === 'free')  return st.until ? 'Free until ' + hhmm(st.until) : 'Free all day';
@@ -357,19 +372,16 @@ function stateLine(st){
 /* Who a room is normally run by. An admin is the office, so the question does
    not apply to them; for everybody else it decides what the Rooms list says
    about a room, not whether they may ask for it — the office decides that.  */
-function mayBook(room, dept){
-  if (isAdmin()) return true;
-  if (room.may === 'admins') return false;
-  if (room.may === 'any') return true;
-  return room.may.includes(dept);
-}
-function mayLine(room){
-  if (room.may === 'admins') return 'Admins only';
-  if (room.may === 'any') return 'Any group leader';
-  return room.may.join(' and ');
-}
+/* Who may ask for which room. Anybody.
+   There used to be a rule here — a room kept for particular departments, or
+   for the office only — and it was a second gate in front of the one that
+   decides. Nothing is booked until the office says yes, so all the first gate
+   did was turn somebody away before the office had seen the ask. */
+function mayBook(){ return true; }
+
 const clashFor = (roomId, from, to, ignoreId) =>
-  live().find(b => b.room === roomId && b.id !== ignoreId && from < b.to && to > b.from);
+  live().find(b => b.room === roomId && b.id !== ignoreId &&
+                   from < endOf(b) && to > b.from);
 
 /* ---- who may see whether a room has been scanned ------------------------- */
 /* House rule: whether somebody turned up is between them and the admins. A
@@ -388,42 +400,42 @@ function canSeeScan(b){
    somebody who accepted the invite. Nobody else, invite link or not.        */
 const canCheckIn = b => !!b && !!S.user && (isAdmin() || onBooking(b, S.user.name));
 
-/* ---- invite links -------------------------------------------------------- */
-function tokenFrom(seed, len){
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++){ h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
-  const A = 'abcdefghijkmnpqrstuvwxyz23456789';
-  let out = '';
-  for (let i = 0; i < (len || 8); i++){ h = Math.imul(h ^ (h >>> 13), 16777619); out += A[(h >>> 0) % A.length]; }
-  return out;
-}
-const inviteToken = id => tokenFrom('kharis-invite|' + id, 8);
-const inviteHash = b => '#invite-' + b.id + '-' + inviteToken(b.id);
+/* ---- links that carry their own permission ------------------------------
+   An invite link, and a shared calendar link. Both are made by the API, from
+   real randomness, and kept there.
+
+   They used to be worked out here, in the browser, from a fixed seed printed
+   in this very file together with the booking's number. Which meant anybody
+   who read the page source could produce the invite link for any booking in
+   the building, and the whole building's calendar link was a constant that
+   never changed. Neither was a link; both were a formula.
+
+   What is left here is a place to keep the ones the API has given us. */
+let LINKS = { calendar: {}, invite: {} };
+
 function portalBase(){
   return (typeof location !== 'undefined')
     ? location.origin + location.pathname : 'http://localhost:8777/';
 }
-const inviteUrl = b => portalBase() + inviteHash(b);
+const scopeKey = scope => (!scope || scope.kind === 'building') ? 'building' : 'me';
+const calendarUrl = scope => LINKS.calendar[scopeKey(scope)] || '';
+const inviteUrl = b => (b && LINKS.invite[b.id]) || '';
+
+/* Keep what the API gave us, so a link already made comes back on the next
+   screen rather than being made again. */
+function rememberLinks(links){
+  for (const l of links || []){
+    if (l.revoked) continue;
+    if (l.kind === 'invite' && l.booking) LINKS.invite[l.booking] = l.url;
+    else if (l.kind === 'calendar') LINKS.calendar[l.shares === 'the whole building' ? 'building' : 'me'] = l.url;
+  }
+}
 
 /* ---- the shareable calendar ----------------------------------------------
    One link to the week you are looking at — your own meetings, or the whole
    building if you are an admin. It needs no account, and it shows the room,
    the time and what the room is for: never a name, never a scan, and never a
    booking still waiting for the office.                                     */
-const calendarToken = scope => tokenFrom('kharis-calendar|' +
-  (!scope || scope.kind === 'building' ? 'spurgeons' : 'who|' + scope.name), 10);
-const calendarHash = scope => '#calendar-' + calendarToken(scope);
-const calendarUrl = scope => portalBase() + calendarHash(scope);
-/* Read a link back into the calendar it opens. */
-function calendarScopeFor(token){
-  if (token === calendarToken({ kind:'building' })) return { kind:'building' };
-  const p = PEOPLE.find(x => calendarToken({ kind:'person', name:x.name }) === token);
-  return p ? { kind:'person', name:p.name } : null;
-}
-function bookingByInvite(id, token){
-  const b = BOOKINGS.find(x => x.id === +id) || LATER.find(x => x.id === +id);
-  return (b && inviteToken(b.id) === token) ? b : null;
-}
 
 /* ---- room photos --------------------------------------------------------- */
 /* Until somebody uploads a real photograph, a room gets a drawn thumbnail
@@ -543,7 +555,7 @@ function checkInState(b){
   const day = bookingIso(b);
   if (day > TODAY_ISO) return 'early';
   if (day < TODAY_ISO) return 'over';
-  if (S.now >= b.to) return 'over';
+  if (S.now >= endOf(b)) return 'over';
   if (S.now < checkInOpensAt(b)) return 'early';
   return 'open';
 }
@@ -809,6 +821,18 @@ async function refreshBuilding(window){
   try {
     const state = await API.state(window && window.from, window && window.to);
     takeBuilding(state);
+    /* Links already made come back, so one made last week is still on the
+       screen this week rather than being made all over again. Failing to get
+       them is not a reason to fail the refresh — the screen offers to make
+       one instead. */
+    API.myLinks().then(out => rememberLinks(out.links)).catch(() => {});
+    /* The office is told this minute's door codes. A member is refused, which
+       is the point, so the refusal is swallowed. */
+    if (isAdmin()) {
+      API.doorCodes()
+        .then(out => { DOOR = { codes: out.codes, secondsLeft: out.secondsLeft, at: Date.now() }; })
+        .catch(() => {});
+    }
     return true;
   } catch (e) {
     S.problem = e.message;

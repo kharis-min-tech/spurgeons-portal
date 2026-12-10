@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import api from '../src/index.js';
 import { startSession, whoIs } from '../src/auth.js';
-import { buildChurch, caller, skipWithoutPostgres } from './fixture.js';
+import { buildChurch, caller, fakeBucket, skipWithoutPostgres } from './fixture.js';
 
 const DB = 'seats_admin_' + process.pid;
 
@@ -25,7 +25,9 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
   try {
     /* ---------------------------------------------------------------- rooms */
 
-    const PICTURE = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQ';
+    // A real, if tiny, JPEG. The API decodes what it is sent rather than
+    // trusting the label on it.
+    const PICTURE = 'data:image/jpeg;base64,' + Buffer.from([0xFF,0xD8,0xFF,0xE0,0,16,74,70,73,70,0,1]).toString('base64');
 
     await t.test('a room cannot be added without a picture of it', async () => {
       const { status, body } = await read('POST', '/rooms',
@@ -46,12 +48,19 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
     await t.test('the office adds a room, with a picture', async () => {
       const { status, body } = await read('POST', '/rooms',
         { id: 'r7', name: 'Room 7', seats: 25, facilities: 'screen',
-          photos: [PICTURE, PICTURE + 'x'] }, token.admin);
+          photos: [PICTURE, PICTURE] }, token.admin);
       assert.equal(status, 201);
       assert.equal(body.room.id, 'r7');
-      assert.equal(body.room.may, 'any');
       assert.equal(body.room.photos.length, 2, 'and they come back with it');
-      assert.equal(body.room.photos[0], PICTURE, 'in the order they were given');
+      assert.match(body.room.photos[0], /^https:\/\/api\.test\/photos\/[0-9a-f]{32}$/,
+        'as links to the file, not as the picture itself');
+
+      const [row] = await sql`select key, content_type, bytes from public.room_photos
+                               join public.rooms r on r.id = room_id
+                              where r.slug = 'r7' order by position limit 1`;
+      assert.match(row.key, /^[0-9a-f]{32}$/);
+      assert.equal(row.content_type, 'image/jpeg');
+      assert.ok(row.bytes > 0, 'THE PICTURE ITSELF IS NOT IN THE DATABASE');
     });
 
     await t.test('the pictures are kept, not just shown once', async () => {
@@ -66,15 +75,6 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       assert.equal((await read('POST', '/rooms', { ...p, id: 'r8', name: '', seats: 10 }, token.admin)).status, 400);
       assert.equal((await read('POST', '/rooms', { ...p, id: 'r8', name: 'Room 8', seats: 0 }, token.admin)).status, 400);
       assert.equal((await read('POST', '/rooms', { ...p, id: 'Room 8!', name: 'Room 8', seats: 9 }, token.admin)).status, 400);
-    });
-
-    await t.test('a room can be kept for particular departments', async () => {
-      const { body } = await read('PATCH', '/rooms/r7',
-        { may: ['Music', 'Drama'] }, token.admin);
-      assert.deepEqual(body.room.may, ['Drama', 'Music']);
-
-      const back = await read('PATCH', '/rooms/r7', { may: 'any' }, token.admin);
-      assert.equal(back.body.room.may, 'any');
     });
 
     await t.test('a leader cannot add or change a room', async () => {
@@ -239,6 +239,89 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       assert.equal((await read('GET', '/emails', null, token.member)).status, 403);
     });
 
+  } finally {
+    await church.close();
+  }
+});
+
+test('photographs of the rooms', { skip: skipWithoutPostgres }, async t => {
+  const db = 'seats_pics_' + process.pid;
+  const church = await buildChurch(db);
+  const { sql, people } = church;
+  const bucket = fakeBucket();
+  const c = caller(db, { PHOTOS: bucket });
+  const read = async (m, p, b, tk) => { const r = await c(api, m, p, b, tk); return { status: r.status, body: await r.json() }; };
+  const admin = (await startSession(sql, people.admin)).token;
+
+  const jpeg = n => 'data:image/jpeg;base64,' +
+    Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, ...Array(n).fill(0x41)]).toString('base64');
+
+  try {
+    await t.test('the picture goes to storage, and only its key to the database', async () => {
+      const { status, body } = await read('POST', '/rooms',
+        { id: 'p1', name: 'Picture Room', seats: 12, photo: jpeg(200) }, admin);
+      assert.equal(status, 201);
+
+      const [row] = await sql`select key, content_type, bytes from public.room_photos ph
+                               join public.rooms r on r.id = ph.room_id where r.slug = 'p1'`;
+      assert.ok(bucket.held.has(row.key), 'the file is in the bucket');
+      assert.equal(row.bytes, 204, 'and the database knows only how big it is');
+      assert.ok(!JSON.stringify(body).includes('base64'),
+        'THE PICTURE ITSELF NEVER COMES BACK THROUGH THE API');
+    });
+
+    await t.test('and is served from its own address, cached for a year', async () => {
+      const [row] = await sql`select ph.key from public.room_photos ph
+                               join public.rooms r on r.id = ph.room_id where r.slug = 'p1'`;
+      const res = await c(api, 'GET', '/photos/' + row.key);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'image/jpeg');
+      assert.match(res.headers.get('cache-control'), /max-age=31536000/);
+      assert.match(res.headers.get('cache-control'), /immutable/);
+    });
+
+    await t.test('a key nobody issued finds nothing', async () => {
+      assert.equal((await c(api, 'GET', '/photos/' + 'a'.repeat(32))).status, 404);
+      assert.equal((await c(api, 'GET', '/photos/not-a-key')).status, 401,
+        'and a malformed one is not even an address');
+    });
+
+    await t.test('something that is not a picture at all is refused', async () => {
+      const { status, body } = await read('POST', '/rooms',
+        { id: 'p2', name: 'No', seats: 8, photo: 'data:text/plain;base64,aGVsbG8=' }, admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /not a picture/);
+    });
+
+    await t.test('and a kind of picture the portal does not serve is named', async () => {
+      const { status, body } = await read('POST', '/rooms',
+        { id: 'p2', name: 'No', seats: 8,
+          photo: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' }, admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /JPEG, a PNG or a WebP/,
+        'so somebody knows what to send instead');
+    });
+
+    await t.test('a photograph too big to be a thumbnail is refused', async () => {
+      const huge = 'data:image/jpeg;base64,' + Buffer.alloc(2 * 1024 * 1024 + 10, 0x41).toString('base64');
+      const { status, body } = await read('POST', '/rooms',
+        { id: 'p3', name: 'Huge', seats: 8, photo: huge }, admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /too big/);
+    });
+
+    await t.test('a room that cannot be given its picture is not half-made', async () => {
+      const before = bucket.held.size;
+      const { status } = await read('POST', '/rooms',
+        { id: 'p4', name: 'Half', seats: 8,
+          photos: [jpeg(50), 'data:text/plain;base64,bm8='] }, admin);
+      assert.equal(status, 400);
+
+      const [none] = await sql`select id from public.rooms where slug = 'p4'`;
+      assert.equal(none, undefined, 'no room');
+      assert.equal(bucket.held.size, before,
+        'AND THE PICTURE THAT DID GO UP IS TIDIED AWAY AGAIN');
+    });
   } finally {
     await church.close();
   }

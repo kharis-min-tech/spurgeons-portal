@@ -204,13 +204,8 @@ export async function withdraw(sql, request, who, id, body) {
  * nobody can see. */
 export async function prune(sql, request, who) {
   if (!isAdmin(who)) return refuse('Only the church office can tidy the requests.', 403);
-  const [{ request_keep_days }] = await sql`
-    select coalesce((select value from public.settings where key = 'request_keep_days'), '14')::int
-             as request_keep_days`;
-  const gone = await sql`
-    delete from public.requests
-     where status in ('approved', 'declined')
-       and ruled_at < now() - (${request_keep_days} || ' days')::interval
-    returning id`;
-  return json({ ok: true, removed: gone.length, keptForDays: request_keep_days });
+  /* The same sweep the Worker runs hourly, asked for by hand. It deletes by
+     the church's own settings and cannot be aimed at anything else. */
+  const [out] = await sql`select * from public.tidy_old_records()`;
+  return json({ ok: true, removed: out.requests, keptForDays: out.kept_requests });
 }
