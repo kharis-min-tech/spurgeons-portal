@@ -1,9 +1,4 @@
-/* The register, as a spreadsheet.
- *
- * The one that matters here is the formula injection check. A cell that
- * begins with =, + or @ is run as a formula by Excel and by Sheets, so a
- * department somebody typed in becomes somebody else's bad afternoon.
- */
+
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
