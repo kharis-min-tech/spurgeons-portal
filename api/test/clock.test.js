@@ -19,10 +19,9 @@ test('one clock, and it is the church’s', async t => {
   });
 
   await t.test('the church’s day is not UTC’s day', () => {
-   .
     assert.equal(today(utc('2026-07-15T23:30:00Z')), '2026-07-16');
     assert.equal(minutesNow(utc('2026-07-15T23:30:00Z')), 30);
-    
+
     assert.equal(today(utc('2026-01-15T23:30:00Z')), '2026-01-15');
     assert.equal(minutesNow(utc('2026-01-15T23:30:00Z')), 23 * 60 + 30);
   });
@@ -33,7 +32,7 @@ test('one clock, and it is the church’s', async t => {
   });
 
   await t.test('and 19:00 stays 19:00 across the change, which is the whole point', () => {
-  
+
     const before = wallClock('2026-03-22', 19 * 60).at;
     const after = wallClock('2026-03-29', 19 * 60).at;
     assert.equal((after - before) / 3600000, 167);
@@ -70,7 +69,7 @@ test('the clocks going forward — the hour that never happens', async t => {
 
   await t.test('the finish time counts too, on whichever day it falls', () => {
     assert.ok(clockTrouble('2026-03-29', 30, 90), 'finishing in the gap is refused');
-   
+
     const overnight = clockTrouble('2026-03-28', 22 * 60, 90, { overnight: true });
     assert.match(overnight, /Sunday 29 March 2026/);
 
@@ -97,7 +96,7 @@ test('the clocks going back — the hour that happens twice', async t => {
     const twice = wallClock('2026-10-25', 90);
     assert.equal(twice.twice, true);
     assert.equal(twice.exists, true);
-   
+
     assert.equal(twice.at.toISOString(), '2026-10-25T00:30:00.000Z');
     assert.equal(offsetMinutes(twice.at), 60);
   });
