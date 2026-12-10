@@ -1,24 +1,4 @@
-/* Spurgeons Hub — proving who somebody is.
- *
- * From the build plan: members and group leaders get a 6-digit code, because a
- * password nobody can remember is the biggest single cause of support calls.
- * Admins give a password AND a code, because they can change anybody's booking.
- *
- * This is Kharis Login's job in the end. Until Login exists, the Hub does it in
- * the shape Login will take over: somebody proves who they are, and gets a pass.
- * When Login lands, the proving moves and the pass stays.
- *
- * One departure from the build plan, deliberately. The plan describes a signed
- * pass that expires in fifteen minutes and renews itself, so a stolen one is
- * worthless quickly. What is here instead is a pass the database knows about,
- * which lasts longer but can be cancelled the moment an Owner removes somebody.
- * A signed pass cannot be cancelled — it is valid until it expires, whatever
- * anybody does. For one church with one API, being able to lock somebody out
- * this minute is worth more than saving a lookup. When there are three apps
- * trusting one Login, that trade changes and so should this.
- *
- * Nothing here keeps a password or a code as it was typed.
- */
+
 
 const enc = new TextEncoder();
 
