@@ -28,5 +28,5 @@ dist/
 .wrangler/
 api/.wrangler/
 
-# …but the example is useful and holds nothing.
+
 !api/.dev.vars.example
