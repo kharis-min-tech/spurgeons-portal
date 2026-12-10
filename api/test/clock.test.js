@@ -1,5 +1,3 @@
-/* The church's clock, checked against the real UK transition days: forward on
- * the last Sunday in March, back on the last Sunday in October. No database. */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,11 +19,10 @@ test('one clock, and it is the church’s', async t => {
   });
 
   await t.test('the church’s day is not UTC’s day', () => {
-    // Half past midnight on a July night in London is still the day before
-    // in UTC. A booking made then belongs to that night, not to yesterday.
+   .
     assert.equal(today(utc('2026-07-15T23:30:00Z')), '2026-07-16');
     assert.equal(minutesNow(utc('2026-07-15T23:30:00Z')), 30);
-    // In the winter the two agree.
+    
     assert.equal(today(utc('2026-01-15T23:30:00Z')), '2026-01-15');
     assert.equal(minutesNow(utc('2026-01-15T23:30:00Z')), 23 * 60 + 30);
   });
@@ -36,7 +33,7 @@ test('one clock, and it is the church’s', async t => {
   });
 
   await t.test('and 19:00 stays 19:00 across the change, which is the whole point', () => {
-    // 167 real hours between those two Sundays, and still 19:00 on both.
+  
     const before = wallClock('2026-03-22', 19 * 60).at;
     const after = wallClock('2026-03-29', 19 * 60).at;
     assert.equal((after - before) / 3600000, 167);
@@ -73,11 +70,10 @@ test('the clocks going forward — the hour that never happens', async t => {
 
   await t.test('the finish time counts too, on whichever day it falls', () => {
     assert.ok(clockTrouble('2026-03-29', 30, 90), 'finishing in the gap is refused');
-    // 22:00 on the Saturday to 01:30 on the Sunday: the finish is the problem,
-    // and it is the Sunday's gap that has to be named.
+   
     const overnight = clockTrouble('2026-03-28', 22 * 60, 90, { overnight: true });
     assert.match(overnight, /Sunday 29 March 2026/);
-    // The same night, finishing at 00:30, is fine.
+
     assert.equal(clockTrouble('2026-03-28', 22 * 60, 30, { overnight: true }), null);
   });
 
@@ -101,8 +97,7 @@ test('the clocks going back — the hour that happens twice', async t => {
     const twice = wallClock('2026-10-25', 90);
     assert.equal(twice.twice, true);
     assert.equal(twice.exists, true);
-    // The first one is BST, half past midnight in UTC. The second is GMT, an
-    // hour later in real time.
+   
     assert.equal(twice.at.toISOString(), '2026-10-25T00:30:00.000Z');
     assert.equal(offsetMinutes(twice.at), 60);
   });
