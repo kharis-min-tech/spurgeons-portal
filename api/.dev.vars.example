@@ -1,36 +1,3 @@
-# Copy this file to .dev.vars and put the real values in.
-# .dev.vars is ignored by git and never leaves this machine.
-#
-# Where to find it:
-#   Supabase > Kharis Digital > Connect (top of the page) > Transaction pooler
-#
-# Use the TRANSACTION POOLER string (port 6543), not the direct one. It looks
-# like this, with your own project and region in it:
-#
-#   postgresql://seats_api_user.PROJECT:PASSWORD@aws-1-eu-west-1.pooler.supabase.com:6543/postgres
-#
-# The user is seats_api_user, not postgres: the Worker signs in as the limited
-# account that cannot delete a booking or alter a table. See supabase/SETUP.md.
-#
-# Two more, for signing in with iKharis on this machine:
-#   IKHARIS_CLIENT_ID, IKHARIS_CLIENT_SECRET
-#   IKHARIS_REDIRECT_URI="http://localhost:8787/auth/sso/callback"
-#   SEATS_PORTAL_URL="http://localhost:8777"
-#
-# And, for working without email:
-#   SEATS_SHOW_CODES="yes"   — shows the sign-in code on screen instead of
-#                              sending it. Never on the live Worker.
-#
-# DOOR_CODE_SECRET is what the six letters by the door are made from. Without
-# it there is no code at all and nobody can check in, which /health says.
-# Any long random string will do here; it does not have to match the live
-# Worker, and it should not. Make one with:
-#
-#   openssl rand -base64 48
-#
-# The live Worker has its own, set with `npx wrangler secret put
-# DOOR_CODE_SECRET` and held by Cloudflare. Nobody, including this file,
-# ever needs to know what it is.
 
 DOOR_CODE_SECRET="any-long-random-string-will-do-on-this-machine-only"
 
