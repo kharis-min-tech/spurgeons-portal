@@ -81,6 +81,13 @@ const API = (function () {
     post:  (p, b) => call('POST', p, b || {}),
     patch: (p, b) => call('PATCH', p, b || {}),
 
+    waysIn: () => call('GET', '/auth/ways'),
+    kharisSignIn(returnTo) {
+      const to = base + '/auth/sso/start' +
+                 (returnTo ? '?return_to=' + encodeURIComponent(returnTo) : '');
+      location.assign(to);
+    },
+
     beginSignIn: email => call('POST', '/auth/begin', { email, remember: known() }),
     givePassword: (email, password) =>
       call('POST', '/auth/password', { email, password, remember: known() }),
