@@ -13,6 +13,7 @@
 
 import { refuse, isAdmin } from './http.js';
 import { minutesOf, dayOf, timeOf } from './shape.js';
+import { LONDON, ukDay } from './clock.js';
 
 const BOM = '\uFEFF';
 
@@ -45,15 +46,13 @@ export async function csv(sql, request, who) {
 
   const url = new URL(request.url);
   const good = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
-  const [{ tz, grace, keep }] = await sql`
-    select coalesce((select value #>> '{}' from public.settings where key = 'timezone'),
-                    'Europe/London') as tz,
-           coalesce((select (value #>> '{}')::int from public.settings where key = 'grace_minutes'), 15) as grace,
+  const [{ grace, keep }] = await sql`
+    select coalesce((select (value #>> '{}')::int from public.settings where key = 'grace_minutes'), 15) as grace,
            coalesce((select (value #>> '{}')::int from public.settings where key = 'register_keep_days'), 400) as keep`;
 
   let from = good(url.searchParams.get('from')) ? url.searchParams.get('from') : null;
   let to = good(url.searchParams.get('to')) ? url.searchParams.get('to') : from;
-  if (!from) return refuse('Which days? Give a from and a to, as 2026-12-09.');
+  if (!from) return refuse('Which days? Give a from and a to, as 2026-12-09 \u2014 the way a computer writes it.');
   if (to < from) [from, to] = [to, from];
 
   const span = (Date.parse(to) - Date.parse(from)) / 86400000;
@@ -64,9 +63,9 @@ export async function csv(sql, request, who) {
   const rows = await sql`
     select b.on_date, b.starts_at, b.ends_at, b.ends_next_day, b.status, b.holder,
            b.cancel_reason, b.decision_note,
-           (b.checked_in_at at time zone ${tz})::time as checked_in_local,
-           extract(hour from (b.checked_in_at at time zone ${tz}))::int * 60
-             + extract(minute from (b.checked_in_at at time zone ${tz}))::int as checked_in_minutes,
+           (b.checked_in_at at time zone ${LONDON})::time as checked_in_local,
+           extract(hour from (b.checked_in_at at time zone ${LONDON}))::int * 60
+             + extract(minute from (b.checked_in_at at time zone ${LONDON}))::int as checked_in_minutes,
            b.checked_in_at,
            r.name as room_name, d.name as dept_name, br.name as branch_name,
            p.name as booked_by_name, a.name as approved_by_name,
@@ -82,6 +81,15 @@ export async function csv(sql, request, who) {
      where b.on_date between ${from}::date and ${to}::date
      order by b.on_date, b.starts_at, r.name`;
 
+  /* Dates are written the way they are written here: 10/12/2026. A
+     spreadsheet opened in this country reads that back as a date without
+     being asked twice, and nobody in the office has to wonder whether
+     03/04 is April or March.
+
+     Worth knowing: a machine set to American dates would read 10/12/2026 as
+     12 October. The Hub keeps and sends every date as 2026-12-10, which can
+     only be read one way — this is the one place it is written for a person,
+     and the church's own office is who opens it. */
   const head = ['Day', 'Room', 'What it is for', 'Branch', 'Booked by', 'Held for',
                 'From', 'Until', 'Finishes next day', 'Mark', 'Checked in at',
                 'Minutes late', 'Marked by hand by', 'Approved by', 'Status',
@@ -92,7 +100,7 @@ export async function csv(sql, request, who) {
     const late = row.checked_in_minutes != null
       ? Math.max(0, row.checked_in_minutes - minutesOf(row.starts_at) - grace) : '';
     return [
-      dayOf(row.on_date), row.room_name, row.dept_name || '', row.branch_name || '',
+      ukDay(dayOf(row.on_date)), row.room_name, row.dept_name || '', row.branch_name || '',
       row.booked_by_name, row.holder || '',
       String(row.starts_at).slice(0, 5), String(row.ends_at).slice(0, 5),
       row.ends_next_day ? 'yes' : '',

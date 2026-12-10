@@ -14,6 +14,7 @@
 import { json, refuse } from './http.js';
 import { record } from './record.js';
 import { timeOf, minutesOf, dayOf, isAdmin } from './shape.js';
+import { clockTrouble, ukLongDay, addDays } from './clock.js';
 
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -31,11 +32,6 @@ function asTime(v) {
 const isoWeekday = iso => {
   const d = new Date(iso + 'T12:00:00Z').getUTCDay();
   return d === 0 ? 7 : d;
-};
-const addDays = (iso, n) => {
-  const d = new Date(iso + 'T12:00:00Z');
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 };
 
 /* Work out what was asked for, and say plainly what is wrong with it. */
@@ -55,6 +51,16 @@ async function readPlan(sql, body, who) {
   const weekday = isoWeekday(startDate);
   if (body.weekday != null && Number(body.weekday) !== weekday) {
     return { bad: 'The first date is not the weekday the plan is for.' };
+  }
+
+  /* A term of Sundays at the same time runs straight through whichever
+     Sunday the clocks change — which is the point of keeping a wall-clock
+     time rather than an instant, and needs nothing done to it. The one week
+     that cannot be held is a week whose time does not exist, so the whole
+     plan is refused rather than quietly booked with a hole in it. */
+  for (let i = 0; i < weeks; i++) {
+    const trouble = clockTrouble(addDays(startDate, i * 7), minutesOf(from), minutesOf(to));
+    if (trouble) return { bad: trouble };
   }
 
   const [room] = await sql`
@@ -113,7 +119,7 @@ export async function create(sql, request, who, body, env) {
   if (clashes.length && !skipping) {
     return refuse(
       clashes.length === 1
-        ? `${plan.room.name} is already taken on ${clashes[0].on}.`
+        ? `${plan.room.name} is already taken on ${ukLongDay(clashes[0].on)}.`
         : `${plan.room.name} is already taken on ${clashes.length} of those weeks.`,
       409, { clashes, hint: 'Send it again with skipClashes to book the rest.' });
   }

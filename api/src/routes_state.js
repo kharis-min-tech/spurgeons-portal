@@ -10,7 +10,8 @@
  */
 
 import { json } from './http.js';
-import { bookingFor, requestFor, roomFor, isAdmin, isoDay, minutesNow, dayOf } from './shape.js';
+import { bookingFor, requestFor, roomFor, isAdmin, dayOf } from './shape.js';
+import { LONDON, today as churchDay, minutesNow, zoneName } from './clock.js';
 import { photoUrl } from './photos.js';
 
 /* How far either side of today the portal asks for by default. The register
@@ -30,9 +31,11 @@ export async function state(sql, request, who, env) {
 
   const settingRows = await sql`select key, value from public.settings`;
   const settings = Object.fromEntries(settingRows.map(r => [r.key, r.value]));
-  const timezone = settings.timezone || 'Europe/London';
 
-  const today = isoDay(new Date(), timezone);
+  /* One clock: GMT and BST. Not read from the settings table, which is why
+     there is nothing here to get wrong. See clock.js. */
+  const now = new Date();
+  const today = churchDay(now);
   const asked = {
     from: url.searchParams.get('from'),
     to: url.searchParams.get('to'),
@@ -75,7 +78,7 @@ export async function state(sql, request, who, env) {
     sql`
       select b.id, b.on_date, b.starts_at, b.ends_at, b.ends_next_day, b.status, b.holder,
              b.booked_by, b.series_id, b.series_week, b.checked_in_at,
-             (b.checked_in_at at time zone ${timezone})::time as checked_in_local,
+             (b.checked_in_at at time zone ${LONDON})::time as checked_in_local,
              r.slug as room_slug, d.name as dept_name, br.name as branch_name,
              p.name as booked_by_name,
              coalesce(array_agg(g.person_id) filter (where g.person_id is not null), '{}') as guest_ids
@@ -136,13 +139,16 @@ export async function state(sql, request, who, env) {
   return json({
     ok: true,
     today,
-    now: minutesNow(new Date(), timezone),
+    now: minutesNow(now),
     settings: {
       graceMin: Number(settings.grace_minutes ?? 15),
       openEarlyMin: Number(settings.open_early_minutes ?? 5),
       remindMin: Number(settings.remind_minutes ?? 60),
       requestKeepDays: Number(settings.request_keep_days ?? 14),
-      timezone,
+      /* So a screen never has to guess which clock a time is on, and an
+         afternoon in July is not drawn an hour out on a laptop set to Accra. */
+      timezone: LONDON,
+      zone: zoneName(now),
     },
     window: { from, to },
     me: { id: who.id, name: who.name, email: who.email, role: who.role },

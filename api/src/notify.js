@@ -11,6 +11,7 @@
 
 import { sendAndRecord } from './mail.js';
 import { minutesOf, dayOf } from './shape.js';
+import { ukLongDay } from './clock.js';
 
 const SIGN_OFF =
   '\n\n— Spurgeons Hub, Kharis Ministries\n' +
@@ -33,9 +34,13 @@ async function detailsOf(sql, bookingId) {
   return row || null;
 }
 
+/* 'Room 2, Thursday 10 December 2026, 19:00 to 21:00'.
+ *
+ * The year is in it on purpose. An email in late December about 'Sunday 4
+ * January' has had people turn up a year early. The times are the church's
+ * own clock — GMT or BST, the only one the Hub keeps. */
 const whenLine = row =>
-  `${row.room_name}, ${new Date(dayOf(row.on_date) + 'T12:00:00Z').toLocaleDateString('en-GB',
-     { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}, ` +
+  `${row.room_name}, ${ukLongDay(dayOf(row.on_date))}, ` +
   `${at(row.starts_at)} to ${at(row.ends_at)}`;
 
 /* What to say, for each thing that can happen. */

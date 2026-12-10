@@ -165,6 +165,37 @@ function reqPill(status){
 let TODAY_ISO = '';
 let THIS_YEAR = new Date().getFullYear();
 const WDAY = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+/* One clock, and it is the church's: GMT in winter, BST in summer, and
+   nothing else. Every time on every screen is the time on the wall at
+   Spurgeons Centre — not the time on this device, which might be set to
+   anywhere at all, and is somebody else's business. The API keeps the same
+   single clock; see api/src/clock.js. */
+const CHURCH_TZ = 'Europe/London';
+
+/* '2026-12-10' -> '10/12/2026', the way the church writes a date down. The
+   portal sends and receives '2026-12-10' everywhere, because that can only be
+   read one way; this is for the places a person looks. */
+const ukDate = iso => {
+  const p = String(iso || '').split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : '';
+};
+
+/* A moment from the API, as the church's own clock and day. Not the device's:
+   an email sent at half past midnight in July is filed under that night here,
+   and under the day before if the browser is asked in UTC. */
+function churchTime(at){
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: CHURCH_TZ, hour12: false,
+      hour: '2-digit', minute: '2-digit' }).format(new Date(at));
+  } catch (e) { return String(at || '').slice(11, 16); }
+}
+function churchDay(at){
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: CHURCH_TZ,
+      year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
+  } catch (e) { return String(at || '').slice(0, 10); }
+}
 const pad2 = n => String(n).padStart(2, '0');
 const isoOf = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 function dateOf(iso){
@@ -727,8 +758,8 @@ async function refreshEmails(limit){
       id: e.id, kind: e.kind, toName: e.to, to: e.address, subject: e.subject,
       state: e.sent ? 'sent' : 'held',
       why: e.why,
-      at: new Date(e.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-      on: String(e.at).slice(0, 10),
+      at: churchTime(e.at),
+      on: churchDay(e.at),
     }));
     return true;
   } catch (e) {
@@ -786,6 +817,7 @@ function takeBuilding(state){
   S.todayNum = dateOf(state.today).getDate();
   S.dayLabel = longDate(state.today);
 
+  S.zone            = state.settings.zone || '';
   S.graceMin        = state.settings.graceMin;
   S.openEarlyMin    = state.settings.openEarlyMin;
   S.remindMin       = state.settings.remindMin;

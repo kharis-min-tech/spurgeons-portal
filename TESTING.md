@@ -30,6 +30,8 @@ What it covers:
 | Signing in | codes, passwords, passes, locking somebody out |
 | The grace period | with nobody watching |
 | Email | sent, recorded, and the code never written down |
+| The clocks changing | the hour that never happens, the hour that happens twice, and 19:00 staying 19:00 |
+| Dates the UK way | dd/mm/yyyy where a person reads one, 2026-12-10 where a machine does |
 
 What it does **not** cover: whether a button does the right thing when a person
 presses it. That is the next section, and there is no way round it.

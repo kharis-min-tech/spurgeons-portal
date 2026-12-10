@@ -14,7 +14,8 @@
 import { withDb } from './db.js';
 import { record } from './record.js';
 import { tell } from './notify.js';
-import { isoDay, minutesNow, timeOf } from './shape.js';
+import { timeOf } from './shape.js';
+import { today as churchDay, minutesNow } from './clock.js';
 
 /* What the church has decided not to keep.
  *
@@ -48,11 +49,14 @@ export async function sweep(env, ctx) {
   return withDb(env, ctx, async sql => {
     const rows = await sql`select key, value from public.settings`;
     const settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
-    const timezone = settings.timezone || 'Europe/London';
     const grace = Number(settings.grace_minutes ?? 15);
 
-    const today = isoDay(new Date(), timezone);
-    const now = minutesNow(new Date(), timezone);
+    /* The church's clock, which is GMT or BST and nothing else. The sweep
+       compares wall clock with wall clock — 19:00 against 19:00 — so the
+       week the clocks change needs nothing done to it. See clock.js. */
+    const at = new Date();
+    const today = churchDay(at);
+    const now = minutesNow(at);
 
     /* A booking is let go when the grace period has run out and nobody has
        scanned — but not once it has finished, because releasing a meeting

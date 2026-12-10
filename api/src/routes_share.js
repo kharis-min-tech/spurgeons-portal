@@ -19,7 +19,8 @@
  */
 
 import { json, refuse, isAdmin } from './http.js';
-import { minutesOf, dayOf, isoDay } from './shape.js';
+import { minutesOf, dayOf } from './shape.js';
+import { today as churchDay, ukDay } from './clock.js';
 
 /* How long a link lasts unless somebody says otherwise. A link with no end
  * is a link somebody forgets they made. */
@@ -127,7 +128,7 @@ export async function mine(sql, request, who, env) {
      order by s.created_at desc limit 50`;
   return json({ ok: true, links: rows.map(x => ({
     url: linkUrl(env, x.token), token: x.token, kind: x.kind,
-    shares: x.kind === 'invite' ? `${x.room_name} on ${dayOf(x.on_date)}`
+    shares: x.kind === 'invite' ? `${x.room_name} on ${ukDay(dayOf(x.on_date))}`
             : x.person_id ? 'your own meetings' : 'the whole building',
     booking: x.booking_id == null ? null : Number(x.booking_id),
     made: x.created_at, expires: x.expires_at,
@@ -159,10 +160,7 @@ export async function open(sql, request, token, env) {
 async function sharedCalendar(sql, request, link) {
   const url = new URL(request.url);
   const good = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
-  const [{ tz }] = await sql`
-    select coalesce((select value #>> '{}' from public.settings where key = 'timezone'),
-                    'Europe/London') as tz`;
-  const today = isoDay(new Date(), tz);
+  const today = churchDay();
 
   const from = good(url.searchParams.get('from')) ? url.searchParams.get('from') : today;
   const to = good(url.searchParams.get('to')) ? url.searchParams.get('to')

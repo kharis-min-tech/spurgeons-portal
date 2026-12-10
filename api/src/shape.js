@@ -19,29 +19,14 @@ export function minutesOf(time) {
   return (h || 0) * 60 + (m || 0);
 }
 
-/* 1140 -> '19:00' */
-export function timeOf(minutes) {
-  const n = Math.max(0, Math.min(24 * 60 - 1, Math.round(Number(minutes) || 0)));
-  return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
-}
+/* 1140 -> '19:00'. One implementation of the 24-hour clock, in clock.js. */
+export { hhmm as timeOf } from './clock.js';
 
-/* A Date -> '2026-12-09', in the church's own day rather than UTC's.
- * Without the timezone, a booking made at ten at night in March is filed
- * under tomorrow. */
-export function isoDay(when, timezone = 'Europe/London') {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(when instanceof Date ? when : new Date(when));
-}
-
-/* Minutes since midnight, where the church is. */
-export function minutesNow(when = new Date(), timezone = 'Europe/London') {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: timezone, hour: '2-digit', minute: '2-digit', hour12: false,
-  }).formatToParts(when);
-  const get = t => Number(parts.find(p => p.type === t)?.value || 0);
-  return get('hour') * 60 + get('minute');
-}
+/* The church's own day and the church's own clock used to be worked out here,
+ * each with 'Europe/London' written into it again. They live in clock.js now,
+ * with the two hours a year the clock does not behave. Passed through so the
+ * screens' own words — isoDay, minutesNow — still mean what they meant. */
+export { today as isoDay, minutesNow } from './clock.js';
 
 /* When a meeting actually finishes, counted from midnight on the day it
  * started. 23:00 to 01:00 is 1380 to 1500, not 1380 to 60. Every sum about

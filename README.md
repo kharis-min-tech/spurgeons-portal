@@ -335,6 +335,39 @@ notes into a suspended one where they are silently dropped.)
     assets/vendor/        qrcodejs and jsQR, kept locally so it works offline
     test.js               the checks; start.command refuses to serve if any fail
 
+## Dates, times, and the clocks changing
+
+**One clock: the church's.** GMT in the winter, BST in the summer, and nothing else — Ruth's decision,
+10 December. Every date and every time on every screen, in every email and in the register means the time
+on the wall at Spurgeons Centre. Not the time on the device looking at it, which might be set to anywhere
+at all. `api/src/clock.js` is the only place that knows this, and `/health` says which of the two the
+church is on today.
+
+**Dates are written 10/12/2026.** That is what the office reads and what a spreadsheet opened in this
+country reads back without being asked twice. The exception is deliberate: everything the API stores,
+sends as JSON, or takes in a query string stays `2026-12-10`, because that can only be read one way and
+it sorts properly. dd/mm/yyyy is for the places a person looks — the register export, a share link's
+label. Emails write it out in full, with the year: *Thursday 10 December 2026*. An email in late December
+about "Sunday 4 January" has had people turn up a year early.
+
+**A booking is a date and two wall-clock times, never an instant.** This is why a term booked every
+Sunday at 19:00 runs straight through the Sunday the clocks change and needs nothing done to it: 19:00 is
+19:00 in March and 19:00 in July. In real time those two Sundays are 167 hours apart, not 168, and the
+church still turns up at seven. The grace period compares wall clock with wall clock for the same reason.
+
+**The hour that never happens.** On the last Sunday in March the clocks go forward at 01:00, and there is
+no 01:30 that night. Asking for a room then is refused, with the reason in words and what to ask for
+instead — because a room held for a time that never arrives would be warned about and then released as
+absent, for a meeting nobody could possibly have attended. It is refused for a single booking, for a
+request, for moving an existing booking into it, and for a term of weeks where any one week lands on it.
+
+**The hour that happens twice.** On the last Sunday in October, 01:30 comes round twice, an hour apart.
+Nothing is refused — it does happen — but the room is held for the first one, and the booking's record
+says so: *the clocks go back … the room is held for the first one, at 01:30 BST*. Nobody has to guess.
+
+The days are worked out from the clock itself rather than from a list someone has to maintain, so this
+keeps working in 2027 and after, and `api/test/clock.test.js` checks it against the real transition days.
+
 ## The register, a day at a time
 
 The register opens on **today** — on Thursday it is Thursday's bookings, with no setting to change.

@@ -12,6 +12,7 @@
 import { withDb, explainRefusal } from './db.js';
 import { json, refuse, corsHeaders, routeOf, tokenFrom } from './http.js';
 import { canSend } from './mail.js';
+import { LONDON, today as churchDay, zoneName, clockChange, minutesNow, hhmm } from './clock.js';
 import { ssoReady, issuerOf } from './sso.js';
 import * as auth from './routes_auth.js';
 import { state } from './routes_state.js';
@@ -268,6 +269,20 @@ async function health(env, ctx) {
                     'see supabase/SETUP.md.');
     }
 
+    /* One clock: GMT and BST. The settings table still holds a timezone row
+       from the first schema, and nothing reads it any more — so if it ever
+       says something else, it is saying it to nobody and the health check
+       says so rather than letting somebody trust it. */
+    if (!missing.length) {
+      const [zone] = await withDb(env, ctx, sql => sql`
+        select value #>> '{}' as tz from public.settings where key = 'timezone'`);
+      if (zone && zone.tz && zone.tz !== LONDON) {
+        warnings.push('The settings table says the timezone is ' + zone.tz +
+                      ', and nothing reads it. The Hub keeps one clock, ' +
+                      LONDON + ' \u2014 GMT and BST. See api/src/clock.js.');
+      }
+    }
+
     /* A demo account signs in by typing the address. That is deliberate and
        it is still a hole, so it is never left on quietly. */
     if (!missing.length) {
@@ -299,6 +314,12 @@ async function health(env, ctx) {
       email: canSend(env) ? 'ready, from ' + env.SEATS_MAIL_FROM : 'not set up',
       photographs: canStorePhotos(env) ? 'ready' : 'nowhere to keep them',
       ikharis: ssoReady(env) ? 'ready, ' + issuerOf(env) : 'not set up',
+      /* The church's own clock, so a reader can tell at a glance whether the
+         Hub and the person looking at it agree about what day it is. */
+      clock: LONDON + ', now on ' + zoneName() + ' \u2014 ' +
+             churchDay() + ' ' + hhmm(minutesNow()) +
+             (clockChange(churchDay()) ? ', and the clocks go ' +
+               clockChange(churchDay()) + ' today' : ''),
       /* Who may sign in by typing their address. Worth saying out loud: it is
          the difference between 'nobody got the email' and 'nobody has an
          account'. See admit() in auth.js. */

@@ -894,7 +894,7 @@ function exportRegister(){
   const body = rows.map(b => {
     const k = markFor(b);
     const late = (b.checkInAt != null && b.checkInAt > b.from + S.graceMin) ? b.checkInAt - b.from : '';
-    return [ b.when || longDate(day), roomById(b.room).name, b.dept, b.by, b.holder || '',
+    return [ ukDate(b.on || day), roomById(b.room).name, b.dept, b.by, b.holder || '',
              hhmm(b.from), hhmm(b.to), MARKS[k].label,
              b.checkInAt != null ? hhmm(b.checkInAt) : '', late, b.approvedBy || '' ];
   });
