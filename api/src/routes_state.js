@@ -145,6 +145,7 @@ export async function state(sql, request, who, env) {
       openEarlyMin: Number(settings.open_early_minutes ?? 5),
       remindMin: Number(settings.remind_minutes ?? 60),
       requestKeepDays: Number(settings.request_keep_days ?? 14),
+      registerKeepDays: Number(settings.register_keep_days ?? 400),
       /* So a screen never has to guess which clock a time is on, and an
          afternoon in July is not drawn an hour out on a laptop set to Accra. */
       timezone: LONDON,

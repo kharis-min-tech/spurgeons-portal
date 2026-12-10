@@ -337,12 +337,23 @@ export async function editDepartment(sql, request, who, id, body) {
 /* ----------------------------------------------------------------- settings */
 
 /* The numbers an admin sets on Door codes. Each has a sensible range, because
- * a grace period of nine hours is not a setting, it is a mistake. */
+ * a grace period of nine hours is not a setting, it is a mistake.
+ *
+ * The two keeping numbers are here so the church can change its mind without
+ * anybody opening the database. Their floors are not arbitrary: the function
+ * that does the actual deleting — tidy_old_records, in migration 0012 — will
+ * not sweep below them whatever is written here, so the same numbers are used
+ * in both places. A setting the API accepts and the database then quietly
+ * overrules is worse than no setting at all.
+ *
+ * The ceilings are only there to catch a typo. Ten years of a church's
+ * register is a decision; ten thousand days is a slipped finger. */
 const SETTINGS = {
   grace_minutes: { min: 1, max: 120, label: 'the grace period' },
   open_early_minutes: { min: 0, max: 60, label: 'how early check-in opens' },
   remind_minutes: { min: 5, max: 1440, label: 'when the reminder goes out' },
   request_keep_days: { min: 1, max: 365, label: 'how long an answered request is kept' },
+  register_keep_days: { min: 30, max: 3650, label: 'how far back the register goes' },
 };
 
 export async function editSettings(sql, request, who, body) {

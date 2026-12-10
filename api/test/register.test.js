@@ -104,6 +104,16 @@ test('exporting the register', { skip: skipWithoutPostgres }, async t => {
     await t.test('and asking for nothing in particular is too', async () => {
       assert.equal((await get('', admin)).status, 400);
     });
+
+    await t.test('and how far back it keeps is the church’s to change', async () => {
+      await sql`
+        insert into public.settings (key, value) values ('register_keep_days', '900'::jsonb)
+        on conflict (key) do update set value = excluded.value`;
+      const res = await get(`from=2020-01-01&to=${today}`, admin);
+      assert.match((await res.json()).message, /keeps 900 days/,
+        'the export reads the same setting the nightly tidy does');
+      await sql`update public.settings set value = '400'::jsonb where key = 'register_keep_days'`;
+    });
   } finally {
     await church.close();
   }

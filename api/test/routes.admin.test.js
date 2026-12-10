@@ -212,6 +212,42 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       assert.equal((await read('PATCH', '/settings', { grace_minutes: 1 }, token.leader)).status, 403);
     });
 
+    /* How long things are kept is the church's decision, so the church can
+       change it — without anybody opening the database. */
+    await t.test('how long things are kept is the church’s to change', async () => {
+      const ok = await read('PATCH', '/settings',
+        { request_keep_days: 30, register_keep_days: 1000 }, token.owner);
+      assert.equal(ok.status, 200);
+
+      const state = await (await c(api, 'GET', '/state', null, token.owner)).json();
+      assert.equal(state.settings.requestKeepDays, 30);
+      assert.equal(state.settings.registerKeepDays, 1000);
+
+      // And the database is what actually does the deleting, so it has to be
+      // reading the same numbers.
+      const [tidy] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(tidy.kept_requests, 30);
+      assert.equal(tidy.kept_register, 1000);
+    });
+
+    await t.test('and it will not take a number that would sweep away last week', async () => {
+      /* The floor here is the floor the tidying function enforces anyway. A
+         setting the API accepts and the database then quietly overrules is
+         worse than no setting at all. */
+      for (const silly of [{ register_keep_days: 29 }, { register_keep_days: 4000 },
+                           { request_keep_days: 0 }, { register_keep_days: 1.5 }]) {
+        const out = await read('PATCH', '/settings', silly, token.owner);
+        assert.equal(out.status, 400, JSON.stringify(silly) + ' should be refused');
+      }
+      assert.match((await read('PATCH', '/settings',
+        { register_keep_days: 10 }, token.owner)).body.message,
+        /between 30 and 3650/, 'and it says what the range is');
+
+      // Put the church back the way it was.
+      await read('PATCH', '/settings',
+        { request_keep_days: 14, register_keep_days: 400 }, token.owner);
+    });
+
     /* --------------------------------------------------------------- emails */
 
     await t.test('the office can see what the portal sent, and what it did not', async () => {

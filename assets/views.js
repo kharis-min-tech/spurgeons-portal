@@ -555,6 +555,22 @@ function viewCodes(){
         [5,10,15,20,30].map(m => '<option value="' + m + '"' + (m === S.graceMin ? ' selected' : '') + '>' +
         m + ' minutes after the start</option>').join('') + '</select>' +
       '<span class="dim">applies to every room, and to the countdowns running now</span></div></div>' +
+    '<div class="card stack"><span class="eyebrow">How long things are kept</span>' +
+      '<p class="muted">The church\u2019s own decision, and it can be changed here rather than ' +
+      'in the database. An answered request is the conversation that led to a booking. The ' +
+      'register is what the building actually did, which is why it is kept far longer.</p>' +
+      '<div class="row">' +
+        '<label class="field">An answered request' +
+          '<input id="f-keep-request" type="number" min="1" max="365" step="1" ' +
+          'value="' + (S.requestKeepDays || 14) + '"></label>' +
+        '<label class="field">The register' +
+          '<input id="f-keep-register" type="number" min="30" max="3650" step="1" ' +
+          'value="' + (S.registerKeepDays || 400) + '"></label>' +
+      '</div>' +
+      '<p class="dim">In days. Anything older is deleted by the nightly tidy \u2014 and the ' +
+      'register export will not reach back further than this either.</p>' +
+      '<button class="btn" id="btn-keep" style="align-self:flex-start">Save how long</button>' +
+    '</div>' +
     '<div class="card stack"><span class="eyebrow">The sample day</span>' +
       '<p class="muted">Everything you book, approve, change or delete is kept in this browser, so ' +
       'refreshing the page does not throw it away. This puts the building back the way it was ' +

@@ -11,6 +11,7 @@ const S = {
   openEarlyMin: 5,         // check-in opens this many minutes before the start
   remindMin: 60,           // how long before the start the reminder email goes out
   requestKeepDays: 14,     // how long an answered request is kept
+  registerKeepDays: 400,   // how far back the register goes
   now: 0,                  // minutes since midnight, where the church is
   todayNum: 0,             // the day of the month, for anything counted in days
   regDay: null,            // which day the register is showing (null = today)
@@ -822,6 +823,7 @@ function takeBuilding(state){
   S.openEarlyMin    = state.settings.openEarlyMin;
   S.remindMin       = state.settings.remindMin;
   S.requestKeepDays = state.settings.requestKeepDays;
+  S.registerKeepDays = state.settings.registerKeepDays;
 
   ROOMS       = state.rooms || [];
   DEPARTMENTS = state.departments || [];

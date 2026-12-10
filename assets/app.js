@@ -999,6 +999,24 @@ function dropPhoto(roomId, at){
  * fixed string, with no expiry at all — one look at the page source was a
  * permanent key to every door in the building.
  */
+/* A setting the church has changed. Saved where every screen and the nightly
+ * tidy will see it, which is the database — not this browser, which is what
+ * the grace period used to do. The API has the ranges and says plainly what
+ * is out of them, so there is nothing to check twice here. */
+async function saveKeeping(values, said){
+  if (!isAdmin()){ toast('Only the church office changes these.', 'bad'); return; }
+  try {
+    await API.saveSettings(values);
+  } catch (e) {
+    toast(e.message, 'bad');
+    return;
+  }
+  await refreshBuilding().catch(() => {});
+  armDeadlines();
+  render();
+  toast(said, 'good');
+}
+
 async function printCodes(only){
   const list = only ? [roomById(only)] : ROOMS;
   if (!isAdmin()){ toast('Only the church office prints door cards.', 'bad'); return; }
@@ -1407,6 +1425,12 @@ document.addEventListener('click', e => {
     case 'btn-camera': startCamera(); break;
     case 'btn-stopcam': stopCamera(); break;
     case 'btn-printcodes': printCodes(null); break;
+    case 'btn-keep': saveKeeping({
+        request_keep_days: +($('f-keep-request') || {}).value,
+        register_keep_days: +($('f-keep-register') || {}).value,
+      }, 'Saved. The church keeps an answered request for ' +
+         (+$('f-keep-request').value) + ' days and the register for ' +
+         (+$('f-keep-register').value) + '.'); break;
     case 'btn-addroom': addRoomModal(); break;
     case 'btn-reset':
       openModal('<h2>Start the sample day again?</h2>' +
@@ -1493,8 +1517,12 @@ document.addEventListener('change', e => {
   if (e.target.id === 'r-mark'){ S.reg.mark = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'r-room'){ S.reg.room = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'f-grace'){
-    S.graceMin = +e.target.value; armDeadlines(); render();
-    toast('Grace period set to ' + S.graceMin + ' minutes for the whole building.', 'good'); return;
+    /* This used to change the number in this browser and nowhere else, so a
+       refresh put it back and nobody else ever saw it. The church's settings
+       live in the church's database. */
+    saveKeeping({ grace_minutes: +e.target.value },
+      'Grace period set to ' + (+e.target.value) + ' minutes for the whole building.');
+    return;
   }
 });
 
