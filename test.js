@@ -1,21 +1,4 @@
-/* Spurgeons Hub — the checks that must pass before the portal is served.
- *
- *   node test.js        (start.command runs it automatically)
- *
- * These are the front end's own checks: the rules that still live in a screen,
- * and that every screen draws for every role without falling over.
- *
- * The rules about who may do what no longer live here. They moved into the
- * Hub API, where a screen cannot edit them, and they are checked in
- * api/test/ — 150-odd of them, against a real database. This file runs those
- * too when Postgres is on the machine, so one command covers the lot.
- *
- * What this replaced: the prototype's own 472 checks. Nearly all of them
- * asserted on a sample building held in a file — fifteen bookings on a
- * Wednesday in March, demo accounts with passwords. None of that exists any
- * more, so those checks tested nothing real. What they were protecting is
- * covered here against a fixture, or in the API tests against Postgres.
- */
+
 
 const fs = require('fs'), vm = require('vm'), path = require('path'), cp = require('child_process');
 const dir = path.join(__dirname, 'assets');
