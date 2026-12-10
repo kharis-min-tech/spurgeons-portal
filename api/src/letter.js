@@ -44,16 +44,17 @@ export function letter(env, { heading, lines = [], panel, footnote }) {
     `<p style="margin:0 0 13px;font-size:15px;line-height:1.6;color:${INK}">${esc(t)}</p>`
   ).join('');
 
-  /* The code sits between two hairlines rather than in a coloured box.
-     It is the thing you came for, so it is given room and nothing else. */
+  /* The code sits between two hairlines rather than in a coloured box, and in
+     the same face as the rest of the letter. Monospace at wide tracking fell
+     back to Menlo or Consolas on most mail clients, which looked nothing like
+     the church. Tabular figures so the digits sit on an even rhythm. */
   const middle = panel ? `
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
                  style="margin:20px 0 4px;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">
             <tr><td style="padding:20px 0 18px">
-              <div style="font-family:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-                          font-size:30px;letter-spacing:.2em;font-weight:500;color:${INK};
-                          line-height:1.1">${esc(panel)}</div>
-              ${footnote ? `<div style="margin-top:9px;font-size:13px;color:${MUTED}">${esc(footnote)}</div>` : ''}
+              <div style="font-size:34px;font-weight:600;letter-spacing:.04em;color:${INK};
+                          line-height:1.15;font-variant-numeric:tabular-nums">${esc(panel)}</div>
+              ${footnote ? `<div style="margin-top:10px;font-size:13px;color:${MUTED}">${esc(footnote)}</div>` : ''}
             </td></tr>
           </table>` : '';
 

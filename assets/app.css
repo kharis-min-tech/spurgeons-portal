@@ -318,7 +318,10 @@ main{min-width:0}
 .rpick input{width:17px; height:17px; accent-color:var(--brand); cursor:pointer}
 .rbody{display:flex; align-items:center; gap:12px; flex:1 1 auto; min-width:0; font:inherit;
   color:inherit; text-align:left; background:none; border:0; padding:0; cursor:pointer}
-.regrow .rchev{color:var(--dim); font-size:.9rem; line-height:1; width:12px; text-align:center}
+.regrow .rchev{color:var(--dim); font-size:.9rem; line-height:1; width:24px; height:24px;
+  text-align:center; font:inherit; font-size:.9rem; background:none; border:0; padding:0;
+  border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center}
+.regrow .rchev:hover{background:var(--surface-3); color:var(--text)}
 .regrow:hover{background:var(--surface-2)}
 .regrow.picked{background:var(--surface-3)}
 .regrow.open{background:var(--surface-2)}

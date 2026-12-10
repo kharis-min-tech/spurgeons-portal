@@ -165,7 +165,7 @@ test('signing in, end to end', { skip }, async t => {
       assert.equal(out.ok, false, 'the older code must not still work');
     });
 
-    await t.test('ten minutes means ten minutes', async () => {
+    await t.test('three minutes means three minutes', async () => {
       /* Somebody of their own, with no codes behind them: redeeming looks at
          the newest code a person has, so a test that winds one backwards
          past the others would be testing the wrong row. */
@@ -179,14 +179,14 @@ test('signing in, end to end', { skip }, async t => {
          where person_id = ${clock.id} and used_at is null`;
 
       let code = await issueCode(sql, clock.id);
-      await age(9, 50);
+      await age(2, 50);
       assert.equal((await redeemCode(sql, clock.id, code)).ok, true,
-        'a code nine minutes old still works');
+        'a code two minutes fifty old still works');
 
       code = await issueCode(sql, clock.id);
-      await age(10, 10);
+      await age(3, 10);
       const out = await redeemCode(sql, clock.id, code);
-      assert.equal(out.ok, false, 'AND TEN MINUTES AND TEN SECONDS DOES NOT');
+      assert.equal(out.ok, false, 'AND THREE MINUTES AND TEN SECONDS DOES NOT');
       assert.match(out.why, /run out/);
     });
 

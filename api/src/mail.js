@@ -34,6 +34,7 @@
  */
 
 import { letter, plainly } from './letter.js';
+import { CODE_LIFE_MINUTES } from './auth.js';
 
 /* Is there anything to send with? */
 export const canSend = env => Boolean(env.EMAIL && env.SEATS_MAIL_FROM);
@@ -149,16 +150,20 @@ export async function sendCode(sql, env, person, code) {
    * shoulder on a train. Putting the code there hands it to anybody who can
    * see the phone without unlocking it. It goes in the letter. */
   const subject = 'Your Spurgeons Hub sign-in code';
+  const minutes = CODE_LIFE_MINUTES === 1 ? 'a minute' : CODE_LIFE_MINUTES + ' minutes';
+  const after = [
+    `This code expires in ${minutes}, and works once.`,
+    'Do not reply to this email or share this code with anybody. ' +
+    'Kharis will never ask you for it.',
+  ];
   const parts = {
     heading: 'Here is your sign-in code',
-    lines: [
-      'Type this into Spurgeons Hub to finish signing in.',
-    ],
+    lines: ['Type this into Spurgeons Hub to finish signing in.'],
     panel: code,
-    footnote: 'Works for ten minutes, and once.',
+    footnote: after[0],
   };
-  const text = plainly(parts) + '\n\nIf you did not ask to sign in you can ignore this. ' +
-    'Nobody can get in without the code, and it stops working shortly.';
+  const text = plainly(parts) + '\n\n' + after[1] +
+    '\n\nIf you did not ask to sign in you can ignore this.';
 
   const out = await handOver(env, {
     to: person.email,
@@ -167,8 +172,8 @@ export async function sendCode(sql, env, person, code) {
     html: letter(env, {
       ...parts,
       lines: parts.lines.concat([
-        'If you did not ask to sign in you can ignore this. Nobody can get in ' +
-        'without the code, and it stops working shortly.',
+        after[1],
+        'If you did not ask to sign in you can ignore this.',
       ]),
     }),
   });
@@ -178,7 +183,8 @@ export async function sendCode(sql, env, person, code) {
     insert into public.emails (kind, to_person, to_email, subject, body, sent_at, suppressed_reason)
     values ('sign-in', ${person.id}, ${person.email},
             ${subject},
-            'The code itself is deliberately not kept. It lasts ten minutes and one use.',
+            ${'The code itself is deliberately not kept. It lasts ' +
+              CODE_LIFE_MINUTES + ' minutes and one use.'},
             ${out.sent ? new Date() : null},
             ${out.sent ? null : (out.why === 'no-provider'
                ? 'The portal has nowhere to send email from yet.'

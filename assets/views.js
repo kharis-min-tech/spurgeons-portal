@@ -935,7 +935,10 @@ function viewRegister(){
             : markPill(k)) +
           (k === 'absent' && isToday
             ? '<button class="btn ghost sm" data-attend="' + b.id + '">Mark attended</button>' : '') +
-          '<span class="rchev" aria-hidden="true">' + (open ? '⌃' : '⌄') + '</span>' +
+          '<button class="rchev" data-regopen="' + b.id + '" aria-expanded="' +
+            (open ? 'true' : 'false') + '" aria-label="' +
+            (open ? 'Hide the details' : 'See the details') + '">' +
+            (open ? '⌃' : '⌄') + '</button>' +
           '</span>' +
           (open ? bookingDetailHTML(b, isToday) : '') +
         '</div>';

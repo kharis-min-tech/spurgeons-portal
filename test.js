@@ -424,6 +424,19 @@ for (const [name, role, id] of [['Esther Nwosu','member',8], ['Joy Mensah','lead
   ok(role + ' — every screen draws', !broke && drew === SCREENS.length, broke);
   try { run('navFor()'); ok(role + ' — the menu builds', true); }
   catch (e) { ok(role + ' — the menu builds', false, e.message); }
+
+  // The chevron on a register row says there is more to see, so there has to be.
+  try {
+    const html = run(`S.page = 'register'; (function(){
+                      const row = bookingsOn(TODAY_ISO)[0];
+                      S.regOpen = row ? row.id : null;
+                      return [viewRegister(), row ? row.id : 0].join('\u0000');
+                    })()`);
+    const [drawn, id] = String(html).split('\u0000');
+    const opened = !id || (drawn.includes('regdetail') && drawn.includes('data-regopen="' + id + '"'));
+    ok(role + ' — a register row opens its details', opened,
+       'the chevron is there and nothing comes out of it');
+  } catch (e) { ok(role + ' — a register row opens its details', false, e.message); }
 }
 
 /* ------------------------------------------------------- and the API's own */

@@ -3,7 +3,7 @@
 const enc = new TextEncoder();
 
 /* How long things last. */
-export const CODE_LIFE_MINUTES = 10;
+export const CODE_LIFE_MINUTES = 3;
 export const CODE_MAX_ATTEMPTS = 3;
 export const SESSION_HOURS = 12;
 
