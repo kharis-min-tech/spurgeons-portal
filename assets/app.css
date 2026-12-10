@@ -1,12 +1,4 @@
-/* Spurgeons Portal — Kharis Seats
-   The same colours as kharis-main: a white page, near-black text, and the church's
-   violet (#630ED4) for anything you can act on — buttons, the active page, rules and
-   links. Pill buttons, square panels, violet-tinted hairlines. The type is the
-   machine's own — no web font is fetched — with the system monospace for figures,
-   because this portal is mostly times and codes. Nothing is set in capitals. On top of that the portal keeps three colours of its own, and they only
-   ever say what a room is doing: green free or in use, their amber booked and not yet
-   scanned, red released or refused. The foyer board is the one dark screen — it hangs
-   on a wall and is read from across a room. */
+
 :root{
   color-scheme: light;
   --brand:#630ED4; --brand-lift:#6F1FE0; --brand-deep:#4C08A8; --lilac:#B9A6E6;
