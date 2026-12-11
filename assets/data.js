@@ -31,7 +31,9 @@ const S = {
   calDay: null,            // which week the calendar is showing (null = this one)
   regOpen: null,           // the booking whose details are open
   regSel: {},              // the bookings an admin has picked
-  mailLimit: 15
+  mailLimit: 15,
+  logKind: 'all',          // which part of the record the logs screen is showing
+  logRoom: ''              // one room, or every room
 };
 const PAGE = 40;
 
@@ -680,6 +682,7 @@ function seriesOccurrences(sr){
 
 /* ---- email --------------------------------------------------------------- */
 let EMAILS = [];
+let LOGS = [];
 const EMAIL_KINDS = {
   booked:   'Booking confirmed',
   reminder: 'Reminder before the start',
@@ -720,6 +723,19 @@ const requestEmail = () => null;
 const bookingEmail = () => null;
 
 /* What the portal has sent, newest first. The office's screen only. */
+/* The building's record, newest first. The office's screen only. */
+async function refreshLogs(){
+  try {
+    const out = await API.logs(S.logKind || 'all', S.logRoom || '');
+    LOGS = out.logs || [];
+    return true;
+  } catch (e) {
+    S.problem = e.message;
+    LOGS = [];
+    return false;
+  }
+}
+
 async function refreshEmails(limit){
   try {
     const out = await API.emails(limit || S.mailLimit || 15);

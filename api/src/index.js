@@ -106,6 +106,7 @@ async function handle(request, env, ctx) {
       case 'GET /share/links':      return share.mine(sql, request, who, env);
       case 'POST /share/calendar':  return share.shareCalendar(sql, request, who, await bodyOf(request), env);
       case 'GET /emails':           return admin.emails(sql, request, who);
+      case 'GET /logs':             return admin.logs(sql, request, who);
       case 'GET /register.csv':     return registerCsv(sql, request, who);
 
       case 'POST /bookings':        return bookings.create(sql, request, who, await bodyOf(request), env);
@@ -157,6 +158,11 @@ async function handle(request, env, ctx) {
     const term = /^\/recurring\/(\d+)(?:\/([a-z-]+))?$/.exec(route);
     if (term && method === 'POST' && term[2] === 'cancel') {
       return series.cancel(sql, request, who, Number(term[1]), body);
+    }
+
+    const opened = /^\/rooms\/([a-z0-9-]+)\/open$/.exec(route);
+    if (opened && method === 'POST') {
+      return bookings.openPlan(sql, request, who, opened[1], body, env);
     }
 
     const room = /^\/rooms\/([a-z0-9-]+)$/.exec(route);

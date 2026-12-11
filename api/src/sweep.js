@@ -44,42 +44,46 @@ async function tidyUp(sql) {
   };
 }
 
+/* Let go of every booking whose grace period has run out with nobody in the
+ * room. The minute timer calls this, and so does a scan, so a door does not
+ * have to wait for the next minute to notice the room is free. */
+export async function releaseUnscanned(sql, env) {
+  const rows = await sql`select key, value from public.settings`;
+  const settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
+  const timezone = settings.timezone || 'Europe/London';
+  const grace = Number(settings.grace_minutes ?? 15);
+  const today = isoDay(new Date(), timezone);
+  const now = minutesNow(new Date(), timezone);
+  const late = timeOf(Math.max(0, now - grace));
+  const rightNow = timeOf(now);
+
+  const letGo = await sql`
+    update public.bookings
+       set status = 'released', released_at = now()
+     where on_date = ${today}
+       and status = 'booked'
+       and checked_in_at is null
+       and starts_at <= ${late}
+       and ends_at > ${rightNow}
+    returning id`;
+
+  for (const row of letGo) {
+    await record(sql, {
+      bookingId: row.id,
+      action: 'released',
+      who: null,
+      note: `Nobody scanned within ${grace} minutes of the start, ` +
+            `so the room went back to free.`,
+    });
+    await tell(sql, env, 'released', row.id);
+  }
+  return { released: letGo.length, grace, today, now, rightNow, timezone };
+}
+
 export async function sweep(env, ctx) {
   return withDb(env, ctx, async sql => {
-    const rows = await sql`select key, value from public.settings`;
-    const settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
-    const timezone = settings.timezone || 'Europe/London';
-    const grace = Number(settings.grace_minutes ?? 15);
-
-    const today = isoDay(new Date(), timezone);
-    const now = minutesNow(new Date(), timezone);
-
-    /* A booking is let go when the grace period has run out and nobody has
-       scanned — but not once it has finished, because releasing a meeting
-       that is already over helps nobody and clutters the record. */
-    const late = timeOf(Math.max(0, now - grace));
-    const rightNow = timeOf(now);
-
-    const letGo = await sql`
-      update public.bookings
-         set status = 'released', released_at = now()
-       where on_date = ${today}
-         and status = 'booked'
-         and checked_in_at is null
-         and starts_at <= ${late}
-         and ends_at > ${rightNow}
-      returning id`;
-
-    for (const row of letGo) {
-      await record(sql, {
-        bookingId: row.id,
-        action: 'released',
-        who: null,                                   // the portal itself
-        note: `Nobody scanned within ${grace} minutes of the start, ` +
-              `so the room went back to free.`,
-      });
-      await tell(sql, env, 'released', row.id);
-    }
+    const freed = await releaseUnscanned(sql, env);
+    const { grace, today, now, rightNow } = freed;
 
     /* The warning, a few minutes before. Sent once — the record of having
        sent it is what stops it going again, so there is no flag to keep. */
@@ -103,7 +107,7 @@ export async function sweep(env, ctx) {
        nothing is sixty times the work for the same answer. */
     const tidied = now % 60 === 7 ? await tidyUp(sql) : null;
 
-    return { released: letGo.length, warned: warn.length,
+    return { released: freed.released, warned: warn.length,
              ...(tidied ? { tidied } : {}), at: `${today} ${rightNow}` };
   });
 }

@@ -18,6 +18,13 @@ import { record, whatMoved } from './record.js';
 import { timeOf, minutesOf, dayOf, isoDay, minutesNow, namedOn, isAdmin, bookingFor } from './shape.js';
 import { tell } from './notify.js';
 import { isTheCode, looksLikeCard, cardFor } from './door.js';
+import { releaseUnscanned } from './sweep.js';
+
+/* How long a walk-up keeps a free room. It stops earlier if somebody else
+ * is booked to start, and it never runs past 10 at night. */
+const OPEN_PLAN_MINUTES = 60;
+const DAY_OPENS = 8 * 60;
+const DAY_CLOSES = 22 * 60;
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
@@ -405,6 +412,108 @@ export async function acceptInvite(sql, request, who, id) {
   });
 
   return json({ ok: true, booking: await readBack(sql, id, who) });
+}
+
+/* ------------------------------------------------------------- open plan */
+
+/* Walk up to a free room and scan the square on the door.
+ *
+ * A booking that is already yours is checked in, including one the grace
+ * period released, as long as nobody else has taken the room since. A room
+ * nobody holds becomes yours from this minute, for an hour or until the next
+ * booking, whichever is sooner. The code is the proof you are at the door.
+ */
+export async function openPlan(sql, request, who, slug, body, env) {
+  await releaseUnscanned(sql, env);
+
+  const [room] = await sql`
+    select id, slug, name, active from public.rooms
+     where lower(slug) = lower(${String(slug || '')})`;
+  if (!room || !room.active) return refuse('That is not one of our rooms.');
+
+  const given = String(body.code || '').trim();
+  if (!given) {
+    return refuse('Point the camera at the square by the door. ' +
+                  'That is how a free room is taken.', 400);
+  }
+  let how = 'code';
+  if (looksLikeCard(given)) {
+    const card = await cardFor(sql, room.id, given);
+    if (!card) {
+      return refuse('That card is not in use any more. Ask the office to print another one.', 403);
+    }
+    how = 'card';
+  } else if (!(await isTheCode(env, room.slug, given))) {
+    return refuse('That code has expired — the screen by the door shows a new one ' +
+                  'every minute. Point the camera at it again.', 403);
+  }
+
+  const today = isoDay(new Date());
+  const now = minutesNow();
+  const nowTime = timeOf(now);
+  if (now < DAY_OPENS) return refuse('The building opens at 8:00.', 409);
+  if (now >= DAY_CLOSES) return refuse('The building is closed for the day.', 409);
+
+  const [{ open_early_minutes }] = await sql`
+    select coalesce((select value from public.settings where key = 'open_early_minutes'), '5')::int
+             as open_early_minutes`;
+
+  const rows = await sql`
+    select b.*,
+           coalesce(array_agg(g.person_id) filter (where g.person_id is not null), '{}') as guest_ids
+      from public.bookings b
+      left join public.booking_guests g on g.booking_id = b.id
+     where b.room_id = ${room.id}
+       and b.on_date = ${today}
+       and b.status in ('booked', 'in-use', 'released')
+       and b.ends_at > ${nowTime}
+     group by b.id`;
+
+  const mine = rows.filter(r => namedOn(r, who));
+  const already = mine.find(r => r.status === 'in-use' && minutesOf(r.starts_at) <= now);
+  if (already) return json({ ok: true, booking: await readBack(sql, already.id, who), already: true });
+
+  const waiting = mine.find(r =>
+    (r.status === 'booked' || r.status === 'released') &&
+    now >= minutesOf(r.starts_at) - open_early_minutes);
+  if (waiting) return checkIn(sql, request, who, waiting.id, body, env);
+
+  const held = rows.find(r =>
+    (r.status === 'booked' || r.status === 'in-use') &&
+    minutesOf(r.starts_at) <= now && minutesOf(r.ends_at) > now);
+  if (held) {
+    return refuse(room.name + ' is in use. The square by the door is for the people who have it.', 409);
+  }
+
+  const next = rows
+    .filter(r => (r.status === 'booked' || r.status === 'in-use') && minutesOf(r.starts_at) > now)
+    .map(r => minutesOf(r.starts_at))
+    .sort((a, b) => a - b)[0];
+  const endMin = Math.min(now + OPEN_PLAN_MINUTES, next ?? DAY_CLOSES, DAY_CLOSES);
+  if (endMin < now + 15) {
+    return refuse(room.name + ' is booked in a few minutes, so there is not a useful gap.', 409);
+  }
+
+  const made = await sql.begin(async sql => {
+    const [row] = await sql`
+      insert into public.bookings
+        (room_id, on_date, starts_at, ends_at, booked_by, holder, status,
+         approved_by, approved_at, checked_in_at, checked_in_how)
+      values (${room.id}, ${today}, ${nowTime}, ${timeOf(endMin)}, ${who.id},
+              ${who.name}, 'in-use', ${who.id}, now(), now(), ${how})
+      returning id`;
+    await record(sql, {
+      bookingId: row.id, action: 'created', who,
+      note: 'Open plan. The room was free and they scanned the door.',
+    });
+    await record(sql, {
+      bookingId: row.id, action: 'checked-in', who,
+      note: how === 'card' ? 'Printed card.' : 'Scanned the square by the door.',
+    });
+    return row;
+  });
+
+  return json({ ok: true, booking: await readBack(sql, made.id, who), openPlan: true }, 201);
 }
 
 /* ----------------------------------------------------------------- history */
