@@ -235,10 +235,10 @@ export async function tellPrayerNo(sql, env, prayerId) {
         `Thank you for asking to come and pray. We are sorry — we are not able ` +
         `to have you at that time.\n\n` +
         `${row.decision_note}\n\n` +
-        `Please do ask again for another time. You would be very welcome, and ` +
-        `the Hub will show you when the building is open.\n\n` +
-        `If you would like to talk it through, reply to this email or catch ` +
-        `somebody in the office.` + SIGN_OFF,
+        /* Ruth, 11 December, cutting the rest of it. What is left is the one
+           thing that matters: a no has to leave the door open. Everything
+           after that was the Hub talking about itself. */
+        `Please do ask again for another time.` + SIGN_OFF,
       prayerId,
     });
   } catch (e) {

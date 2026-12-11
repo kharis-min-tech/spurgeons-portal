@@ -411,6 +411,16 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
       assert.match(sent.body, /rewired/);
       assert.match(sent.body, /Please do ask again/,
         'a no has to leave the door open');
+
+      /* Ruth, 11 December, cutting the rest of it. What is left is the
+         reason and the open door; everything after that was the Hub
+         talking about itself. */
+      assert.doesNotMatch(sent.body, /You would be very welcome/);
+      assert.doesNotMatch(sent.body, /the Hub will show you when the building is open/);
+      assert.doesNotMatch(sent.body, /talk it through, reply to this email/);
+      assert.doesNotMatch(sent.body, /You are getting this because you book rooms/);
+      assert.match(sent.body, /— Spurgeons Hub, Kharis Ministries/,
+        'a letter still says who it is from');
     });
 
     /* ---------------------------------------------- changing what you asked */

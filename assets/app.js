@@ -743,14 +743,40 @@ async function rulePrayer(id, decision){
     return;
   }
   const s = PRAYER.find(x => x.id === id);
-  const who = (s && s.name) || 'They';
   await thenRefresh(
     () => decision === 'approve' ? API.approvePrayer(id, { note })
                                  : API.declinePrayer(id, { note }),
-    decision === 'approve'
-      ? who + ' confirmed, and emailed that the building will be open.'
-      : who + ' told no, with your reason.',
+    prayerAnswerSaid(s, decision),
     decision === 'approve' ? 'good' : '');
+}
+
+/* What the office is told once it has answered.
+ *
+ * Ruth, 11 December: "when i rejected it from the admins section it said on
+ * the screen something like 'you rejected your booking', but that's a big
+ * error and not true."
+ *
+ * It read 'Daniel Okoro told no, with your reason', which says the wrong
+ * thing twice over: it reads as Daniel doing the telling, and with no verb to
+ * hang it on a reader supplies their own. Worse, when the office answered a
+ * booking it had put down itself, the only name in the sentence was the
+ * reader's own — and 'rejected your booking' is exactly what that looks like.
+ *
+ * On its own, and not buried in the call, because wording is what went wrong
+ * and wording is what the checks have to be able to read.
+ */
+function prayerAnswerSaid(s, decision){
+  /* A toast is set as text rather than as HTML, so the name goes in as it is
+     — escaping it here would put &#039; on the screen. */
+  const who = (s && s.yours === true) ? 'your own prayer time'
+            : (s && s.name) ? s.name + '\u2019s prayer time'
+            : 'that prayer time';
+  return decision === 'approve'
+    ? 'Confirmed \u2014 ' + who + '. They have been emailed.'
+    /* It no longer promises what the email no longer says: the line about the
+       building being open and somebody being there to meet them came out of
+       the letter this afternoon, and this was still announcing it. */
+    : 'Not this time \u2014 ' + who + '. They have been emailed your reason.';
 }
 
 async function stopPraying(id){

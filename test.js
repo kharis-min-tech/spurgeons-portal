@@ -931,6 +931,32 @@ ok('there is no box for limiting how long anybody may pray',
 ok('and the screen says nothing about a longest',
    !/How long one booking may be/.test(officeHTML));
 
+/* What the office is told after it answers a prayer booking.
+ *
+ * Ruth, 11 December: "when i rejected it from the admins section it said on
+ * the screen something like 'you rejected your booking', but that's a big
+ * error and not true." It read 'Daniel Okoro told no, with your reason' —
+ * which reads as Daniel doing the telling, and which, when the office
+ * answered a booking it had put down itself, left the reader's own name as
+ * the only one in the sentence. */
+const answerSaid = (id, decision) =>
+  run('prayerAnswerSaid(PRAYER.find(p => p.id === ' + id + '), ' +
+      JSON.stringify(decision) + ')');
+ok('saying no names whose booking it was',
+   /^Not this time \u2014 Daniel Okoro\u2019s prayer time\./.test(answerSaid(44, 'decline')),
+   'and never leaves the reader\u2019s own name as the only one in the sentence');
+ok('and says their reason went with it',
+   /They have been emailed your reason\.$/.test(answerSaid(44, 'decline')));
+ok('saying yes reads the same way',
+   /^Confirmed \u2014 Daniel Okoro\u2019s prayer time\. They have been emailed\.$/
+     .test(answerSaid(44, 'approve')));
+ok('and no longer promises what the email no longer says',
+   !/building will be open/.test(answerSaid(44, 'approve')),
+   'that line came out of the letter this afternoon');
+ok('the office answering its own booking is told so plainly',
+   /your own prayer time/.test(answerSaid(40, 'decline')),
+   'sign-up 40 is the reader\u2019s own');
+
 /* A room has its own rules now, and they show.
    Ruth, 11 December: "put a anyone section and make it work !! dont just
    write it." The form that asked and threw the answer away is gone. */
