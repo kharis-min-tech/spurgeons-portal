@@ -380,6 +380,79 @@ export async function editSettings(sql, request, who, body) {
   return json({ ok: true, settings: changing });
 }
 
+/* -------------------------------------------------------------------- logs */
+
+/* The investigation record. Every booking change is already written down.
+ * This is that record for the whole building, newest first, so the office
+ * can answer who was in a room and when. */
+const LOG_ACTIONS = {
+  'check-in': ['checked-in', 'marked-used', 'released', 'handed-back'],
+  bookings: ['created', 'approved', 'declined', 'waitlisted', 'changed',
+             'cancelled', 'series-created', 'series-cancelled'],
+};
+
+/* What the room was doing at this moment in the record.
+ * Somebody in the room: in use. Booked and empty: booked. */
+function standingOf(action, status) {
+  if (action === 'checked-in' || action === 'marked-used') return 'in use';
+  if (action === 'released' || action === 'handed-back' || action === 'cancelled') return 'freed';
+  if (status === 'in-use') return 'in use';
+  if (status === 'released' || status === 'cancelled') return 'freed';
+  return 'booked';
+}
+
+export async function logs(sql, request, who) {
+  const no = office(who, 'read the record'); if (no) return no;
+  const url = new URL(request.url);
+  const kind = url.searchParams.get('kind') || 'all';
+  const room = String(url.searchParams.get('room') || '');
+  const actions = LOG_ACTIONS[kind] || [
+    ...LOG_ACTIONS['check-in'], ...LOG_ACTIONS.bookings,
+  ];
+
+  const rows = await sql`
+    select e.id, e.action, e.actor_role, e.note, e.changes, e.at,
+           p.name as actor_name, p.email as actor_email,
+           b.id as booking_id, b.on_date::text as on_date,
+           b.starts_at::text as starts_at, b.ends_at::text as ends_at,
+           b.status, b.holder,
+           r.name as room_name, r.slug as room_slug,
+           d.name as dept_name
+      from public.booking_events e
+      left join public.people p on p.id = e.actor_id
+      left join public.bookings b on b.id = e.booking_id
+      left join public.rooms r on r.id = b.room_id
+      left join public.departments d on d.id = b.department_id
+     where e.action = any(${actions})
+       and (${room === ''} or lower(r.slug) = lower(${room}))
+     order by e.at desc, e.id desc
+     limit 200`;
+
+  return json({ ok: true, logs: rows.map(r => ({
+    id: r.id,
+    at: r.at,
+    action: r.action,
+    standing: standingOf(r.action, r.status),
+    now: r.status === 'in-use' ? 'in use'
+       : (r.status === 'booked' || r.status === 'pending') ? 'booked'
+       : r.status === 'released' ? 'freed'
+       : r.status || '',
+    who: r.actor_name || 'The portal',
+    email: r.actor_email || '',
+    role: r.actor_role || 'system',
+    room: r.room_name || '',
+    roomSlug: r.room_slug || '',
+    bookingId: r.booking_id,
+    on: r.on_date,
+    from: r.starts_at ? String(r.starts_at).slice(0, 5) : '',
+    to: r.ends_at ? String(r.ends_at).slice(0, 5) : '',
+    dept: r.dept_name || '',
+    holder: r.holder || '',
+    note: r.note || '',
+    changes: r.changes || null,
+  })) });
+}
+
 /* ------------------------------------------------------------------- emails */
 
 /* What the portal has sent, and what it did not send and why. The prototype

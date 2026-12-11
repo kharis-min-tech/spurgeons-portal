@@ -11,7 +11,6 @@
   /* density — compact by default, because a real building has hundreds of bookings */
   --fs:14px; --lh:1.55; --gap:11px; --cardpad:14px; --rowpad:9px; --cellpad:7px 10px;
   --shellpad:18px; --railgap:22px; --r:6px;
-           
   --display:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
   --body:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
@@ -251,15 +250,28 @@ main{min-width:0}
 .rotring .barwrap{width:60px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
 .rotring .barwrap i{display:block;height:100%;background:var(--brand)}
 .codegrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px}
-#scanvideo{width:100%; max-width:340px; aspect-ratio:4/3; border-radius:6px; background:var(--surface-2);
+.checkin{display:grid; grid-template-columns:minmax(0,1.05fr) minmax(240px,.95fr); gap:14px; align-items:start}
+.checkin .card{min-width:0}
+.checkin .scanacts{justify-content:center}
+.checkin #scanstate{text-align:center; margin:0}
+.typecode #f-scancode{font-family:var(--mono); font-size:1.05rem}
+.typecode #f-scancode:not(:placeholder-shown){letter-spacing:.14em}
+.typecode #f-scancode::placeholder{letter-spacing:0; font-size:.9rem}
+#scanvideo{width:100%; max-width:100%; aspect-ratio:4/3; border-radius:6px; background:var(--surface-2);
   border:1px dashed var(--line); display:block; margin:0 auto}
+@media (max-width:720px){
+  .checkin{grid-template-columns:minmax(0,1fr)}
+  .checkin .scanacts{flex-direction:column; align-items:stretch}
+  .checkin .scanacts .btn,.typecode .btn{width:100%}
+  .scanwrap{width:100%; max-width:420px}
+}
 .scanwrap.on #scanvideo{background:#000; border-style:solid; border-color:var(--line)}
 .scanwrap .retic{display:none}
 .scanwrap.on .retic{display:block}
 .scanwrap .off{position:absolute; inset:0; display:grid; place-items:center; color:var(--dim);
   font-size:.85rem; pointer-events:none; text-align:center; padding:20px}
 .scanwrap.on .off{display:none}
-.scanwrap{position:relative; width:fit-content; margin:0 auto}
+.scanwrap{position:relative; width:min(100%,340px); margin:0 auto}
 .scanwrap .retic{position:absolute; inset:14%; border:2px solid var(--brand); border-radius:6px; pointer-events:none}
 
 /* ---------- foyer ---------- */
@@ -713,6 +725,16 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 @media (prefers-reduced-motion:reduce){
   .spin{animation-duration:2.4s}
 }
+
+/* Admin record. One row per thing that happened, so a missing item can be
+   traced to who was in the room and whether they had checked in. */
+.logfilters{display:flex; gap:12px; flex-wrap:wrap}
+.logfilters .field{flex:1 1 180px; min-width:0}
+.loglist{display:flex; flex-direction:column; gap:8px}
+.logrow{border:1px solid var(--line-soft); border-radius:6px; padding:12px 14px;
+  background:var(--surface); display:flex; flex-direction:column; gap:4px}
+.logrow p{margin:0}
+.logrow .when{font-family:var(--mono); font-size:.78rem; color:var(--muted)}
 
 /* ---- the light that goes round the Prayer section -----------------------
    Ruth, 10 December 2026, with a picture of what she wanted: a thread of

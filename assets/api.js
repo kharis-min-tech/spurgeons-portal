@@ -156,6 +156,7 @@ const API = (function () {
     book: b => call('POST', '/bookings', b),
     changeBooking: (id, b) => call('PATCH', '/bookings/' + id, b),
     checkIn: (id, b) => call('POST', '/bookings/' + id + '/check-in', b || {}),
+    openRoom: (slug, b) => call('POST', '/rooms/' + encodeURIComponent(slug) + '/open', b || {}),
     release: (id, b) => call('POST', '/bookings/' + id + '/release', b || {}),
     cancelBooking: (id, b) => call('POST', '/bookings/' + id + '/cancel', b || {}),
     approve: (id, b) => call('POST', '/bookings/' + id + '/approve', b || {}),
@@ -191,6 +192,8 @@ const API = (function () {
     editDepartment: (id, d) => call('PATCH', '/departments/' + id, d),
     saveSettings: s => call('PATCH', '/settings', s),
     emails: limit => call('GET', '/emails?limit=' + (limit || 50)),
+    logs: (kind, room) => call('GET', '/logs?kind=' + encodeURIComponent(kind || 'all') +
+      (room ? '&room=' + encodeURIComponent(room) : '')),
 
    
     shareCalendar: scope => call('POST', '/share/calendar', scope || {}),

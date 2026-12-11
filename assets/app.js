@@ -199,6 +199,7 @@ function go(p){
   // The email record lives in the database, so it is fetched when it is
   // looked at rather than carried about.
   if (p === 'mail') refreshEmails().then(render);
+  if (p === 'logs') refreshLogs().then(render);
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
   if (p !== 'calendar') S.calDay = null;
   // Both prayer screens look at the same week, so moving between them keeps
@@ -373,11 +374,21 @@ async function scanConfirm(roomId, code, byAdmin){
   const b = BOOKINGS.find(x => x.room === roomId && x.to > S.now && x.from <= S.now + S.openEarlyMin &&
                                (x.status === 'booked' || x.status === 'released'));
   if (!b){
-    const early = BOOKINGS.find(x => x.room === roomId && x.status === 'booked' && x.from > S.now);
-    toast(early
-      ? 'Too early. Check-in for ' + room.name + ' opens at ' + hhmm(checkInOpensAt(early)) + '.'
-      : 'Nothing is booked in ' + room.name + ' right now, so there is nothing to confirm.', 'bad');
-    return false;
+    if (byAdmin){
+      const early = BOOKINGS.find(x => x.room === roomId && x.status === 'booked' && x.from > S.now);
+      toast(early
+        ? 'Too early. Check-in for ' + room.name + ' opens at ' + hhmm(checkInOpensAt(early)) + '.'
+        : 'Nothing is booked in ' + room.name + ' right now.', 'bad');
+      return false;
+    }
+    const out = await thenRefresh(
+      () => API.openRoom(roomId, { code: code || '' }),
+      taken => taken && taken.already
+        ? room.name + ' is already in use.'
+        : room.name + ' is yours' +
+          (taken && taken.booking ? ' until ' + hhmm(taken.booking.to) + '.' : '.'),
+      'good');
+    return out !== false;
   }
   const wasLate = S.now > b.from + S.graceMin;
   tick();
@@ -1599,6 +1610,8 @@ document.addEventListener('click', e => {
     case 'btn-exportreg': exportRegister(); break;
     case 'btn-camera': startCamera(); break;
     case 'btn-stopcam': stopCamera(); break;
+    case 'btn-typecode': typeCode(); break;
+    case 'btn-saveconfig': saveConfig(); break;
     case 'btn-printcodes': printCodes(null); break;
     case 'btn-keep': saveKeeping({
         request_keep_days: +($('f-keep-request') || {}).value,
@@ -1658,6 +1671,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('change', e => {
+  if (e.target.id === 'f-scanroom'){ S.scanRoom = e.target.value; return; }
   const d = e.target.dataset || {};
   if (d.addphotos){ addPhotos(d.addphotos, e.target.files); e.target.value = ''; return; }
   if (e.target.id === 'f-overnight'){
@@ -1698,6 +1712,12 @@ document.addEventListener('change', e => {
   }
   if (e.target.id === 'r-mark'){ S.reg.mark = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'r-room'){ S.reg.room = e.target.value; S.reg.limit = PAGE; render(); return; }
+  if (e.target.id === 'f-logkind' || e.target.id === 'f-logroom'){
+    S.logKind = ($('f-logkind') && $('f-logkind').value) || 'all';
+    S.logRoom = ($('f-logroom') && $('f-logroom').value) || '';
+    refreshLogs().then(render);
+    return;
+  }
   if (e.target.id === 'f-grace'){
     // The church's settings live in the church's database, not this browser.
     saveKeeping({ grace_minutes: +e.target.value },
@@ -1706,7 +1726,32 @@ document.addEventListener('change', e => {
   }
 });
 
+function saveConfig(){
+  const grace = +($('f-grace') && $('f-grace').value);
+  const early = +($('f-early') && $('f-early').value);
+  API.saveSettings({ grace_minutes: grace, open_early_minutes: early }).then(() => {
+    S.graceMin = grace;
+    S.openEarlyMin = early;
+    armDeadlines();
+    toast('Check-in is set for the whole building.', 'good');
+  }).catch(apiProblem);
+}
+
+function typeCode(){
+  const raw = ($('f-scancode') && $('f-scancode').value || S.scanCode || '').trim();
+  S.scanCode = raw;
+  const pasted = parseScanPayload(raw);
+  if (pasted){ scanConfirm(pasted.room, pasted.code, false); return; }
+  const roomId = ($('f-scanroom') && $('f-scanroom').value) || S.scanRoom || '';
+  S.scanRoom = roomId;
+  const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!roomId){ toast('Choose the room.', 'bad'); return; }
+  if (code.length !== 6){ toast('Type the six letters under the square.', 'bad'); return; }
+  scanConfirm(roomId, code, false);
+}
+
 document.addEventListener('input', e => {
+  if (e.target.id === 'f-scancode'){ S.scanCode = e.target.value; return; }
   if (e.target.id === 'r-q'){ S.reg.q = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'pr-q'){ S.prayQ = e.target.value; S.prayLimit = PAGE; render(); return; }
   if (/^c[0-5]$/.test(e.target.id || '')){
@@ -1726,6 +1771,7 @@ document.addEventListener('keydown', e => {
     if (/^c[0-5]$/.test(e.target.id || '')) $('btn-verify').click();
     if (['f-room','f-dept','f-day'].includes(e.target.id)){ e.preventDefault(); $('btn-check').click(); }
     if (['p-room','p-dept'].includes(e.target.id)){ e.preventDefault(); $('btn-checkplan').click(); }
+    if (e.target.id === 'f-scancode'){ e.preventDefault(); typeCode(); }
   }
 });
 document.addEventListener('submit', e => e.preventDefault());

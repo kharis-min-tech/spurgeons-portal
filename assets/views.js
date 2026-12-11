@@ -30,8 +30,9 @@ const NAVS = {
   admin:  [['prayer','Prayer','Prayer'],['pray','Come and pray'],
            ['calendar','Calendar','The building'],['register','Register'],['rooms','Rooms'],
            ['book','Book a room'],
-           ['requests','Approvals','Decisions'],['codes','Door codes'],
-           ['schedule','Scheduled plans','Setup'],['foyer','Foyer screen']]
+           ['requests','Approvals','Decisions'],['codes','Door codes'],['scan','Check in'],
+           ['schedule','Scheduled plans','Setup'],['foyer','Foyer screen'],
+           ['config','Configurations','Admin'],['logs','Logs']]
 };
 const ICONS = {
   rooms:'M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -52,6 +53,8 @@ const ICONS = {
   overview:'M4 13h6V4H4zM14 20h6v-9h-6zM14 8h6V4h-6zM4 20h6v-4H4z',
   ask:'M12 19v.01M12 16a3 3 0 0 0 1-5.8A3 3 0 0 0 9.3 8M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   calendar:'M8 3v3M16 3v3M3 10h18M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 14h2M14 14h2M8 17h2M14 17h2',
+  config:'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 15a1.7 1.7 0 0 0 .34 1.84l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.84.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.84l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 .4 1.1 1.7 1.7 0 0 0 1 .6 1.7 1.7 0 0 0 1.84-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.26.6.78 1.02 1.4 1.1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.9z',
+  logs:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   /* two hands together */
   pray:'M12 21c-2.2-1.2-4-3.1-4-5.6V9.2a1.2 1.2 0 0 1 2.4 0V12M12 21c2.2-1.2 4-3.1 4-5.6V9.2a1.2 1.2 0 0 0-2.4 0V12M10.4 12V4.2a1.6 1.6 0 0 1 3.2 0V12',
   /* a list of people with a tick */
@@ -69,10 +72,7 @@ const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 function homePage(){ return isAdmin() ? 'calendar' : 'myday'; }
 
 function navFor(){
-  const nav = NAVS[isAdmin() ? 'admin' : 'person'];
-  // Check in is locked until one of your own meetings is open for it — for everybody
-  if (!anyUnlocked()) return nav.filter(n => n[0] !== 'scan');
-  return nav;
+  return NAVS[isAdmin() ? 'admin' : 'person'];
 }
 
 /* ---------- door codes ----------
@@ -402,8 +402,9 @@ function viewScan(){
   const soon = waiting.filter(b => checkInState(b) === 'early').sort((a,b) => a.from - b.from)[0];
 
   return '<div class="stack"><div class="band"><h1>Check in</h1>' +
-    '<p class="sub">Point the camera at the square by the door. That is the only way in — a booking ' +
-    'cannot be checked in from anywhere else.</p></div>' +
+    '<p class="sub">Use the camera, or type the six letters under the square. A booking of yours is checked in. ' +
+    'A free room becomes yours for an hour, or until the next booking. If the grace period ran out ' +
+    'and nobody else has taken it, the code gives it back.</p></div>' +
     (lost
       ? '<div class="note warn"><strong>' + esc(roomById(lost.room).name) + ' went back to free.</strong> ' +
         'Nobody scanned in time. A scan at the door still takes it back, as long as nobody else has it.</div>'
@@ -415,16 +416,30 @@ function viewScan(){
         ? '<div class="note warn"><strong>Not yet.</strong> Check-in for ' + esc(roomById(soon.room).name) +
           ' opens at ' + hhmm(checkInOpensAt(soon)) + ', five minutes before it starts. ' +
           'You will get an email when it does.</div>'
-        : '<div class="note">Nothing of yours is open for check-in right now.</div>') +
+        : '<div class="note">No booking of yours is open. A free room is yours once the code is right.</div>') +
+    '<div class="checkin">' +
     '<div class="card stack">' +
       '<div class="scanwrap" id="scanwrap"><video id="scanvideo" playsinline muted></video>' +
       '<div class="retic"></div><div class="off">Camera off</div></div>' +
-      '<div class="row" style="justify-content:center">' +
+      '<div class="row scanacts">' +
         '<button class="btn" id="btn-camera">Use the camera</button>' +
         '<button class="btn ghost" id="btn-stopcam" hidden>Stop</button></div>' +
-      '<p class="dim" id="scanstate" style="text-align:center">Your browser will ask permission first; ' +
-      'nothing leaves this machine.</p>' +
-    '</div></div>';
+      '<p class="dim" id="scanstate">Your browser will ask permission first. Nothing leaves this machine.</p>' +
+    '</div>' +
+    '<form class="card stack typecode" id="typecode">' +
+      '<span class="eyebrow">Or type the code</span>' +
+      '<label class="field">Room' +
+        '<select id="f-scanroom">' + ROOMS.map(r =>
+          '<option value="' + esc(r.id) + '"' + (r.id === (S.scanRoom || (target && target.room) || '') ? ' selected' : '') + '>' +
+          esc(r.name) + '</option>').join('') +
+        '</select></label>' +
+      '<label class="field">Six letters' +
+        '<input id="f-scancode" autocomplete="off" autocapitalize="characters" spellcheck="false" ' +
+          'maxlength="200" placeholder="Under the square, or paste the link" value="' +
+          esc(S.scanCode || '') + '"></label>' +
+      '<button class="btn" id="btn-typecode" type="submit">Check in with this code</button>' +
+      '<p class="dim">The letters change every minute. If you are standing at the door, what you type is the same as a scan.</p>' +
+    '</form></div></div>';
 }
 
 /* ---------- admin ---------- */
@@ -558,7 +573,8 @@ function viewOneCode(){
 function viewCodes(){
   if (S.openCode) return viewOneCode();
   return '<div class="stack"><div class="dashhead"><div class="band"><h1>Door codes</h1>' +
-    '<p class="muted">One code per room. Press a room to put its code on the screen by itself.</p></div>' +
+    '<p class="muted">One code per room, on the screen by that door. A scan checks a booking in, ' +
+    'takes a free room, or gives a released room back if it is still free.</p></div>' +
     '<span class="spacer"></span>' +
     '<button class="btn" id="btn-printcodes">Print all room codes</button></div>' +
     '<div class="codegrid">' + ROOMS.map(r =>
@@ -572,7 +588,7 @@ function viewCodes(){
     '</div>' +
     '<div class="card stack"><span class="eyebrow">Grace period</span>' +
       '<p class="muted">How long after the start a booking waits for a scan before it is released. ' +
-      'One setting for the whole building.</p>' +
+      'One setting for the whole building. How early a scan is accepted is set under Admin, Configurations.</p>' +
       '<div class="row"><select id="f-grace" style="max-width:240px">' +
         [5,10,15,20,30].map(m => '<option value="' + m + '"' + (m === S.graceMin ? ' selected' : '') + '>' +
         m + ' minutes after the start</option>').join('') + '</select>' +
@@ -602,12 +618,109 @@ function viewCodes(){
 }
 
 
+function viewConfig(){
+  const grace = [5, 10, 15, 20, 30, 45, 60];
+  const early = [0, 5, 10, 15, 30];
+  if (grace.indexOf(S.graceMin) < 0) grace.push(S.graceMin);
+  if (early.indexOf(S.openEarlyMin) < 0) early.push(S.openEarlyMin);
+  const opt = (list, current, tail) => list.map(m =>
+    '<option value="' + m + '"' + (m === current ? ' selected' : '') + '>' +
+    m + ' minutes' + tail + '</option>').join('');
+  return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Configurations</h1>' +
+    '<p class="sub">How check-in works for the whole building. One setting, every room.</p></div>' +
+    '<div class="card stack"><span class="eyebrow">When check-in opens</span>' +
+      '<p class="muted">How long before a booking starts somebody can scan the door. ' +
+      'Earlier than this, the room stays booked and the scan is refused.</p>' +
+      '<label class="field">Opens' +
+        '<select id="f-early">' + opt(early, S.openEarlyMin, ' before the start') + '</select></label></div>' +
+    '<div class="card stack"><span class="eyebrow">Grace period</span>' +
+      '<p class="muted">The latest a booking will wait for somebody to arrive. ' +
+      'If nobody has checked in by then, the room is freed for someone else. ' +
+      'A late scan can still take it back if it is still free.</p>' +
+      '<label class="field">Freed after' +
+        '<select id="f-grace">' + opt(grace, S.graceMin, ' after the start') + '</select></label></div>' +
+    '<button class="btn" id="btn-saveconfig" style="align-self:flex-start">Save</button></div>';
+}
+
+const LOG_WORDS = {
+  'checked-in': 'checked in',
+  'marked-used': 'was marked in use by the office',
+  'released': 'was freed because nobody was there',
+  'handed-back': 'was handed back',
+  'created': 'was booked',
+  'approved': 'was approved',
+  'declined': 'was declined',
+  changed: 'was changed',
+  cancelled: 'was cancelled',
+  'series-created': 'was booked as part of a plan',
+  'series-cancelled': 'had its weekly plan cancelled',
+  waitlisted: 'was waitlisted',
+};
+
+function logWhen(iso){
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso || '');
+  return d.toLocaleString('en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function logChanges(changes){
+  if (!changes || typeof changes !== 'object') return '';
+  return Object.keys(changes).map(k => {
+    const c = changes[k] || {};
+    return k.replace(/_/g, ' ') + ' ' + (c.from ?? '—') + ' → ' + (c.to ?? '—');
+  }).join('; ');
+}
+
+function viewLogs(){
+  const kind = S.logKind || 'all';
+  const room = S.logRoom || '';
+  const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
+  const pill = s => s === 'in use' ? 'free' : s === 'booked' ? 'held' : s === 'freed' ? 'gone' : 'flat';
+  return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Logs</h1>' +
+    '<p class="sub">Who did what, and what the room was doing. For when something has to be traced back — ' +
+    'a missing item, a room that should have been empty, a check-in that did not match the booking.</p></div>' +
+    '<div class="logfilters">' +
+      '<label class="field">Show<select id="f-logkind">' + kinds.map(([v, label]) =>
+        '<option value="' + v + '"' + (v === kind ? ' selected' : '') + '>' + label + '</option>').join('') +
+      '</select></label>' +
+      '<label class="field">Room<select id="f-logroom">' +
+        '<option value="">Every room</option>' +
+        ROOMS.map(r => '<option value="' + esc(r.id) + '"' + (r.id === room ? ' selected' : '') + '>' +
+          esc(r.name) + '</option>').join('') +
+      '</select></label></div>' +
+    (LOGS.length
+      ? '<div class="loglist">' + LOGS.map(e => {
+          const did = LOG_WORDS[e.action] || e.action;
+          const moved = logChanges(e.changes);
+          return '<article class="logrow">' +
+            '<div class="row"><span class="when">' + esc(logWhen(e.at)) + '</span><span class="spacer"></span>' +
+            '<span class="pill ' + pill(e.standing) + '">' + esc(e.standing) + '</span></div>' +
+            '<p><b>' + esc(e.room || 'A booking') + '</b> ' + esc(did) + '.</p>' +
+            '<p class="muted">' + esc(e.who) +
+              (e.email ? ' · ' + esc(e.email) : '') +
+              (e.role && e.role !== 'system' ? ' · ' + esc(e.role) : '') + '</p>' +
+            (e.on ? '<p class="dim">Booking ' + esc(e.on) +
+              (e.from ? ', ' + esc(e.from) + '–' + esc(e.to) : '') +
+              (e.dept ? ' · ' + esc(e.dept) : '') +
+              (e.holder ? ' · held for ' + esc(e.holder) : '') +
+              (e.now ? '. Now: ' + esc(e.now) : '') + '.</p>' : '') +
+            (e.note ? '<p>' + esc(e.note) + '</p>' : '') +
+            (moved ? '<p class="dim">' + esc(moved) + '</p>' : '') +
+          '</article>';
+        }).join('') + '</div>'
+      : '<div class="card plain"><p class="muted">Nothing recorded for that yet.</p></div>') +
+    '</div>';
+}
+
 const VIEWS = {
   invite:viewInvite, ask:viewAsk, calendar:viewCalendar,
   pray:viewPray, prayer:viewPrayer,
   register:viewRegister, myday:viewMyRegister, schedule:viewSchedule,
   rooms:viewRooms, mine:viewMine, book:viewBook, scan:viewScan,
-  requests:viewRequests, codes:viewCodes
+  requests:viewRequests, codes:viewCodes, config:viewConfig, logs:viewLogs
 };
 
 /* ================= the calendar ===========================================
