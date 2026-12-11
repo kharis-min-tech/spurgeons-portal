@@ -491,8 +491,9 @@ ok('only a confirmed one counts as coming', run('prayerComing().length') === 3,
    'waiting and cancelled are not people in the building');
 ok('today has two times on it',             run('prayerOn(TODAY_ISO).length') === 2);
 ok('they come out in time order',           run('prayerOn(TODAY_ISO)[0].from') === 360);
-ok('no room at all reads as a place',
-   run('prayerRoomName(PRAYER[1])') === 'Wherever there is room');
+ok('an old booking with no room still reads',
+   run('prayerRoomName(PRAYER[1])') === 'No room given',
+   'the list no longer offers it, but rows made before 11 December have none');
 ok('a room reads as its name',              run('prayerRoomName(PRAYER[0])') === 'Room 5');
 ok('the total counts people, not bookings', run('prayerTotals(PRAYER).people') === 39,
    '3 + 12 + 24, and not the cancelled one nor the one still waiting');
@@ -501,6 +502,28 @@ ok('and says who could not come',           run('prayerTotals(PRAYER).dropped') 
 ok('hours of prayer are added up',          run('prayerTotals(PRAYER).hours') === 4.5,
    '1 + 2 + 1.5, and four and a half is not five');
 ok('the week is seven days',                run('prayerWeek(TODAY_ISO).length') === 7);
+
+/* A room holds what it holds. Ruth, 11 December: 'imagine if the room is 300
+   and 400 has signed for that room'. Everybody coming counts, answered or
+   not — a seat somebody is waiting on is not a seat going spare. */
+ok('a room knows how full it is',
+   run('prayerRoomLoad("r5", TODAY_ISO, 360, 420).taken') === 3);
+ok('and how many seats that leaves',
+   run('prayerRoomLoad("r5", TODAY_ISO, 360, 420).left') === 12, 'Room 5 seats 15');
+ok('somebody waiting still takes a seat',
+   run('prayerRoomLoad("r5", ' + JSON.stringify(day(2)) + ', 420, 480).taken') === 1,
+   'the office has not answered that one, and the room does not care');
+ok('a time nobody has asked for is empty',
+   run('prayerRoomLoad("r5", TODAY_ISO, 1380, 1440).taken') === 0);
+ok('nearly full says so in words',
+   /Nearly full/.test(run('roomSpaceWords({ room:{name:"Room 5"}, seats:15, taken:13, left:2 })')));
+ok('full says so',
+   /^Full\./.test(run('roomSpaceWords({ room:{name:"Main Hall"}, seats:300, taken:300, left:0 })')));
+ok('and four hundred in a three hundred seat hall says by how much',
+   /Over by 100\. Main Hall holds 300 and 400 are coming\./.test(
+     run('roomSpaceWords({ room:{name:"Main Hall"}, seats:300, taken:400, left:-100 })')));
+ok('an over-full room is coloured as trouble',
+   run('roomSpaceTone({ seats:300, taken:400, left:-100 })') === 'bad');
 
 /* 'Yours' is whose booking it is. 'Mine' is whether this person may read what
    is written on it, which an admin may on everybody's. Running the two
@@ -517,7 +540,7 @@ ok('and it goes by whose it is, not by who may read it',
 as('Joy Mensah', 'leader', 2);
 const prayHTML = run("S.page = 'pray'; viewPray()");
 ok('the form asks the day, the time and the room',
-   /id="pr-day"/.test(prayHTML) && /id="pr-from"/.test(prayHTML) &&
+   /data-praypick/.test(prayHTML) && /id="pr-from"/.test(prayHTML) &&
    /id="pr-room"/.test(prayHTML));
 ok('the phone number box is gone',          !/pr-contact/.test(prayHTML));
 ok('the prayer-for box is gone',            !/pr-focus/.test(prayHTML));
@@ -525,9 +548,25 @@ ok('the first-time tick is gone',           !/pr-first/.test(prayHTML));
 ok('how many of you is gone',               !/pr-many/.test(prayHTML));
 ok('a member gets no calendar',             !/class="cal"/.test(prayHTML),
    'the week of prayer is the office\u2019s screen, not everybody\u2019s');
-ok('the button is the one with the light round it', /class="btn glow"/.test(prayHTML));
-ok('and it says nothing is booked until the office answers',
-   /until the office answers/.test(prayHTML));
+
+/* Ruth, 11 December, on all of these. */
+ok('the moving light is gone from the button', !/btn glow/.test(prayHTML));
+ok('and gone from the menu as well',        !/navsec/.test(run('navHTML(navFor(), 0)')));
+ok('the page says what it is for and no more',
+   /Come and pray at Spurgeons/.test(prayHTML) && /Register now/.test(prayHTML));
+ok('the paragraph about open, lit and warm is gone',
+   !/open, lit and warm/.test(prayHTML));
+ok('and so is the one about nothing being booked',
+   !/until the office answers/.test(prayHTML));
+ok('the day is picked in the portal\u2019s own month, not the browser\u2019s',
+   !/type="date"/.test(prayHTML) && /class="daybtn"/.test(prayHTML));
+ok('and the time is the portal\u2019s own list',
+   !/type="time"/.test(prayHTML) && /<option value="06:00"/.test(prayHTML));
+ok('wherever there is room is off the list',
+   !/Wherever there is room/.test(prayHTML),
+   'a room nobody names cannot be counted against its seats');
+ok('every room on the list says how many it seats',
+   /Room 5 \u00b7 15 seats/.test(prayHTML));
 ok('somebody else\u2019s name is not on her screen',
    !/Esther|Daniel|Mary Thompson/.test(prayHTML));
 ok('she can take her own booking off',      /data-unpray="40"/.test(prayHTML));
@@ -535,8 +574,11 @@ ok('she can take her own booking off',      /data-unpray="40"/.test(prayHTML));
 as('Samuel Boateng', 'admin', 9);
 const officeHTML = run("S.page = 'prayer'; viewPrayer()");
 ok('the office is given the numbers up top',        /class="stats"/.test(officeHTML));
+ok('the \u201Cwaiting for you\u201D tile is gone',     !/waiting for you<\/span>/.test(officeHTML),
+   'what is waiting has a block of its own underneath');
+ok('and so is the Put somebody down button',       !/Put somebody down/.test(officeHTML));
 ok('the running total of everybody ever is there',  /214/.test(officeHTML));
-ok('what is waiting is counted first',              /waiting for you/.test(officeHTML));
+ok('what is waiting has a block of its own',       /Waiting for you/.test(officeHTML));
 ok('and the one waiting is there to be answered',
    /data-prayyes="44"/.test(officeHTML) && /data-prayno="44"/.test(officeHTML));
 ok('with a box for the word that goes with it',     /id="pr-say-44"/.test(officeHTML));
@@ -556,12 +598,13 @@ as('Esther Nwosu', 'member', 8);
 ok('a member\u2019s menu starts with prayer too',        run('navFor()[0][0]') === 'pray');
 ok('and she still lands on her day',                run('homePage()') === 'myday');
 
-/* The light going round the Prayer section of the menu — Ruth, 10 December,
-   with a picture. One panel, and the other groups left as plain headings. */
-ok('Prayer is a panel with the light round it',
-   /<div class="navsec glow"><span class="grp">Prayer<\/span>/.test(run('navHTML(navFor(), 0)')));
-ok('and the other groups are still plain headings',
-   !/navsec/.test(run("navHTML([['calendar','Calendar','The building']], 0)")));
+/* Prayer is the first group and nothing more. It had a panel with a light
+   travelling round it for a day; Ruth, 11 December: "remove the moving
+   effect, i dont like it". Being first is the emphasis. */
+ok('Prayer heads the menu as a plain group',
+   /^<span class="grp">Prayer<\/span><button data-nav="pray/.test(run('navHTML(navFor(), 0)')));
+ok('and nothing in the menu is decorated any more',
+   !/navsec|glow/.test(run('navHTML(navFor(), 0)')));
 
 /* The table arrives in a migration somebody runs by hand. Until it has been
    run, the Hub has to keep working and say so — one missing table must

@@ -53,7 +53,7 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
 
     await t.test('the answer says whether the email actually went', async () => {
       const { body } = await read('POST', '/prayer',
-        { on: sat, from: 930, to: 990 }, token.member);
+        { on: sat, from: 930, to: 990, room: 'hb' }, token.member);
       assert.equal(body.emailed, false,
         'these checks run with nowhere to send from, and the screen must be told so');
       assert.match(body.emailProblem, /nowhere to send email from/,
@@ -77,38 +77,57 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
         'two people praying together is the point of the thing, not a clash');
     });
 
-    await t.test('no room at all is an honest answer', async () => {
-      const { status } = await read('POST', '/prayer',
+    await t.test('a booking with no room is refused', async () => {
+      const { status, body } = await read('POST', '/prayer',
         { on: sat, from: 1260, to: 1320 }, token.member);
-      assert.equal(status, 201, 'wherever there is room');
+      assert.equal(status, 400);
+      assert.match(body.message, /Which room/,
+        'a room nobody names cannot be counted against its seats');
     });
 
-    await t.test('the office puts down somebody who rang up', async () => {
+    await t.test('the office puts down somebody who rang up, by their address', async () => {
       const { status, body } = await read('POST', '/prayer', {
-        on: sat, from: 600, to: 660, name: 'Grace Adeyemi', contact: '07700 900155',
+        on: sat, from: 600, to: 660, room: 'r4', forEmail: 'Grace@Example.com',
       }, token.admin);
       assert.equal(status, 201);
-      assert.equal(body.prayer.name, 'Grace Adeyemi',
-        'it goes down under her name, not under the office’s');
+
+      const [row] = await sql`
+        select p.email from public.prayer_signups s
+          join public.people p on p.id = s.person_id where s.id = ${body.prayer.id}`;
+      assert.equal(row.email, 'grace@example.com',
+        'the booking belongs to her, so the answer goes to her and not to the office');
+    });
+
+    await t.test('nobody but the office may put somebody else down', async () => {
+      const { status } = await read('POST', '/prayer',
+        { on: sat, from: 600, to: 660, room: 'r4', forEmail: 'someone@example.com' },
+        token.member);
+      assert.equal(status, 403);
+    });
+
+    await t.test('and not to an address that is not one', async () => {
+      const { status } = await read('POST', '/prayer',
+        { on: sat, from: 600, to: 660, room: 'r4', forEmail: 'not an address' }, token.admin);
+      assert.equal(status, 400);
     });
 
     await t.test('a day that has gone is refused', async () => {
       const { status, body } = await read('POST', '/prayer',
-        { on: dayShift(today, -1), from: 360, to: 420 }, token.member);
+        { on: dayShift(today, -1), from: 360, to: 420, room: 'r5' }, token.member);
       assert.equal(status, 400);
       assert.match(body.message, /already gone/);
     });
 
     await t.test('a mistyped year does not sit in the office list for ever', async () => {
       const { status, body } = await read('POST', '/prayer',
-        { on: dayShift(today, 500), from: 360, to: 420 }, token.member);
+        { on: dayShift(today, 500), from: 360, to: 420, room: 'r5' }, token.member);
       assert.equal(status, 400);
       assert.match(body.message, /more than a year away/);
     });
 
     await t.test('a finish before a start is refused', async () => {
       const { status } = await read('POST', '/prayer',
-        { on: sat, from: 420, to: 360 }, token.member);
+        { on: sat, from: 420, to: 360, room: 'r5' }, token.member);
       assert.equal(status, 400);
     });
 
@@ -193,7 +212,7 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
 
     await t.test('saying no says why, and they are told', async () => {
       const { body } = await read('POST', '/prayer',
-        { on: sat, from: 840, to: 900 }, token.leader);
+        { on: sat, from: 840, to: 900, room: 'r2' }, token.leader);
       const no = await read('POST', `/prayer/${body.prayer.id}/decline`,
         { note: 'The hall is being rewired that afternoon. Try the Monday?' }, token.admin);
       assert.equal(no.status, 200);
@@ -263,7 +282,8 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
     });
 
     await t.test('somebody who is not signed in gets nothing', async () => {
-      const { status } = await read('POST', '/prayer', { on: sat, from: 360, to: 420 });
+      const { status } = await read('POST', '/prayer',
+        { on: sat, from: 360, to: 420, room: 'r5' });
       assert.equal(status, 401);
     });
 

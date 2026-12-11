@@ -1357,13 +1357,60 @@ function prayerNotOnHTML(){
 }
 
 /* ---------- anybody: come and pray ---------- */
-/* Short on purpose. Ruth, 10 December: the form asks the day, the time, the
-   room and how to reach them, and nothing else. What somebody would like
-   prayer for is not a box on a form to a stranger, and the office can ask if
-   it matters. The week's calendar is the office's screen, not this one. */
+
+/* The day, in the portal's own month grid rather than the one the operating
+   system draws. Ruth, 11 December: the grey Apple date box and the blue
+   Apple clock belong to somebody else's application. */
+function prayDatePickerHTML(selected){
+  const open = dateOf(S.prayMonth || (selected.slice(0, 7) + '-01'));
+  const y = open.getFullYear(), m = open.getMonth();
+  const first = new Date(y, m, 1);
+  const lead = (first.getDay() + 6) % 7;                 // weeks start on Monday
+  const days = new Date(y, m + 1, 0).getDate();
+  const latest = shiftIso(TODAY_ISO, 365);
+
+  let cells = '';
+  for (let i = 0; i < lead; i++) cells += '<span class="pday blank"></span>';
+  for (let d = 1; d <= days; d++){
+    const iso = y + '-' + pad2(m + 1) + '-' + pad2(d);
+    const off = iso < TODAY_ISO || iso > latest;
+    const has = !off && prayerOn(iso).length > 0;
+    cells += '<button class="pday' + (iso === selected ? ' sel' : '') +
+      (iso === TODAY_ISO ? ' today' : '') + (has ? ' has' : '') + '"' +
+      (off ? ' disabled' : ' data-praydate="' + iso + '"') + '>' + d + '</button>';
+  }
+  const prev = isoOf(new Date(y, m - 1, 1)), next = isoOf(new Date(y, m + 1, 1));
+  return '<div class="picker">' +
+    '<div class="pickhead">' +
+      '<button class="btn ghost sm" data-praymonth="' + prev + '"' +
+        (isoOf(new Date(y, m + 1, 0)) < TODAY_ISO ? ' disabled' : '') + '>&lsaquo;</button>' +
+      '<b>' + MONTHS[m] + ' ' + y + '</b>' +
+      '<button class="btn ghost sm" data-praymonth="' + next + '"' +
+        (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + '>&rsaquo;</button>' +
+      '<span class="spacer"></span>' +
+      '<button class="btn ghost sm" data-praydate="' + TODAY_ISO + '">Today</button>' +
+    '</div>' +
+    '<div class="pgrid">' + ['M','T','W','T','F','S','S'].map(d =>
+      '<span class="pdow">' + d + '</span>').join('') + cells + '</div>' +
+    '<p class="dim">A dot means somebody is already praying that day.</p></div>';
+}
+
+/* Quarter hours, all the way round the clock. A church prays at six in the
+   morning and at eleven at night, so neither end is cut off. */
+function timeOptionsHTML(id, value){
+  let out = '';
+  for (let m = 0; m < 24 * 60; m += 15){
+    const v = hhmm(m);
+    out += '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' + v + '</option>';
+  }
+  return '<select id="' + id + '">' + out + '</select>';
+}
+
 function viewPray(){
   if (!PRAYER_READY) return prayerNotOnHTML();
   const f = S.pray;
+  const from = toMin(f.from), to = toMin(f.to);
+  const load = prayerRoomLoad(f.room, f.day, from, Math.max(to, from + 1));
   const mineAhead = myPrayer()
     .filter(s => s.on >= TODAY_ISO && s.status !== 'cancelled')
     .sort((a, b) => (a.on === b.on ? a.from - b.from : a.on < b.on ? -1 : 1));
@@ -1371,48 +1418,65 @@ function viewPray(){
   const result =
       S.prayResult === 'done' && S.prayPost === 'sent'
       ? '<div class="note good"><strong>Thank you \u2014 the office has it.</strong> ' +
-        'We have just emailed you what you asked for. Nothing is confirmed yet: somebody will look ' +
-        'at it and you will get an email either way. Please wait for that before making the ' +
-        'journey.</div>'
+        'We have just emailed you. Somebody will answer, and you will hear either way.</div>'
     : S.prayResult === 'done'
       ? '<div class="note warn"><strong>The office has it \u2014 but the email did not go out.</strong> ' +
-        'Your request is saved and safe; it is the confirmation email that failed. The church office ' +
-        'should be told, because everybody else asking will be getting nothing too.' +
+        'Your request is saved and safe; it is the confirmation that failed.' +
         (S.prayPost && S.prayPost !== 'not sent'
           ? '<br><span class="dim">' + esc(S.prayPost) + '</span>' : '') + '</div>'
     : S.prayResult ? '<div class="note bad"><strong>' + esc(S.prayResult) + '</strong></div>'
     : '';
 
-  return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">Prayer \u00b7 Spurgeons Road</span><h1>Come and pray</h1>' +
-    '<p class="sub">Ask for a time and the office will have the building open, lit and warm, and ' +
-    'somebody here to meet you. You will get an email straight away, and another one when it is ' +
-    'confirmed.</p></div>' + result +
+  return '<div class="stack prayer">' +
+    '<div class="prayhero">' +
+      '<h1>Come and pray at Spurgeons</h1>' +
+      '<p>Register now.</p>' +
+    '</div>' + result +
 
-    '<div class="card stack"><div class="grid-form">' +
-      '<label class="field">Day<input id="pr-day" type="date" min="' + TODAY_ISO + '" value="' +
-        esc(f.day) + '"></label>' +
-      '<label class="field">From<input id="pr-from" type="time" value="' + esc(f.from) + '"></label>' +
-      '<label class="field">Until<input id="pr-to" type="time" value="' + esc(f.to) + '"></label>' +
-      '<label class="field">Where<select id="pr-room">' +
-        '<option value=""' + (f.room ? '' : ' selected') + '>Wherever there is room</option>' +
-        ROOMS.map(r => '<option value="' + esc(r.id) + '"' + (f.room === r.id ? ' selected' : '') +
-          '>' + esc(r.name) + '</option>').join('') + '</select></label>' +
-      /* Somebody rings the office and says they are coming. The office puts
-         them down under their name, not under the office's. */
+    '<div class="card stack prayform">' +
+      '<div class="prayfield">' +
+        '<span class="plabel">Which day</span>' +
+        '<button class="daybtn" data-praypick="1" aria-expanded="' +
+          (S.prayPick ? 'true' : 'false') + '">' +
+          '<b>' + esc(longDate(f.day)) + '</b>' +
+          '<span>' + (f.day === TODAY_ISO ? 'today' : 'change') + '</span></button>' +
+      '</div>' +
+      (S.prayPick ? '<div class="pickwrap">' + prayDatePickerHTML(f.day) + '</div>' : '') +
+
+      '<div class="prayrow2">' +
+        '<div class="prayfield"><span class="plabel">From</span>' +
+          timeOptionsHTML('pr-from', f.from) + '</div>' +
+        '<div class="prayfield"><span class="plabel">Until</span>' +
+          timeOptionsHTML('pr-to', f.to) + '</div>' +
+      '</div>' +
+
+      '<div class="prayfield"><span class="plabel">Which room</span>' +
+        '<select id="pr-room">' +
+        ROOMS.map(r => {
+          const l = prayerRoomLoad(r.id, f.day, from, Math.max(to, from + 1));
+          return '<option value="' + esc(r.id) + '"' + (f.room === r.id ? ' selected' : '') +
+            '>' + esc(r.name) + ' \u00b7 ' + r.seats + ' seats' +
+            (l && l.taken ? ' \u00b7 ' + l.taken + ' coming' : '') + '</option>';
+        }).join('') + '</select>' +
+        (load ? '<span class="pspace ' + roomSpaceTone(load) + '">' +
+          esc(roomSpaceWords(load)) + '</span>' : '') +
+      '</div>' +
+
+      /* The office putting down somebody who rang up. Their address, not
+         their name — so the confirmation goes to them and not to the office. */
       (isAdmin()
-        ? '<label class="field">Whose name<input id="pr-name" maxlength="80" autocomplete="off" ' +
-          'placeholder="' + esc(S.user.name) + '" value="' + esc(f.name || '') + '"></label>'
+        ? '<div class="prayfield"><span class="plabel">Their email</span>' +
+          '<input id="pr-for" type="email" maxlength="160" autocomplete="off" ' +
+          'placeholder="Leave empty to put yourself down" value="' + esc(f.forEmail || '') + '">' +
+          '<span class="dim">Whoever this is gets the emails, not you.</span></div>'
         : '') +
-    '</div>' +
-    '<button class="btn glow" id="btn-pray"><span>' +
-      (isAdmin() ? 'Send it to the office' : 'Ask to come and pray') + '</span></button>' +
-    '<p class="dim">Nothing is booked until the office answers. Your request is seen by the church ' +
-    'office and nobody else.</p></div>' +
 
-    /* yours, with where each one stands */
+      '<div class="row"><button class="btn" id="btn-pray">' +
+        (isAdmin() ? 'Send it to the office' : 'Ask to come and pray') + '</button></div>' +
+    '</div>' +
+
     (mineAhead.length
-      ? '<div class="card stack"><span class="eyebrow">Your prayer bookings</span>' +
+      ? '<div class="card stack"><span class="eyebrow">Your prayer times</span>' +
         '<div class="reqlist">' + mineAhead.map(s => {
           const tone = s.status === 'coming' ? 'free' : s.status === 'declined' ? 'gone' : 'held';
           const word = s.status === 'coming' ? 'Confirmed'
@@ -1481,15 +1545,11 @@ function viewPrayer(){
     ' \u00b7 ' + hhmm(S.now) + '</span><h1>Prayer</h1>' +
     '<p class="sub">Who has asked to come in and pray, so the building is open and somebody ' +
     'is here.</p></div>' +
-    '<span class="spacer"></span><button class="btn ghost" id="btn-exportpray">Export</button>' +
-    '<button class="btn ghost" data-nav="pray">Put somebody down</button></div>' +
+    '<span class="spacer"></span>' +
+    '<button class="btn ghost" id="btn-exportpray">Export</button></div>' +
 
     /* the numbers, up top */
     '<div class="stats">' +
-      (waiting.length
-        ? '<div class="stat watch"><b>' + waiting.length + '</b><span>waiting for you</span>' +
-          '<em>nobody has answered them</em></div>'
-        : '<div class="stat ok"><b>0</b><span>waiting for you</span><em>all answered</em></div>') +
       '<div class="stat"><b>' + week.people + '</b><span>people ' +
         (thisWeek ? 'this week' : 'that week') + '</span>' +
         '<em>' + week.times + ' time' + (week.times === 1 ? '' : 's') + ' confirmed</em></div>' +
@@ -1529,6 +1589,7 @@ function viewPrayer(){
           '</div>').join('') + '</div></div>'
       : '') +
 
+    prayerRoomsHTML(iso) +
     prayerWeekBarHTML(iso) +
     prayerGridHTML(iso) +
 
@@ -1557,6 +1618,50 @@ function viewPrayer(){
           Math.min(PAGE, matched.length - shown.length) + ' more</button></div>' : '') +
     '</div>' +
   '</div>';
+}
+
+/* How full each room is, for the week on screen.
+ *
+ * Ruth, 11 December: 'the room should all be analysed based on the room
+ * capacity and how many booked the room'. A room holds what it holds, and
+ * the office needs to know before the morning rather than after it. Counted
+ * at the busiest hour of the week, because an average hides the morning
+ * everybody turns up to.
+ */
+function prayerRoomsHTML(iso){
+  const days = weekOf(iso);
+  const rows = ROOMS.map(r => {
+    // the worst moment in the week for this room: every start time is tried
+    let worst = null;
+    days.forEach(day => {
+      prayerOn(day).concat(PRAYER.filter(s => s.on === day && s.status === 'waiting'))
+        .filter(s => s.room === r.id)
+        .forEach(s => {
+          const load = prayerRoomLoad(r.id, day, s.from, s.to);
+          if (load && (!worst || load.taken > worst.load.taken)) worst = { day, load, at:s.from };
+        });
+    });
+    return { room:r, worst };
+  });
+  const busy = rows.filter(x => x.worst && x.worst.load.taken > 0);
+  if (!busy.length) return '';
+
+  return '<div class="card stack"><span class="eyebrow">How full the rooms get</span>' +
+    '<div class="roomload">' + busy.map(x => {
+      const l = x.worst.load;
+      const pct = Math.min(100, Math.round((l.taken / l.seats) * 100));
+      const tone = roomSpaceTone(l);
+      return '<div class="rl ' + tone + '">' +
+        '<span class="rlname"><b>' + esc(x.room.name) + '</b>' +
+        '<span>' + esc(shortDate(x.worst.day)) + ' \u00b7 ' + hhmm(x.worst.at) + '</span></span>' +
+        '<span class="rlbar"><i style="width:' + pct + '%"></i></span>' +
+        '<span class="rlnum tnum">' + l.taken + ' / ' + l.seats + '</span>' +
+        '<span class="rlsay">' + esc(roomSpaceWords(l)) + '</span>' +
+      '</div>';
+    }).join('') + '</div>' +
+    '<p class="dim">Counted at the busiest moment of the week for each room, and everybody ' +
+    'coming is counted \u2014 answered or not, because a seat somebody is waiting on is not ' +
+    'a seat going spare.</p></div>';
 }
 
 /* One booking, opened out. Only what was actually filled in: the early form

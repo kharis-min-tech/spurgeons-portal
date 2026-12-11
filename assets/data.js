@@ -32,7 +32,8 @@ const S = {
   // coming in to pray: the form, which week the office is looking at, and
   // which sign-up is open
   pray: { day:'', from:'06:00', to:'07:00', room:'', howMany:1, firstTime:false,
-          focus:'', contact:'', name:'' },
+          focus:'', contact:'', name:'', forEmail:'' },
+  prayPick: false,         // the month grid on the Come and pray form
   prayDay: null,           // which week the prayer list is showing (null = this one)
   prayOpen: null,          // the sign-up whose details are open
   prayShow: 'coming',      // 'coming', 'cancelled' or 'all'
@@ -355,7 +356,51 @@ const prayerOn = iso => prayerComing().filter(s => s.on === iso)
    read everybody's. See prayerFor in api/src/shape.js. */
 const myPrayer = () => PRAYER.filter(s => s.yours);
 const prayerRoomName = s => s.room && roomById(s.room) ? roomById(s.room).name
-                                                       : 'Wherever there is room';
+                                                       : 'No room given';
+
+/* ---------- how full a room is ------------------------------------------
+   Ruth, 11 December: a room holds what it holds. If three hundred seats have
+   four hundred people coming, somebody has to be told before they arrive and
+   stand at the back — and when it is nearly full, the person about to ask
+   should see that while they are asking, not afterwards.
+
+   Everybody whose prayer time overlaps this one counts, whether the office
+   has answered them yet or not: a room does not care which of them has been
+   confirmed, and a seat somebody is waiting on is not a seat going spare. */
+function prayerRoomLoad(roomId, iso, from, to){
+  const room = roomById(roomId);
+  if (!room) return null;
+  const coming = PRAYER.filter(s =>
+    s.room === roomId && s.on === iso &&
+    (s.status === 'coming' || s.status === 'waiting') &&
+    s.from < to && s.to > from);
+  const taken = coming.reduce((n, s) => n + (s.howMany || 1), 0);
+  return { room, seats: room.seats, taken, left: room.seats - taken,
+           waiting: coming.filter(s => s.status === 'waiting').length };
+}
+
+/* The same thing in words, because a number on its own does not tell
+   anybody whether to worry. */
+function roomSpaceWords(load){
+  if (!load) return '';
+  const { seats, taken, left } = load;
+  if (left < 0) return 'Over by ' + (-left) + '. ' + load.room.name + ' holds ' + seats +
+                       ' and ' + taken + ' are coming.';
+  if (left === 0) return 'Full. All ' + seats + ' seats in ' + load.room.name + ' are taken.';
+  if (left === 1) return 'Nearly full \u2014 1 space left in ' + load.room.name + '.';
+  if (left <= 5)  return 'Nearly full \u2014 only ' + left + ' spaces left in ' + load.room.name + '.';
+  if (taken === 0) return load.room.name + ' is empty at that time \u2014 all ' + seats + ' seats.';
+  return left + ' of ' + seats + ' spaces left in ' + load.room.name + '.';
+}
+
+/* free / nearly / full / over — for which colour to use */
+function roomSpaceTone(load){
+  if (!load) return '';
+  if (load.left < 0) return 'bad';
+  if (load.left === 0) return 'bad';
+  if (load.left <= 5) return 'warn';
+  return 'good';
+}
 
 /* The week, for the prayer calendar. Same seven columns as the room one. */
 function prayerWeek(iso){
@@ -916,10 +961,11 @@ function takeBuilding(state){
   if (!S.form.room) { S.form.room = firstRoom; S.form.day = S.dayLabel; }
   if (!S.ask.room)  { S.ask.room = firstRoom;  S.ask.day = S.dayLabel; }
   if (!S.plan.room) { S.plan.room = firstRoom; }
-  // Prayer starts on today and on no room at all, which is the honest
-  // default: most people pray wherever there is room. The day is an ISO date
-  // because the box on the screen is a real date picker, not a typed label.
+  // Prayer starts on today, in the first room the church has. Ruth, 11
+  // December: 'wherever there is room' came off the list, because a room
+  // that nobody named cannot be counted against its seats.
   if (!S.pray.day) S.pray.day = TODAY_ISO;
+  if (!S.pray.room) S.pray.room = firstRoom;
 
   S.problem = null;
 }

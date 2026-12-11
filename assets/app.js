@@ -154,10 +154,9 @@ function render(){
 
 /* The menu, in its groups.
  *
- * It used to be one flat run of labels and buttons, with the group name as a
- * loose heading. Prayer is a section rather than a heading now — Ruth, 10
- * December — so each group is wrapped, and the Prayer one is a dark panel
- * with a light going round the edge of it.
+ * Prayer is the first group rather than a decorated one. It had a panel with
+ * a light travelling round it for a day; Ruth, 11 December: 'remove the
+ * moving effect, i dont like it'. Being first in the list is the emphasis.
  */
 function navHTML(nav, pending){
   const groups = [];
@@ -172,10 +171,7 @@ function navHTML(nav, pending){
       icon(k) + '<span>' + label + '</span>' +
       (k === 'requests' && pending ? '<span class="badge">' + pending + '</span>' : '') +
       '</button>').join('');
-    const head = g.name ? '<span class="grp">' + esc(g.name) + '</span>' : '';
-    return g.name === 'Prayer'
-      ? '<div class="navsec glow">' + head + buttons + '</div>'
-      : head + buttons;
+    return (g.name ? '<span class="grp">' + esc(g.name) + '</span>' : '') + buttons;
   }).join('');
 }
 
@@ -203,7 +199,9 @@ function go(p){
   if (p !== 'calendar') S.calDay = null;
   // Both prayer screens look at the same week, so moving between them keeps
   // it. Leaving prayer altogether puts it back to this week.
-  if (p !== 'pray' && p !== 'prayer'){ S.prayDay = null; S.prayOpen = null; S.prayResult = null; }
+  if (p !== 'pray' && p !== 'prayer'){
+    S.prayDay = null; S.prayOpen = null; S.prayResult = null; S.prayPick = false;
+  }
   if (p !== 'register' && p !== 'calendar') S.pickOpen = false;
   render();
   $('view').focus({ preventScroll:true });
@@ -566,28 +564,28 @@ async function sendAsk(){
  * before a start, and the API says so in words either way.
  */
 function readPray(){
-  S.pray = {
-    day: $('pr-day').value,
+  S.pray = Object.assign({}, S.pray, {
     from: $('pr-from').value,
     to: $('pr-to').value,
     room: $('pr-room').value,
-    // the office only: whose name it goes down under
-    name: $('pr-name') ? ($('pr-name').value || '').trim() : '',
-  };
+    // the office only: whose address it goes down under
+    forEmail: $('pr-for') ? ($('pr-for').value || '').trim() : '',
+  });
   return S.pray;
 }
 
 async function sendPray(){
   const f = readPray();
   if (!f.day){ S.prayResult = 'Which day are you coming?'; render(); return; }
+  if (!f.room){ S.prayResult = 'Which room are you coming to?'; render(); return; }
   if (toMin(f.to) <= toMin(f.from)){
     S.prayResult = 'The finish time has to be after the start time.'; render(); return;
   }
   try {
     const out = await API.pray({
       on: f.day, from: toMin(f.from), to: toMin(f.to),
-      room: f.room || null,
-      ...(f.name ? { name: f.name } : {}),
+      room: f.room,
+      ...(f.forEmail ? { forEmail: f.forEmail } : {}),
     });
     /* The email goes out while they are still looking at the screen, so the
        screen can say whether it really went. A confirmation nobody got is
@@ -598,7 +596,7 @@ async function sendPray(){
     // The day and the time stay — somebody putting down two hours in a week
     // should not retype them. What they wrote about is cleared, because it
     // belonged to that one time.
-    S.pray = Object.assign({}, S.pray, { name:'' });
+    S.pray = Object.assign({}, S.pray, { forEmail:'' });
     S.prayResult = 'done';
     render();
     toast(S.prayPost === 'sent'
@@ -1404,6 +1402,15 @@ document.addEventListener('click', e => {
       if (i >= 0){ const b = LATER.splice(i,1)[0]; toast(b.dept + ' told their request was declined.', 'bad'); render(); } return; }
   if (d.regopen){ S.regOpen = (S.regOpen === +d.regopen) ? null : +d.regopen; render(); return; }
   if (d.prayopen){ S.prayOpen = (S.prayOpen === +d.prayopen) ? null : +d.prayopen; render(); return; }
+  if (d.praypick){ S.prayPick = !S.prayPick; render(); return; }
+  if (d.praymonth){ S.prayMonth = d.praymonth; render(); return; }
+  if (d.praydate){
+    S.pray = Object.assign({}, S.pray, { day:d.praydate });
+    S.prayMonth = d.praydate.slice(0, 7) + '-01';
+    S.prayPick = false; S.prayResult = null;
+    reachDay(d.praydate);
+    render(); return;
+  }
   if (d.prayweek){
     S.prayDay = (d.prayweek === TODAY_ISO) ? null : d.prayweek;
     reachDay(d.prayweek);
@@ -1671,10 +1678,10 @@ document.addEventListener('change', e => {
     if (['f-room','f-dept','f-holder'].includes(e.target.id)) return;   // keep the caret where it is
     render(); return;
   }
-  if (['pr-day','pr-from','pr-to','pr-room','pr-name'].includes(e.target.id)){
+  if (['pr-from','pr-to','pr-room','pr-for'].includes(e.target.id)){
     readPray(); S.prayResult = null;
     // the caret stays where it is in anything somebody is typing into
-    if (e.target.id === 'pr-name') return;
+    if (e.target.id === 'pr-for') return;
     render(); return;
   }
   if (e.target.id === 'pr-show'){ S.prayShow = e.target.value; S.prayLimit = PAGE; render(); return; }

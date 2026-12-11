@@ -20,6 +20,7 @@
 import { json, refuse } from './http.js';
 import { timeOf, minutesOf, isAdmin, prayerFor } from './shape.js';
 import { today as churchDay } from './clock.js';
+import { admit, tidyEmail } from './auth.js';
 import { tellPrayer, tellPrayerOff, tellPrayerYes, tellPrayerNo } from './notify.js';
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -79,20 +80,47 @@ export async function create(sql, request, who, body, env) {
 
   const roomId = await roomIdFor(sql, body.room);
   if (roomId === undefined) return refuse('That is not one of our rooms.');
+  /* A room has to be named. 'Wherever there is room' came off the list on
+     11 December, because a room nobody names cannot be counted against its
+     seats — and the seats are the whole reason the office needs to know. */
+  if (!roomId) return refuse('Which room are you coming to?');
 
   const howMany = Number(body.howMany ?? 1);
   if (!Number.isInteger(howMany) || howMany < 1 || howMany > 500) {
     return refuse('How many of you are coming? One or more.');
   }
 
-  const name = String(body.name || '').trim() || who.name;
+  /* The office putting down somebody who rang up.
+   *
+   * Their address, not their name, so the booking belongs to them: the
+   * confirmation and the answer go to the person who is coming, and it shows
+   * up on their own screen rather than on the office's. An address the church
+   * has never seen gets an account, the same as if they had signed in. */
+  let person = who;
+  if (body.forEmail !== undefined && String(body.forEmail).trim()) {
+    if (!isAdmin(who)) {
+      return refuse('Only the church office can put somebody else down.', 403);
+    }
+    const address = tidyEmail(body.forEmail);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
+      return refuse('That is not an email address.');
+    }
+    const [found] = await sql`
+      select id, name from public.people where lower(email) = ${address}`;
+    person = found || await admit(sql, env, address);
+    if (!person) {
+      return refuse('That address cannot be given an account here.', 403);
+    }
+  }
+
+  const name = String(body.name || '').trim() || person.name;
   if (name.length > 80) return refuse('That name is too long for the list.');
 
   const [made] = await sql`
     insert into public.prayer_signups
       (on_date, starts_at, ends_at, room_id, person_id, name, contact,
        how_many, first_time, focus, status)
-    values (${on}, ${from}, ${to}, ${roomId ?? null}, ${who.id}, ${name},
+    values (${on}, ${from}, ${to}, ${roomId}, ${person.id}, ${name},
             ${String(body.contact || '').trim().slice(0, 120)},
             ${howMany}, ${body.firstTime === true},
             ${String(body.focus || '').trim().slice(0, 1000)}, 'waiting')
