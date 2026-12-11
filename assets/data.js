@@ -35,6 +35,7 @@ const S = {
   pray: { day:'', from:'06:00', to:'07:00', room:'' },
   praySpaces: '',          // how many spaces the last booking left, in words
   saidAboutApi: false,     // the note about which API is answering, said once
+  arriving: null,          // the scan waiting on 'who is at the door?'
   prayPick: false,         // the month grid on the Come and pray form
   prayDay: null,           // which week the prayer list is showing (null = this one)
   prayOpen: null,          // the sign-up whose details are open
@@ -661,9 +662,17 @@ function canSeeScan(b){
   if (isAdmin()) return true;
   return onBooking(b, S.user.name);
 }
-/* Anybody named on the booking may check it in — the booker, the holder of
-   somebody who accepted the invite. Nobody else, invite link or not.        */
-const canCheckIn = b => !!b && !!S.user && (isAdmin() || onBooking(b, S.user.name));
+/* Anybody named on the booking may check it in — the booker, the person it is
+   held for, or somebody who accepted an invite. Nobody else, invite link or
+   not.
+
+   Taken from `mine`, which the API works out and sends. It is the very same
+   test the API applies when the scan arrives, so the button appears exactly
+   when the door will open and never when it will not. Working it out again
+   here from names was how an invited person came to be refused by their own
+   screen for a booking the API would have let them straight into: the screens
+   were never sent the list of who else was on it.                           */
+const canCheckIn = b => !!b && !!S.user && (isAdmin() || b.mine === true);
 
 /* ---- links that carry their own permission ------------------------------
    An invite link, and a shared calendar link. Both are made by the API, from

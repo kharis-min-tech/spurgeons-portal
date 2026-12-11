@@ -414,13 +414,77 @@ async function scanConfirm(roomId, code, byAdmin){
      whether this person is named on the booking, whether the office has
      answered it. The portal says so before the round trip so the usual
      refusals are instant, and the API is what actually decides. */
-  const out = await thenRefresh(
-    () => API.checkIn(b.id, { code: code || '', byHand: byAdmin === true }),
-    byAdmin ? 'Confirmed on their behalf. The entry records that you did it.'
+  return sendCheckIn(b, room, code, byAdmin, wasLate, null);
+}
+
+/* The scan itself, and the one question that sometimes goes with it.
+ *
+ * Ruth, 11 December: "a notification will come up saying 'are you the one
+ * that booked it or someone else', only when the system is unsure or when it
+ * knows its not the same person."
+ *
+ * The API decides when that is, and refuses the scan until it has an answer —
+ * so the question cannot be skipped by anybody calling the API directly, and
+ * the screen does not have to guess. The booker scanning their own booking is
+ * asked nothing at all.
+ */
+async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
+  const said = byAdmin
+    ? 'Confirmed on their behalf. The entry records that you did it.'
+    : arrivedAs === 'somebody-else'
+      ? room.name + ' is open. The record says you opened it for them.'
       : wasLate ? room.name + ' is in use, recorded as a late check-in.'
-                : room.name + ' is in use \u2014 everybody can see that now.',
-    wasLate ? '' : 'good');
-  return out !== false;
+                : room.name + ' is in use \u2014 everybody can see that now.';
+  try {
+    const out = await API.checkIn(b.id, {
+      code: code || '', byHand: byAdmin === true,
+      ...(arrivedAs ? { arrivedAs } : {}),
+    });
+    await refreshBuilding();
+    render();
+    toast(said, wasLate && !arrivedAs ? '' : 'good');
+    return out !== false;
+  } catch (e) {
+    if (e.body && e.body.ask === 'who-arrived'){
+      askWhoArrived(b, room, code, byAdmin, wasLate, e.body);
+      return false;
+    }
+    await refreshBuilding().catch(() => {});
+    render();
+    return apiProblem(e);
+  }
+}
+
+/* Two answers, both of them true for somebody.
+ *
+ * The office books a room in its own name for a group leader, who arrives and
+ * is both the right person and not the booker. And a guest who gets there
+ * first is opening the room for somebody still on their way. The record has
+ * to be able to tell those apart, so it asks rather than assuming.
+ */
+function askWhoArrived(b, room, code, byAdmin, wasLate, asked){
+  const whose = asked.heldFor || asked.bookedBy || 'somebody else';
+  openModal('<h2>Who is at the door?</h2>' +
+    '<p class="muted">' + esc(room.name) + ' was booked by <b>' + esc(asked.bookedBy || 'somebody else') +
+      '</b>' + (asked.heldFor ? ', and held for <b>' + esc(asked.heldFor) + '</b>' : '') +
+      '. We ask because the register should say who actually walked in.</p>' +
+    '<div class="row">' +
+      '<button class="btn" data-arrived="the-booker">This booking is mine</button>' +
+      '<button class="btn ghost" data-arrived="somebody-else">I am here for ' +
+        esc(whose) + '</button>' +
+    '</div>');
+  S.arriving = { id: b.id, room: room.id, code, byAdmin, wasLate };
+}
+
+async function answerWhoArrived(arrivedAs){
+  const a = S.arriving;
+  closeModal();
+  S.arriving = null;
+  if (!a) return false;
+  const b = BOOKINGS.find(x => x.id === a.id);
+  const room = roomById(a.room);
+  if (!b || !room) return false;
+  return sendCheckIn(b, room, a.code, a.byAdmin, a.wasLate, arrivedAs);
 }
 
 function releaseNow(id){
@@ -1535,6 +1599,7 @@ document.addEventListener('click', e => {
   if (d.prayno){ rulePrayer(+d.prayno, 'decline'); return; }
   if (d.unpray){ stopPraying(+d.unpray); return; }
   if (d.praynote){ savePrayerNote(+d.praynote); return; }
+  if (d.arrived){ answerWhoArrived(d.arrived); return; }
   if (d.editroom){ editRoomModal(d.editroom); return; }
   if (d.saveroom){ saveRoomRules(d.saveroom); return; }
   if (d.regdel){ confirmDelete([+d.regdel]); return; }

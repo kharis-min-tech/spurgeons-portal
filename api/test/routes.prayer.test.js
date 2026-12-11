@@ -67,7 +67,19 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
       assert.match(row.subject, /We have your prayer booking request/);
       assert.match(row.body, /Nothing is confirmed yet/);
       assert.match(row.body, /wait for that email before making the journey/,
-        'so nobody stands outside a building nobody has opened');
+        'so nobody makes the journey to a building nobody has opened');
+
+      /* Ruth, 11 December, going through the letter line by line. Four things
+         came out of it, and they are checked here because wording is exactly
+         the kind of thing that creeps back in. */
+      assert.doesNotMatch(row.body, /usually within a day or two/,
+        'the office is not promising how long it will take');
+      assert.doesNotMatch(row.body, /standing outside a building/,
+        'say what to do, not what will go wrong if they do not');
+      assert.doesNotMatch(row.body, /You are getting this because you book rooms/,
+        'somebody who asked to come and pray does not need telling why they were written to');
+      assert.match(row.body, /— Spurgeons Hub, Kharis Ministries/,
+        'but a letter still says who it is from');
     });
 
     await t.test('somebody else asking for the same hour in the same room is fine', async () => {
@@ -365,7 +377,12 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
                                 where prayer_id = ${mine} order by id desc limit 1`;
       assert.match(sent.subject, /Confirmed/);
       assert.match(sent.body, /quarter to six/);
-      assert.match(sent.body, /building will be open/);
+      /* Ruth: out. The Hub does not know that somebody will be there to meet
+         them, and should not say so on the church's behalf. */
+      assert.doesNotMatch(sent.body, /somebody will be there to meet you/);
+      assert.doesNotMatch(sent.body, /nobody is waiting on you/);
+      assert.match(sent.body, /take your name off in the Hub or let the office know\./,
+        'what to do if they cannot come, and nothing after it');
     });
 
     await t.test('and now everybody can see that prayer is happening then', async () => {

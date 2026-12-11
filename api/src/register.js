@@ -86,7 +86,12 @@ export async function csv(sql, request, who) {
      stores and sends stays ISO, and this file is for the church's office. */
   const head = ['Day', 'Room', 'What it is for', 'Branch', 'Booked by', 'Held for',
                 'From', 'Until', 'Finishes next day', 'Mark', 'Checked in at',
-                'Minutes late', 'Marked by hand by', 'Approved by', 'Status',
+                /* Was 'Marked by hand by', which only ever had a name in it when
+                   an admin waved somebody through. It now holds whoever
+                   actually scanned — which is the useful fact, because the
+                   person who opens a room is often not the person who booked
+                   it. How they got in is already in the Mark column. */
+                'Minutes late', 'Checked in by', 'Approved by', 'Status',
                 'Part of a plan', 'Note'];
 
   const body = rows.map(row => {

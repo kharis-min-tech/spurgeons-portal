@@ -113,6 +113,12 @@ const BUILDING = {
     // Somebody else's, later today.
     { id: 4, on: TODAY, room: 'r4', from: 900, to: 960, dept: 'Music', status: 'booked',
       by: null, holder: null, mine: false },
+    /* Somebody else's, running now, and Joy is invited onto it. She did not
+       book it and it is not held for her — she is on the guest list, which
+       the API tells her about and tells nobody else. Whoever gets there
+       first opens the room. */
+    { id: 9, on: TODAY, room: 'main', from: 600, to: 720, dept: 'Prayer', status: 'booked',
+      by: 'Daniel Okoro', holder: null, guests: ['Joy Mensah'], mine: true },
     // Hers, another day this week.
     { id: 5, on: day(3), room: 'hb', from: 1080, to: 1200, dept: 'Youth', status: 'booked',
       by: 'Joy Mensah', holder: null, mine: true },
@@ -182,7 +188,7 @@ ok('today is the day the API said',        run('TODAY_ISO') === TODAY);
 ok('the clock is the church’s',        run('S.now') === 11 * 60 + 5);
 ok('the grace period comes from settings',  run('S.graceMin') === 15);
 ok('five rooms',                            run('ROOMS.length') === 5);
-ok('today’s bookings are separated',   run('BOOKINGS.length') === 4);
+ok('today’s bookings are separated',   run('BOOKINGS.length') === 5);
 ok('the other days are kept apart',         run('LATER.length') === 4);
 ok('a room speaks its short name',          run('roomById("r2").name') === 'Room 2');
 ok('and is kept for nobody in particular',   run('roomById("r4").may') === undefined);
@@ -205,6 +211,17 @@ as('Esther Nwosu', 'member', 8);
 ok('a member sees none',                    run('!canSeeScan(BOOKINGS.find(b=>b.id===1))'));
 
 section('Who may check a room in');
+/* Ruth, 11 December: "people who arrive first before the one who booked it,
+   and their invited, should be able to check in for them." They always could,
+   in the API. The screens never offered it, because the check was worked out
+   again here from names and nobody had sent the names of who else was on a
+   booking. It now goes by `mine`, which the API works out and sends — the
+   very same test the API applies when the scan arrives. */
+ok('somebody invited onto a booking may open it',
+   run('canCheckIn(BOOKINGS.find(b => b.id === 9))') === true,
+   'she is on the guest list, and she got there first');
+ok('and the one who booked it is not needed for that',
+   run('BOOKINGS.find(b => b.id === 9).by') === 'Daniel Okoro');
 as('Joy Mensah', 'leader', 2);
 ok('the booker may',                        run('canCheckIn(BOOKINGS.find(b=>b.id===1))'));
 ok('nobody else may',                       run('!canCheckIn(BOOKINGS.find(b=>b.id===2))'));
@@ -244,9 +261,10 @@ ok('waiting on the office says so',         run('markFor({status:"pending", from
 
 section('A calendar is your own');
 as('Joy Mensah', 'leader', 2);
-ok('a leader sees her own meetings',        run('calendarDay(TODAY_ISO, calendarScope()).length') === 2);
+ok('a leader sees her own meetings',        run('calendarDay(TODAY_ISO, calendarScope()).length') === 3,
+   'two of her own, and one she has been invited onto');
 as('Samuel Boateng', 'admin', 9);
-ok('the office sees the whole building',    run('calendarDay(TODAY_ISO, calendarScope()).length') === 4);
+ok('the office sees the whole building',    run('calendarDay(TODAY_ISO, calendarScope()).length') === 5);
 ok('a shared link never shows a pending ask',
    run('calendarDay(LATER.find(b=>b.id===6).on, {kind:"building"}, true).length') === 0);
 ok('a week is seven days',                  run('calendarWeek({kind:"building"}, false, TODAY_ISO).length') === 7);

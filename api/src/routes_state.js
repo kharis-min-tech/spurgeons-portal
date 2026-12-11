@@ -113,13 +113,21 @@ export async function state(sql, request, who, env) {
              (b.checked_in_at at time zone ${LONDON})::time as checked_in_local,
              r.slug as room_slug, d.name as dept_name, br.name as branch_name,
              p.name as booked_by_name,
-             coalesce(array_agg(g.person_id) filter (where g.person_id is not null), '{}') as guest_ids
+             coalesce(array_agg(g.person_id) filter (where g.person_id is not null), '{}') as guest_ids,
+             /* And their names, not only their numbers.
+                Without these the screens could not tell that somebody was
+                invited onto a booking — so an invited person's own calendar
+                missed it, and the check-in button never appeared for them
+                even though the API would have let them in. */
+             coalesce(array_agg(distinct gp.name) filter (where gp.name is not null), '{}')
+               as guest_names
         from public.bookings b
         join public.rooms r on r.id = b.room_id
         join public.people p on p.id = b.booked_by
         left join public.departments d on d.id = b.department_id
         left join public.branches br on br.id = b.branch_id
         left join public.booking_guests g on g.booking_id = b.id
+        left join public.people gp on gp.id = g.person_id
        where b.on_date between ${from}::date and ${to}::date
          and (b.status <> 'cancelled' or b.series_id is not null)
          -- a booking nobody has approved is not a booking, and is nobody

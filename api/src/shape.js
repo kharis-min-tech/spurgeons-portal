@@ -72,6 +72,10 @@ export function bookingFor(row, who) {
     // Only the people entitled to it are told the name or the scan.
     by: mine ? row.booked_by_name : null,
     holder: mine ? (row.holder || null) : null,
+    /* Who else is named on it. The same rule as the booker's name: the people
+       on the booking, and the office. Everybody else is told the room is
+       taken and no more. */
+    guests: mine ? (row.guest_names || []) : [],
     ...(mine && row.checked_in_at != null
         ? { checkInAt: minutesOf(row.checked_in_local) } : {}),
     ...(row.series_id ? { seriesId: row.series_id, seriesWeek: row.series_week } : {}),

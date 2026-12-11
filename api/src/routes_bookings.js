@@ -297,6 +297,24 @@ export async function rule(sql, request, who, id, decision, body, env) {
  * invite link or not. An admin may mark a room used when the code will not
  * scan, and that is recorded as a different thing from a scan.
  *
+ * Whoever gets there first opens the room.
+ *
+ * Ruth, 11 December: "people who arrive first before the one who booked it,
+ * and their invited, should be able to check in for them." They always could,
+ * here — it was the screens that never offered it, because they were never
+ * told who else was on a booking. What was missing was the record: the room
+ * said it was in use and nothing said who had actually walked in.
+ *
+ * So two things. The person who scanned is written down, every time, not only
+ * when an admin waves somebody through. And when the scanner is not the
+ * person who booked it, they are asked which they are before it counts —
+ * because 'are you the one who booked this, or somebody else' is a question
+ * with two true answers. The office books a room in its own name for a group
+ * leader, who then arrives and is both the right person and not the booker.
+ *
+ * Asked only when it is a real question. The booker scanning their own
+ * booking is asked nothing.
+ *
  * The code itself is checked here, not in the browser. It used to be checked
  * only in the browser, against a code the browser worked out for itself from
  * a string printed in the page source — so the check could be skipped by
@@ -305,12 +323,13 @@ export async function rule(sql, request, who, id, decision, body, env) {
  */
 export async function checkIn(sql, request, who, id, body, env) {
   const [row] = await sql`
-    select b.*, r.slug as room_slug,
+    select b.*, r.slug as room_slug, p.name as booked_by_name,
            coalesce(array_agg(g.person_id) filter (where g.person_id is not null), '{}') as guest_ids
       from public.bookings b
       join public.rooms r on r.id = b.room_id
+      join public.people p on p.id = b.booked_by
       left join public.booking_guests g on g.booking_id = b.id
-     where b.id = ${id} group by b.id, r.slug`;
+     where b.id = ${id} group by b.id, r.slug, p.name`;
   if (!row) return refuse('That booking is not there any more.', 404);
 
   const office = isAdmin(who);
@@ -320,6 +339,27 @@ export async function checkIn(sql, request, who, id, body, env) {
   if (row.status === 'pending') return refuse('The office has not answered that booking yet.', 409);
   if (row.status === 'cancelled') return refuse('That booking was cancelled.', 409);
   if (row.checked_in_at) return json({ ok: true, booking: await readBack(sql, id, who), already: true });
+
+  /* Who is at the door?
+   *
+   * Known to be somebody else — a guest, or the office — or not knowable,
+   * which is the holder matched by name rather than by account. Either way
+   * the answer goes on the record rather than being guessed at. */
+  const theBooker = row.booked_by === who.id;
+  const arrivedAs = String(body.arrivedAs || '').trim();
+  /* The office waving somebody through is not somebody at the door, and is
+     already recorded as its own kind of thing. There is nobody to ask. */
+  const waving = office && body.byHand === true;
+  if (!theBooker && !waving &&
+      arrivedAs !== 'the-booker' && arrivedAs !== 'somebody-else') {
+    return json({
+      ok: false,
+      ask: 'who-arrived',
+      bookedBy: row.booked_by_name || null,
+      heldFor: row.holder || null,
+      message: 'Are you the one who booked this, or are you here for somebody else?',
+    }, 409);
+  }
 
   const [{ open_early_minutes }] = await sql`
     select coalesce((select value from public.settings where key = 'open_early_minutes'), '5')::int
@@ -362,16 +402,30 @@ export async function checkIn(sql, request, who, id, body, env) {
     }
   }
 
+  /* What happened, in a sentence, for the record somebody reads a year later.
+     'The room was in use' is not the same as 'Joy opened it for Daniel'. */
+  const says = [];
+  if (byHand) says.push(String(body.note || '').trim() || 'The code would not scan.');
+  else if (how === 'card') says.push('Printed card.');
+  if (!theBooker && !byHand && arrivedAs) {
+    says.push(arrivedAs === 'the-booker'
+      ? 'Said they are the one the booking is for.'
+      : 'Arrived first and opened the room for ' +
+        (row.booked_by_name || 'whoever booked it') + '.');
+  }
+
   await sql.begin(async sql => {
     await sql`
       update public.bookings
          set status = 'in-use', checked_in_at = now(), checked_in_how = ${how},
-             checked_in_by = ${byHand ? who.id : null}, released_at = null
+             -- who actually walked in, every time. It used to be filled in
+             -- only when an admin waved somebody through, so a room could be
+             -- in use with nothing saying who had opened it.
+             checked_in_by = ${who.id}, released_at = null
        where id = ${id}`;
     await record(sql, {
       bookingId: id, action: byHand ? 'marked-used' : 'checked-in', who,
-      note: byHand ? (String(body.note || '').trim() || 'The code would not scan.')
-                   : (how === 'card' ? 'Printed card.' : null),
+      note: says.length ? says.join(' ') : null,
     });
   });
 

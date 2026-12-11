@@ -13,10 +13,13 @@ import { sendAndRecord } from './mail.js';
 import { minutesOf, dayOf } from './shape.js';
 import { ukLongDay } from './clock.js';
 
-const SIGN_OFF =
-  '\n\n— Spurgeons Hub, Kharis Ministries\n' +
-  'You are getting this because you book rooms. ' +
-  'Change which emails you get on your People entry.';
+/* Ruth, 11 December, on 'You are getting this because you book rooms.
+   Change which emails you get on your People entry': remove that.
+   The church's name stays — a letter should say who it is from. The line
+   about preferences went: it is on every email the Hub has ever sent, it is
+   the first thing the eye lands on under a short message, and somebody who
+   asked to come and pray does not need telling why they were written to. */
+const SIGN_OFF = '\n\n— Spurgeons Hub, Kharis Ministries';
 
 const at = t => String(t).slice(0, 5);
 
@@ -181,9 +184,8 @@ export async function tellPrayer(sql, env, prayerId) {
         `Thank you for asking to come and pray at Spurgeons Road. ` +
         `This is what we have.\n\n` +
         `Nothing is confirmed yet. The church office will look at it and you ` +
-        `will get an email either way, usually within a day or two.\n\n` +
-        `Please wait for that email before making the journey, so that you are ` +
-        `not standing outside a building nobody has opened.\n\n` +
+        `will get an email either way.\n\n` +
+        `Please wait for that email before making the journey.\n\n` +
         `If you need to change or withdraw this, you can do it yourself in the ` +
         `Hub, or reply to this email.` + SIGN_OFF,
       prayerId,
@@ -209,9 +211,8 @@ export async function tellPrayerYes(sql, env, prayerId) {
         `The church office has confirmed your prayer booking. You are expected ` +
         `at the time above.\n\n` +
         (row.decision_note ? `From the office: ${row.decision_note}\n\n` : '') +
-        `The building will be open and somebody will be there to meet you.\n\n` +
         `If you can no longer come, please take your name off in the Hub or let ` +
-        `the office know, so that nobody is waiting on you.` + SIGN_OFF,
+        `the office know.` + SIGN_OFF,
       prayerId,
     });
   } catch (e) {
