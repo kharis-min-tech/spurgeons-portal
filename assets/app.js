@@ -227,7 +227,7 @@ function openScanFromHash(){
   if (!S.user){
     S.pendingScan = { room:roomId, code, at:Date.now() };
     resetSignin(); show('screen-signin');
-    signinMsg('<div class="note"><strong>Sign in to check in to ' + esc(roomById(roomId).name) +
+    signinMsg('<div class="note"><strong>Sign in to check in to ' + esc(roomName(roomId)) +
       '.</strong> You scanned the code by the door; the portal needs to know who you are before it ' +
       'can put the room in use.</div>');
     return true;
@@ -426,14 +426,14 @@ async function scanConfirm(roomId, code, byAdmin){
 function releaseNow(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
   return thenRefresh(() => API.release(id),
-    roomById(b.room).name + ' released. It shows as free to everybody.', 'bad');
+    roomName(b.room) + ' released. It shows as free to everybody.', 'bad');
 }
 
 function cancelBooking(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b) return;
   if (S.bookResult && S.bookResult.b && S.bookResult.b.id === id) S.bookResult = null;
-  const where = roomById(b.room) ? roomById(b.room).name : 'The room';
+  const where = roomById(b.room) ? roomName(b.room) : 'The room';
   return thenRefresh(() => API.cancelBooking(id),
     b.on === TODAY_ISO ? where + ' is free for others at once.'
                        : where + ' on ' + b.when + ' cancelled.', 'good');
@@ -445,7 +445,7 @@ function cancelBooking(id){
 function handBack(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
   return thenRefresh(() => API.release(id, { note: 'Finished early and handed the room back.' }),
-    'Handed back. ' + roomById(b.room).name + ' shows as free straight away.', 'good');
+    'Handed back. ' + roomName(b.room) + ' shows as free straight away.', 'good');
 }
 
 function skipWeek(id){
@@ -796,7 +796,7 @@ function showInviteSignedOut(){
 function acceptInvite(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b || !S.user) return;
-  const room = roomById(b.room) ? roomById(b.room).name : 'the room';
+  const room = roomById(b.room) ? roomName(b.room) : 'the room';
   return thenRefresh(() => API.post('/bookings/' + id + '/accept-invite'),
     'Accepted. You can check ' + room + ' in at the door.', 'good');
 }
@@ -807,7 +807,7 @@ function shareInvite(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b) return;
   const url = inviteUrl(b);
-  const room = roomById(b.room).name;
+  const room = roomName(b.room);
   if (navigator.share){
     navigator.share({
       title: 'You are invited: ' + room + ', ' + hhmm(b.from) + '\u2013' + hhmm(b.to),
@@ -1006,7 +1006,7 @@ function saveBooking(id){
   closeModal();
   return thenRefresh(
     () => API.changeBooking(id, { room, from, to, dept, on: b.on }),
-    'Moved to ' + (roomById(room) ? roomById(room).name : 'the new room') + ', ' +
+    'Moved to ' + (roomName(room) || 'the new room') + ', ' +
     hhmm(from) + '\u2013' + hhmm(to) + '. The old slot is free.', 'good');
 }
 
@@ -1091,7 +1091,7 @@ function confirmDelete(ids){
   if (!rows.length){ toast('Nothing selected.', 'bad'); return; }
   const list = rows.slice(0, 6).map(b =>
     '<div class="dt"><span>' + hhmm(b.from) + '\u2013' + hhmm(b.to) + '</span><b>' +
-    esc(roomById(b.room) ? roomById(b.room).name : b.room) + ' \u00b7 ' + esc(b.dept) +
+    esc(roomById(b.room) ? roomName(b.room) : b.room) + ' \u00b7 ' + esc(b.dept) +
     ' <span class="dim">' + esc(b.by || '') + '</span></b></div>').join('');
   openModal('<h2>Call off ' + rows.length + ' booking' + (rows.length === 1 ? '' : 's') + '?</h2>' +
     '<p class="muted">From ' + esc(longDate(day)) + '. The room goes back to free for anybody. ' +
@@ -1165,7 +1165,7 @@ function exportRegister(){
   const body = rows.map(b => {
     const k = markFor(b);
     const late = (b.checkInAt != null && b.checkInAt > b.from + S.graceMin) ? b.checkInAt - b.from : '';
-    return [ ukDate(b.on || day), roomById(b.room).name, b.dept, b.by, b.holder || '',
+    return [ ukDate(b.on || day), roomName(b.room), b.dept, b.by, b.holder || '',
              hhmm(b.from), hhmm(b.to), MARKS[k].label,
              b.checkInAt != null ? hhmm(b.checkInAt) : '', late, b.approvedBy || '' ];
   });
@@ -1512,7 +1512,7 @@ document.addEventListener('click', e => {
   if (d.adminscan){ const b = BOOKINGS.find(x => x.id === +d.adminscan); if (b) scanConfirm(b.room, null, true); return; }
   if (d.rule){ const parts = d.rule.split(':'); ruleRequest(+parts[1], parts[0]); return; }
   if (d.approvelater){ const b = LATER.find(x => x.id === +d.approvelater); if (b){ b.status = 'booked';
-      toast(roomById(b.room).name + ' approved for ' + b.dept + '.', 'good'); render(); } return; }
+      toast(roomName(b.room) + ' approved for ' + b.dept + '.', 'good'); render(); } return; }
   if (d.declinelater){ const i = LATER.findIndex(x => x.id === +d.declinelater);
       if (i >= 0){ const b = LATER.splice(i,1)[0]; toast(b.dept + ' told their request was declined.', 'bad'); render(); } return; }
   if (d.regopen){ S.regOpen = (S.regOpen === +d.regopen) ? null : +d.regopen; render(); return; }
@@ -1578,7 +1578,7 @@ document.addEventListener('click', e => {
       toast(!canCheckIn(b)
         ? 'That booking is not yours to invite anybody to.'
         : b.status === 'released'
-          ? 'Nobody checked in, so ' + roomById(b.room).name + ' went back to free. There is nothing to ' +
+          ? 'Nobody checked in, so ' + roomName(b.room) + ' went back to free. There is nothing to ' +
             'invite anybody to \u2014 scan at the door to take it back, if it is still free.'
         : checkInState(b) === 'early'
           ? 'Inviting opens at ' + hhmm(checkInOpensAt(b)) + ', five minutes before it starts \u2014 the same ' +
@@ -1905,7 +1905,7 @@ setInterval(() => {
     const left = graceLeft(b);
     if (!b.warned && left <= warnMinutes() * 60 && left > 0){
       b.warned = true;
-      const room = roomById(b.room) ? roomById(b.room).name : 'The room';
+      const room = roomById(b.room) ? roomName(b.room) : 'The room';
       if (S.user && (b.mine || isAdmin()))
         toast(room + ' frees itself in ' + warnMinutes() + ' minutes unless somebody scans.', 'bad');
     }

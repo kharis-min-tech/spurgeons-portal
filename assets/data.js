@@ -113,6 +113,27 @@ let ROOMS = [];                             // the building, from the API
 const needsApproval = () => !isAdmin();
 const roomById = id => ROOMS.find(r => r.id === id);
 
+/* A room's name, for showing.
+ *
+ * A booking outlives its room. The office switches one off, or it is removed,
+ * and the bookings in it stay — the church still has to be able to answer
+ * what happened in that room a year later. The rooms the API sends are only
+ * the active ones, so roomById finds nothing for the others.
+ *
+ * Until 11 December every screen that drew such a booking read `.name` off
+ * nothing, threw, and stopped rendering half way — which looked like the
+ * Calendar and the Register refusing to open at all. Ruth: "i cant access
+ * register and calendar idk why."
+ *
+ * So nothing reads `.name` off a room it has not checked. Anything showing a
+ * room's name comes through here, and a room that has gone shows what it was
+ * called, which is better than a blank and far better than a dead screen. */
+function roomName(id){
+  const r = roomById(id);
+  if (r) return r.name;
+  return id ? String(id) : 'No room';
+}
+
 /* ---- bookings ------------------------------------------------------------
    status: pending | booked | in-use | released | cancelled
    BOOKINGS is today's; LATER is every other day the portal has been told
@@ -368,8 +389,7 @@ const prayerOn = iso => prayerComing().filter(s => s.on === iso)
 /* Your own, which is not the same as the ones you may read: an admin may
    read everybody's. See prayerFor in api/src/shape.js. */
 const myPrayer = () => PRAYER.filter(s => s.yours);
-const prayerRoomName = s => s.room && roomById(s.room) ? roomById(s.room).name
-                                                       : 'No room given';
+const prayerRoomName = s => s.room ? roomName(s.room) : 'No room given';
 
 /* ---------- how full a room is, and whether it is in use at all ----------
    Ruth, 11 December: a room holds what it holds. If three hundred spaces have

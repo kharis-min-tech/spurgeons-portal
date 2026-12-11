@@ -526,6 +526,37 @@ const VIEW = { rooms:'viewRooms', mine:'viewMine', book:'viewBook', scan:'viewSc
   adminrooms:'viewAdminRooms', requests:'viewRequests', codes:'viewCodes',
   calendar:'viewCalendar', register:'viewRegister', myregister:'viewMyRegister',
   schedule:'viewSchedule', ask:'viewAsk', pray:'viewPray', prayer:'viewPrayer' };
+/* A booking whose room is not in the list any more.
+ *
+ * The office switches a room off, or it is removed, and the bookings in it
+ * stay — the church still has to be able to answer what happened in that room
+ * a year later. The API sends only the active rooms, so nothing on a screen
+ * can find that one. Until 11 December every screen that drew such a booking
+ * read a name off nothing, threw, and stopped rendering half way, which is
+ * not an empty screen but a dead one. Ruth: "i cant access register and
+ * calendar idk why." It was the Calendar and the Register.
+ *
+ * So the screens are drawn again with one of these in the week, for every
+ * role, and the whole lot has to survive it. */
+const HAUNTED = { id: 99, on: TODAY, room: 'a-room-that-has-gone', from: 600, to: 660,
+  dept: 'Youth', status: 'booked', by: null, holder: null, mine: false };
+run('LATER.push(' + JSON.stringify({ ...HAUNTED }) + ')');
+run('LATER[LATER.length-1].when = longDate(TODAY_ISO)');
+run('BOOKINGS.push(' + JSON.stringify({ ...HAUNTED, id: 98 }) + ')');
+run('BOOKINGS[BOOKINGS.length-1].when = longDate(TODAY_ISO)');
+run('REQUESTS.push(' + JSON.stringify({ id: 97, on: TODAY, room: 'a-room-that-has-gone',
+  typedRoom: '', from: 900, to: 960, dept: 'Youth', by: 'Joy Mensah', holder: null,
+  detail: 'A meeting in a room that has since gone.', status: 'processing',
+  note: '', ruledBy: null, bookingId: null }) + ')');
+run('REQUESTS[REQUESTS.length-1].when = longDate(TODAY_ISO)');
+
+ok('a room that has gone still has a name to show',
+   run('roomName("a-room-that-has-gone")') === 'a-room-that-has-gone',
+   'what it was called beats a blank, and beats a dead screen');
+ok('a room that is still here reads properly',
+   run('roomName("r5")') === 'Room 5');
+ok('and nothing at all is not a crash',       run('roomName(null)') === 'No room');
+
 for (const [name, role, id] of [['Esther Nwosu','member',8], ['Joy Mensah','leader',2],
                                 ['Samuel Boateng','admin',9], ['Ruth Hilary','owner',1]]) {
   as(name, role, id);
@@ -536,7 +567,8 @@ for (const [name, role, id] of [['Esther Nwosu','member',8], ['Joy Mensah','lead
       if (typeof html === 'string' && html.length) drew++;
     } catch (e) { broke = broke || (s + ': ' + e.message); }
   }
-  ok(role + ' — every screen draws', !broke && drew === SCREENS.length, broke);
+  ok(role + ' — every screen draws, even with a room that has gone',
+     !broke && drew === SCREENS.length, broke);
   try { run('navFor()'); ok(role + ' — the menu builds', true); }
   catch (e) { ok(role + ' — the menu builds', false, e.message); }
 

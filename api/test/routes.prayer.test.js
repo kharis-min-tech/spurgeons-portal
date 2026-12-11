@@ -224,13 +224,14 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
         'the room above was full of people nobody had answered yet, and it was still full');
     });
 
-    await t.test('a time of prayer has a longest', async () => {
-      const { status, body } = await read('POST', '/prayer',
+    /* Ruth, 11 December: "one can pray for more than four hours so dont
+       restrict it." So out of the box there is no longest, and the office's
+       setting is a stop for the day somebody holds a hall until midnight —
+       not something anybody runs into by praying for a morning. */
+    await t.test('nobody is restricted by default', async () => {
+      const { status } = await read('POST', '/prayer',
         { on: mon, from: 360, to: 1080, room: 'main' }, token.member);
-      assert.equal(status, 409);
-      assert.match(body.message, /That is 12 hours/);
-      assert.match(body.message, /longest one booking can be is 4 hours/,
-        'four hours until the office sets its own');
+      assert.equal(status, 201, 'twelve hours, and nothing to stop it');
     });
 
     await t.test('and a shortest, so a slip of the finger is not a booking', async () => {
@@ -240,20 +241,35 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
       assert.match(body.message, /at least 15 minutes/);
     });
 
-    await t.test('the office sets the longest, and it takes effect at once', async () => {
+    await t.test('but the office can set one, and it bites at once', async () => {
       const { status } = await read('PATCH', '/settings',
-        { prayer_max_minutes: 720 }, token.admin);
+        { prayer_max_minutes: 120 }, token.admin);
       assert.equal(status, 200);
-      const again = await read('POST', '/prayer',
-        { on: mon, from: 360, to: 1080, room: 'main' }, token.member);
-      assert.equal(again.status, 201, '12 hours is allowed once the office allows it');
-      await read('PATCH', '/settings', { prayer_max_minutes: 240 }, token.admin);
+
+      const tooLong = await read('POST', '/prayer',
+        { on: mon, from: 780, to: 1020, room: 'hb' }, token.member);
+      assert.equal(tooLong.status, 409);
+      assert.match(tooLong.body.message, /That is 4 hours/);
+      assert.match(tooLong.body.message, /longest one booking can be is 2 hours/);
+
+      const fine = await read('POST', '/prayer',
+        { on: mon, from: 780, to: 900, room: 'hb' }, token.member);
+      assert.equal(fine.status, 201, 'and two hours still goes in');
     });
 
     await t.test('the screens are told what the longest is', async () => {
       const { body } = await read('GET', '/state', null, token.member);
-      assert.equal(body.settings.prayerMaxMin, 240,
+      assert.equal(body.settings.prayerMaxMin, 120,
         'so the form stops offering finishes it would only be refused for');
+    });
+
+    await t.test('and taking the limit off puts everybody back', async () => {
+      await read('PATCH', '/settings', { prayer_max_minutes: 24 * 60 }, token.admin);
+      const { body } = await read('GET', '/state', null, token.member);
+      assert.equal(body.settings.prayerMaxMin, 24 * 60);
+      const { status } = await read('POST', '/prayer',
+        { on: dayShift(today, 11), from: 360, to: 1080, room: 'main' }, token.member);
+      assert.equal(status, 201, 'twelve hours again');
     });
 
     await t.test('moving a booking is checked the same way', async () => {

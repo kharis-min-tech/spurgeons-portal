@@ -305,7 +305,7 @@ function viewMine(){
     html += '<div class="card stack" style="border-color:rgba(245,158,11,.5)">' +
       '<div class="row"><span class="pill held">waiting for your scan</span><span class="spacer"></span>' +
       '<span class="tnum" style="color:var(--held)" data-countdown="' + b.id + '">' + graceLeftText(b) + '</span></div>' +
-      '<h2>' + esc(roomById(b.room).name) + ' · ' + esc(b.dept) + '</h2>' +
+      '<h2>' + esc(roomName(b.room)) + ' · ' + esc(b.dept) + '</h2>' +
       '<p class="muted tnum">' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</p>' +
       '<p class="muted">Scan the code by the door to confirm you are in. If nobody scans within the ' +
       S.graceMin + '-minute grace period, the room goes back to free for somebody else.</p>' +
@@ -320,7 +320,7 @@ function viewMine(){
     html += '<div class="card stack" style="border-color:rgba(52,211,153,.45)">' +
       '<div class="row"><span class="pill free">in use</span><span class="spacer"></span>' +
       '<span class="dim">everybody can see this</span></div>' +
-      '<h2>' + esc(roomById(nowB.room).name) + ' is in use</h2>' +
+      '<h2>' + esc(roomName(nowB.room)) + ' is in use</h2>' +
       '<p class="muted tnum">yours until ' + hhmm(nowB.to) + ' · ' + esc(nowB.dept) + '</p>' +
       (nowB.holder ? '<p class="dim">Holder of the meeting: ' + esc(nowB.holder) + '</p>' : '') +
       '<div class="row"><button class="btn ghost" data-handback="' + nowB.id + '">Finished early? Hand it back</button></div></div>';
@@ -329,7 +329,7 @@ function viewMine(){
   html += '<div class="card stack"><span class="eyebrow">Coming up</span>' +
     (later.length ? '<div class="scroller"><table><tbody>' + later.map(b =>
       '<tr><td class="tnum" style="white-space:nowrap">' + esc(b.when) + '<br>' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</td>' +
-      '<td><b>' + esc(roomById(b.room).name) + '</b><br><span class="dim">' + esc(b.dept) +
+      '<td><b>' + esc(roomName(b.room)) + '</b><br><span class="dim">' + esc(b.dept) +
         (b.holder ? ' · held by ' + esc(b.holder) : '') + '</span></td>' +
       '<td>' + markPill(markFor(b)) +
         (b.repeat ? ' <span class="pill info">weekly</span>' : '') + '</td>' +
@@ -374,7 +374,7 @@ function viewBook(){
     result = '<div class="card stack" style="border-color:' +
       (sent ? 'rgba(245,158,11,.5)' : 'rgba(52,211,153,.45)') + '">' +
       '<span class="pill ' + (sent ? 'held' : 'free') + '">' + (sent ? 'processing' : 'booked') + '</span>' +
-      '<h2>' + esc(roomById(b.room).name) + (sent ? ' is with the office' : ' is yours') + '</h2>' +
+      '<h2>' + esc(roomName(b.room)) + (sent ? ' is with the office' : ' is yours') + '</h2>' +
       '<p class="muted tnum">' + esc(S.bookResult.day) + ', ' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</p>' +
       '<p class="muted">for ' + esc(b.dept) + (b.holder ? ' · held by ' + esc(b.holder) : '') +
       (b.repeat ? ' · repeats weekly' : '') + '</p>' +
@@ -391,7 +391,7 @@ function viewBook(){
       '</div>' + (S.openInvite === b.id ? inviteBlockHTML(b) : '');
   } else if (S.bookResult && S.bookResult.clash){
     const c = S.bookResult.clash;
-    result = '<div class="note bad"><strong>Refused — ' + esc(c.dept) + ' already has ' + esc(roomById(c.room).name) +
+    result = '<div class="note bad"><strong>Refused — ' + esc(c.dept) + ' already has ' + esc(roomName(c.room)) +
       ' from ' + hhmm(c.from) + ' to ' + hhmm(c.to) + '.</strong><br>Pick another time or room. ' +
       'A clash is refused, never flagged — a warning somebody could ignore is not good enough.</div>';
   }
@@ -405,7 +405,7 @@ function viewBook(){
       : 'Six boxes. You are the office, so yours is booked as you make it.') + '</p></div>' + result +
     '<div class="card stack"><div class="grid-form">' +
       '<label class="field">Room<input id="f-room" list="roomlist" autocomplete="off" placeholder="Type or pick a room" value="' +
-        esc(roomById(f.room) ? roomById(f.room).name : f.room) + '"></label>' +
+        esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
       '<label class="field">Day<input id="f-day" type="text" value="' + esc(f.day) + '"></label>' +
       '<label class="field">From<input id="f-from" type="time" value="' + esc(f.from) + '"></label>' +
       '<label class="field">Until<input id="f-to" type="time" value="' + esc(f.to) + '"></label>' +
@@ -436,14 +436,14 @@ function viewScan(){
     'A free room becomes yours for an hour, or until the next booking. If the grace period ran out ' +
     'and nobody else has taken it, the code gives it back.</p></div>' +
     (lost
-      ? '<div class="note warn"><strong>' + esc(roomById(lost.room).name) + ' went back to free.</strong> ' +
+      ? '<div class="note warn"><strong>' + esc(roomName(lost.room)) + ' went back to free.</strong> ' +
         'Nobody scanned in time. A scan at the door still takes it back, as long as nobody else has it.</div>'
       : target
-      ? '<div class="note good"><strong>' + esc(roomById(target.room).name) + ' · ' + esc(target.dept) +
+      ? '<div class="note good"><strong>' + esc(roomName(target.room)) + ' · ' + esc(target.dept) +
         ', ' + hhmm(target.from) + '–' + hhmm(target.to) + '</strong> is open for check-in' +
         (S.now > target.from + S.graceMin ? ' — a scan now is recorded as late.' : '.') + '</div>'
       : soon
-        ? '<div class="note warn"><strong>Not yet.</strong> Check-in for ' + esc(roomById(soon.room).name) +
+        ? '<div class="note warn"><strong>Not yet.</strong> Check-in for ' + esc(roomName(soon.room)) +
           ' opens at ' + hhmm(checkInOpensAt(soon)) + ', five minutes before it starts. ' +
           'You will get an email when it does.</div>'
         : '<div class="note">No booking of yours is open. A free room is yours once the code is right.</div>') +
@@ -518,7 +518,7 @@ function viewRequests(){
     const clash = REQUESTS.find(o => o.id !== q.id && o.status === 'processing' && o.room === q.room &&
                                      o.when === q.when && q.from < o.to && q.to > o.from);
     return '<div class="reqcard">' +
-      '<div class="reqhead"><b>' + esc(roomById(q.room).name) + '</b>' +
+      '<div class="reqhead"><b>' + esc(roomName(q.room)) + '</b>' +
         '<span class="chip">' + esc(q.dept) + '</span>' +
         '<span class="chip">' + esc(q.when) + '</span>' +
         '<span class="chip">' + hhmm(q.from) + '–' + hhmm(q.to) + '</span>' +
@@ -547,7 +547,7 @@ function viewRequests(){
 
     (pendingLater.length ? '<div class="card stack"><span class="eyebrow">Rooms that need approval</span>' +
       pendingLater.map(b => '<div class="row"><span class="dot held"></span><b style="flex:1 1 auto;min-width:0">' +
-        esc(roomById(b.room).name) + ' · ' + esc(b.dept) + '</b><span class="tnum muted">' + esc(b.when) + ', ' +
+        esc(roomName(b.room)) + ' · ' + esc(b.dept) + '</b><span class="tnum muted">' + esc(b.when) + ', ' +
         hhmm(b.from) + '–' + hhmm(b.to) + '</span>' +
         '<button class="btn" data-approvelater="' + b.id + '">Approve</button>' +
         '<button class="btn danger sm" data-declinelater="' + b.id + '">Decline</button></div>').join('') + '</div>' : '') +
@@ -558,7 +558,7 @@ function viewRequests(){
       '<div class="reg">' + waitlist.map((q, i) =>
         '<div class="regrow">' +
         '<span class="rt"><b>' + (i + 1) + '</b>in line</span>' +
-        '<span class="rr"><b>' + esc(roomById(q.room).name) + ' \u00b7 ' + esc(q.dept) + '</b>' +
+        '<span class="rr"><b>' + esc(roomName(q.room)) + ' \u00b7 ' + esc(q.dept) + '</b>' +
         '<span>' + esc(q.when) + ', ' + hhmm(q.from) + '\u2013' + hhmm(q.to) + ' \u00b7 ' + esc(q.by) +
         (q.note ? ' \u00b7 \u201C' + esc(q.note) + '\u201D' : '') + '</span></span>' +
         '<span class="ra"><button class="btn good sm" data-rule="approved:' + q.id + '">Give them the room</button>' +
@@ -568,7 +568,7 @@ function viewRequests(){
     (done.length ? '<div class="card plain stack"><span class="eyebrow">Already answered</span>' +
       '<div class="scroller"><table><thead><tr><th>Room</th><th>When</th><th>Asked by</th><th>Answer</th>' +
       '<th>Note</th></tr></thead><tbody>' +
-      done.map(q => '<tr><td><b>' + esc(roomById(q.room).name) + '</b><br><span class="dim">' + esc(q.dept) + '</span></td>' +
+      done.map(q => '<tr><td><b>' + esc(roomName(q.room)) + '</b><br><span class="dim">' + esc(q.dept) + '</span></td>' +
         '<td class="tnum">' + esc(q.when) + '<br>' + hhmm(q.from) + '–' + hhmm(q.to) + '</td>' +
         '<td class="muted">' + esc(q.by) + '</td><td>' + reqPill(q.status) + '</td>' +
         '<td class="muted">' + (q.note ? esc(q.note) : '—') +
@@ -767,7 +767,6 @@ const VIEWS = {
    What it never carries is a name or a scan, which is the same rule the rest
    of the portal keeps.                                                      */
 function calendarItemHTML(b, pub){
-  const r = roomById(b.room);
   const scan = !pub && canSeeScan(b);
   const running = b.from <= S.now && b.to > S.now && (b.when || S.dayLabel) === S.dayLabel;
   const tone = b.status === 'pending'  ? 'wait'
@@ -783,7 +782,7 @@ function calendarItemHTML(b, pub){
   return '<div class="cev ' + tone + '">' +
     '<span class="cvt tnum">' + hhmm(b.from) + '–' + hhmm(b.to) +
       (say ? '<i>' + say + '</i>' : '') + '</span>' +
-    '<span class="cvr"><b>' + esc(r.name) + '</b>' +
+    '<span class="cvr"><b>' + esc(roomName(b.room)) + '</b>' +
     '<span class="cvw">' + esc(b.dept) + (b.repeat ? ' · weekly' : '') + '</span></span>' +
   '</div>';
 }
@@ -1092,7 +1091,7 @@ function viewRegister(){
           /* the row itself opens it — any booking, whatever its mark */
           '<button class="rbody" data-regopen="' + b.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
             '<span class="rt"><b>' + hhmm(b.from) + '</b>' + hhmm(b.to) + '</span>' +
-            '<span class="rr"><b>' + esc(roomById(b.room).name) + '</b>' +
+            '<span class="rr"><b>' + esc(roomName(b.room)) + '</b>' +
             '<span>' + esc(b.dept) +
             (b.checkInAt != null && (k === 'attended' || k === 'late')
               ? ' · in at ' + hhmm(b.checkInAt) + (mins > S.graceMin ? ', ' + mins + ' min late' : '') : '') +
@@ -1205,9 +1204,9 @@ function viewMyRegister(){
     '<p class="sub">Your bookings today.</p></div>' +
     (notice
       ? (notice.kind === 'open'
-          ? '<div class="note good"><strong>Check-in is open for ' + esc(roomById(notice.b.room).name) +
+          ? '<div class="note good"><strong>Check-in is open for ' + esc(roomName(notice.b.room)) +
             '.</strong> Go to the room and scan the code by the door.</div>'
-          : '<div class="note warn"><strong>' + esc(roomById(notice.b.room).name) +
+          : '<div class="note warn"><strong>' + esc(roomName(notice.b.room)) +
             ' went back to free.</strong> Nobody scanned in time, so anybody can take it. ' +
             'Scan at the door and it is yours again, as long as nobody else has it.</div>')
       : '') +
@@ -1254,7 +1253,7 @@ function viewSchedule(){
     '<div class="card stack"><span class="eyebrow">Set up a plan</span>' +
       '<div class="grid-form">' +
         '<label class="field">Room<input id="p-room" list="roomlist" autocomplete="off" placeholder="Type or pick a room" value="' +
-          esc(roomById(f.room) ? roomById(f.room).name : f.room) + '"></label>' +
+          esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
         '<label class="field">Every<select id="p-weekday">' + WEEKDAYS.map(d =>
           '<option' + (d === f.weekday ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></label>' +
         '<label class="field">From<input id="p-from" type="time" value="' + esc(f.from) + '"></label>' +
@@ -1271,7 +1270,7 @@ function viewSchedule(){
     '<div class="card stack"><span class="eyebrow">' + (isAdmin() ? 'Every plan in the building' : 'Your plans') + '</span>' +
       (mineSeries.length ? mineSeries.map(sr => {
         const occ = seriesOccurrences(sr);
-        const roomName = (roomById(sr.room) && roomById(sr.room).name) || sr.room;
+        const roomName = roomName(sr.room);
         return '<div class="stack" style="gap:10px"><div class="serieshead">' +
           '<b>' + esc(roomName) + ' · ' + esc(sr.dept) + '</b>' +
           '<span class="chip">Every ' + esc(sr.weekday) + '</span>' +
@@ -1353,7 +1352,7 @@ function requestListHTML(list, title){
     '<div class="reqlist">' + list.map(q => {
       const r = REQ[q.status] || REQ.processing;
       return '<div class="reqrow ' + r.tone + '">' +
-        '<span class="rq"><span class="rqtop"><b>' + esc(roomById(q.room).name) + '</b>' +
+        '<span class="rq"><span class="rqtop"><b>' + esc(roomName(q.room)) + '</b>' +
         '<span class="kind">' + esc(q.dept) + '</span></span>' +
         '<span class="meta">' + esc(q.when) + ' \u00b7 ' + hhmm(q.from) + '\u2013' + hhmm(q.to) + '</span>' +
         (q.note ? '<span class="sidenote">\u201C' + esc(q.note) + '\u201D' +
@@ -1375,7 +1374,7 @@ function inviteBlockHTML(b){
   const url = inviteUrl(b);
   const guests = b.guests || [];
   const words = inviteWords(b);
-  const subject = 'You are invited: ' + roomById(b.room).name + ', ' + hhmm(b.from) + '–' + hhmm(b.to);
+  const subject = 'You are invited: ' + roomName(b.room) + ', ' + hhmm(b.from) + '–' + hhmm(b.to);
   return '<div class="card stack"><div class="row"><span class="eyebrow">Invite somebody</span>' +
     '<span class="spacer"></span><span class="dim">' + guests.length + ' accepted</span></div>' +
     '<p class="muted">Anybody you send this to can see the booking and, once they accept, ' +
@@ -1561,7 +1560,7 @@ function prayDatePickerHTML(selected){
     '</div>' +
     '<div class="pgrid">' + ['M','T','W','T','F','S','S'].map(d =>
       '<span class="pdow">' + d + '</span>').join('') + cells + '</div>' +
-    '<p class="dim">Coloured for ' + esc(roomById(f.room) ? roomById(f.room).name : 'the room') +
+    '<p class="dim">Coloured for ' + esc(roomById(f.room) ? roomName(f.room) : 'the room') +
       ' at ' + esc(f.from) + '. ' +
       '<span class="key good">green</span> plenty of space, ' +
       '<span class="key warn">orange</span> filling up, ' +
