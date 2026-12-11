@@ -32,9 +32,9 @@ const S = {
   reg: { q:'', mark:'', room:'', limit:40 },
   // coming in to pray: the form, which week the office is looking at, and
   // which sign-up is open
-  pray: { day:'', from:'06:00', to:'07:00', room:'', howMany:1, firstTime:false,
-          focus:'', contact:'', name:'', forEmail:'' },
+  pray: { day:'', from:'06:00', to:'07:00', room:'' },
   praySpaces: '',          // how many spaces the last booking left, in words
+  saidAboutApi: false,     // the note about which API is answering, said once
   prayPick: false,         // the month grid on the Come and pray form
   prayDay: null,           // which week the prayer list is showing (null = this one)
   prayOpen: null,          // the sign-up whose details are open

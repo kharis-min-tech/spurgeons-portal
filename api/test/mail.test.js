@@ -173,3 +173,49 @@ test('what goes out, and what gets written down',
     execFileSync('dropdb', ['--if-exists', DB]);
   }
 });
+
+/* What a booking email looks like.
+ *
+ * Ruth, 11 December: "make sure the email has the email format." A booking is
+ * three facts that have to be read against each other — the day, the time and
+ * the room — and somebody skimming on a phone should find the time without
+ * reading a paragraph to get to it. So they are rows at the top of the letter,
+ * above the prose, and the plain-text part carries the same rows in the same
+ * order, because some people read their post that way.
+ */
+test('a booking email leads with the booking', async () => {
+  const { letter, plainly } = await import('../src/letter.js');
+  const details = [['Day', 'Saturday 13 December 2026'],
+                   ['Time', '06:00 to 07:30'],
+                   ['Room', 'Main Hall']];
+  const html = letter({}, {
+    heading: 'We have your prayer booking request',
+    lines: ['Thank you for asking to come and pray.', 'Nothing is confirmed yet.'],
+    details,
+  });
+
+  for (const [label, value] of details) {
+    assert.ok(html.includes(label), label + ' should be in the letter');
+    assert.ok(html.includes(value), value + ' should be in the letter');
+  }
+  assert.ok(html.indexOf('Saturday 13 December') < html.indexOf('Nothing is confirmed yet'),
+    'the booking comes before what happens next, which is the order it is read in');
+  assert.ok(html.indexOf('Thank you for asking') < html.indexOf('Saturday 13 December'),
+    'but after the first line, so it is not a wall of facts with no greeting');
+  assert.ok(!/<style|<script|flexbox|display:flex/.test(html),
+    'Outlook renders with Word, which has never heard of any of them');
+
+  const text = plainly({ heading: 'We have your prayer booking request',
+                         lines: ['Thank you for asking to come and pray.'], details });
+  assert.match(text, /Day: Saturday 13 December 2026/);
+  assert.match(text, /Time: 06:00 to 07:30/);
+  assert.match(text, /Room: Main Hall/);
+});
+
+test('and a letter with no facts is unchanged', async () => {
+  const { letter } = await import('../src/letter.js');
+  const html = letter({}, { heading: 'Here is your sign-in code',
+                            lines: ['Type this in.'], panel: '417 206' });
+  assert.ok(html.includes('417 206'), 'the code still gets the big panel');
+  assert.ok(html.includes('Type this in.'));
+});

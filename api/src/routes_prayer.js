@@ -40,7 +40,6 @@
 import { json, refuse } from './http.js';
 import { timeOf, minutesOf, isAdmin, prayerFor, dayOf } from './shape.js';
 import { today as churchDay } from './clock.js';
-import { admit, tidyEmail } from './auth.js';
 import { tellPrayer, tellPrayerOff, tellPrayerYes, tellPrayerNo } from './notify.js';
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -298,28 +297,22 @@ export async function create(sql, request, who, body, env) {
   const check = await mayPray(sql, { roomId, on, from, to, howMany, cap });
   if (check.refusal) return refuse(check.refusal, 409);
 
-  /* The office putting down somebody who rang up.
+  /* Whoever is signed in is whoever is coming.
    *
-   * Their address, not their name, so the booking belongs to them: the
-   * confirmation and the answer go to the person who is coming, and it shows
-   * up on their own screen rather than on the office's. An address the church
-   * has never seen gets an account, the same as if they had signed in. */
-  let person = who;
-  if (body.forEmail !== undefined && String(body.forEmail).trim()) {
-    if (!isAdmin(who)) {
-      return refuse('Only the church office can put somebody else down.', 403);
-    }
-    const address = tidyEmail(body.forEmail);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
-      return refuse('That is not an email address.');
-    }
-    const [found] = await sql`
-      select id, name from public.people where lower(email) = ${address}`;
-    person = found || await admit(sql, env, address);
-    if (!person) {
-      return refuse('That address cannot be given an account here.', 403);
-    }
-  }
+   * Ruth, 11 December: "the same email one used to login should be the same
+   * email to send it to, so this is not needed, it should be automatic."
+   *
+   * The screen used to have a box for somebody else's address, so the office
+   * could put down a person who had rung up. It is gone, and so is the box —
+   * the address is already known, it was typed to get in, and asking for it
+   * again is asking somebody to prove who they already are. One fewer thing
+   * to type wrong, and no way at all to send a stranger's confirmation to the
+   * wrong inbox.
+   *
+   * The office putting somebody else down is a different job. It belongs on
+   * the office's own screen, where it can be done deliberately, and it is not
+   * here until it is built there. */
+  const person = who;
 
   const name = String(body.name || '').trim() || person.name;
   if (name.length > 80) return refuse('That name is too long for the list.');

@@ -331,6 +331,17 @@ function paintQRs(){
 function apiProblem(e){
   S.problem = e.message;
   toast(e.message, 'bad');
+  /* Working on this machine, against an API on this machine, that cannot
+     reach the church's database. The database sits behind port 6543 and a
+     network that blocks that port makes the portal look broken when it is
+     only blocked. Said once, with the way round it. */
+  const where = API.where ? API.where() : null;
+  if (where && where.local && !S.saidAboutApi){
+    S.saidAboutApi = true;
+    toast('That is the API running on this machine. If it cannot reach the ' +
+          'database \u2014 port 6543 is blocked on some networks \u2014 open this page ' +
+          'as ?api=live to use the real one instead.', '');
+  }
   if (e.signedOut){ S.user = null; resetSignin(); show('screen-signin'); }
   return false;
 }
@@ -596,8 +607,6 @@ function readPray(){
     from: $('pr-from').value,
     to: hhmm(to),
     room: $('pr-room').value,
-    // the office only: whose address it goes down under
-    forEmail: $('pr-for') ? ($('pr-for').value || '').trim() : '',
   });
   return S.pray;
 }
@@ -626,10 +635,11 @@ async function sendPray(){
     S.prayResult = roomSpaceWords(look); render(); return;
   }
   try {
+    /* Whoever is signed in is whoever is coming. The address they signed in
+       with is the address the confirmation goes to — there is nothing to
+       ask and nothing to type wrong. */
     const out = await API.pray({
-      on: f.day, from: toMin(f.from), to: toMin(f.to),
-      room: f.room,
-      ...(f.forEmail ? { forEmail: f.forEmail } : {}),
+      on: f.day, from: toMin(f.from), to: toMin(f.to), room: f.room,
     });
     /* The email goes out while they are still looking at the screen, so the
        screen can say whether it really went. A confirmation nobody got is
@@ -642,9 +652,7 @@ async function sendPray(){
     S.praySpaces = (out && out.spaces && out.spaces.words) || '';
     await refreshBuilding();
     // The day and the time stay — somebody putting down two hours in a week
-    // should not retype them. What they wrote about is cleared, because it
-    // belonged to that one time.
-    S.pray = Object.assign({}, S.pray, { forEmail:'' });
+    // should not retype them.
     S.prayResult = 'done';
     render();
     toast((S.prayPost === 'sent'
@@ -1799,10 +1807,8 @@ document.addEventListener('change', e => {
     if (['f-room','f-dept','f-holder'].includes(e.target.id)) return;   // keep the caret where it is
     render(); return;
   }
-  if (['pr-from','pr-to','pr-room','pr-for'].includes(e.target.id)){
+  if (['pr-from','pr-to','pr-room'].includes(e.target.id)){
     readPray(); S.prayResult = null;
-    // the caret stays where it is in anything somebody is typing into
-    if (e.target.id === 'pr-for') return;
     render(); return;
   }
   if (e.target.id === 'pr-show'){ S.prayShow = e.target.value; S.prayLimit = PAGE; render(); return; }

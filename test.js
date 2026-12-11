@@ -64,6 +64,7 @@ const run = src => vm.runInContext(src, ctx);
    nowhere else — 'faded, seethrough-ish, still showing the colours' is a
    promise about app.css, so the checks read app.css. */
 const CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+const API_SRC = fs.readFileSync(path.join(dir, 'api.js'), 'utf8');
 
 /* ------------------------------------------------- a building to check against
    Shaped exactly as the API's /state answer, so these checks are a contract on
@@ -281,6 +282,53 @@ ok('a scanned link is parsed, not trusted', run('JSON.stringify(parseScanPayload
 ok('a card token is the full length',       run('!parseScanPayload("https://x/#scan-r2-carddeadbeef")'));
 ok('and the code goes to the API to check', /code:\s*code|\{ code/.test(asrc));
 run('LINKS = { calendar:{}, invite:{} }');
+
+/* Which API the page talks to.
+   The church's database sits behind port 6543, and a network that blocks that
+   port leaves a local API unable to reach it at all — the portal looks broken
+   when it is only blocked. So localhost can be pointed at the live API, in the
+   address bar, where the choice is visible. */
+section('Which building the page is talking to');
+ok('away from this machine it is always the live one',
+   /return LIVE;/.test(API_SRC) && /onThisMachine/.test(API_SRC));
+/* Run api.js again, as a browser on the church's own address would, and ask
+   it what it decided. A published page must never ask a machine that is not
+   there — whatever is remembered in that browser. */
+const apiAt = (hostname, search, remembered) => {
+  const held = remembered ? { 'kharis-seats-api-choice': remembered } : {};
+  const c = {
+    console, Date, Math, JSON, URL, URLSearchParams, Promise, Error, String, Number,
+    Boolean, Array, Object, setTimeout: fn => fn(), fetch: async () => {},
+    localStorage: {
+      getItem: k => (k in held ? held[k] : null),
+      setItem: (k, v) => { held[k] = String(v); },
+      removeItem: k => { delete held[k]; },
+    },
+    location: { hostname, search: search || '', origin: 'https://x', pathname: '/' },
+  };
+  c.window = c; c.globalThis = c;
+  vm.createContext(c);
+  vm.runInContext(API_SRC, c, { filename: 'api.js' });
+  return vm.runInContext('API.where().base', c);
+};
+ok('and nothing else is ever reachable from a real address',
+   apiAt('spurgeons-portal.itadmin-a94.workers.dev', '?api=local', 'local')
+     === 'https://kharis-seats-api.itadmin-a94.workers.dev',
+   'even asked for, and even remembered, a published page never asks this machine');
+ok('on this machine it is this machine by default',
+   apiAt('localhost', '') === 'http://localhost:8787');
+ok('and ?api=live swaps it there',
+   apiAt('localhost', '?api=live') === 'https://kharis-seats-api.itadmin-a94.workers.dev');
+ok('a browser that remembers live keeps it without the address',
+   apiAt('127.0.0.1', '', 'live') === 'https://kharis-seats-api.itadmin-a94.workers.dev');
+ok('and ?api=local puts it back',
+   apiAt('localhost', '?api=local', 'live') === 'http://localhost:8787');
+ok('storage refusing it is not a crash',
+   /catch \(e\) \{ \/\* a private window, or storage turned off \*\//.test(API_SRC));
+ok('the page can say which one is answering',   typeof run('API.where') === 'function');
+ok('and it says which it picked',
+   run('API.where().base') === 'http://localhost:8787' ||
+   run('API.where().base') === 'https://kharis-seats-api.itadmin-a94.workers.dev');
 
 section('Requests');
 as('Joy Mensah', 'leader', 2);
@@ -780,11 +828,16 @@ run('S.prayResult = "done"; S.prayPost = "sent"; S.praySpaces = "Room 5 \u2014 2
 ok('and after booking it says how many spaces are left',
    /2 more spaces left at that time/.test(run('viewPray()')));
 run('S.prayResult = null; S.prayPost = null; S.praySpaces = ""');
+ok('the their-email box is gone',           !/pr-for/.test(prayHTML),
+   'the address they signed in with is the address it goes to');
 ok('somebody else\u2019s name is not on her screen',
    !/Esther|Daniel|Mary Thompson/.test(prayHTML));
 ok('she can take her own booking off',      /data-unpray="40"/.test(prayHTML));
 
 as('Samuel Boateng', 'admin', 9);
+ok('and not on the office\u2019s screen either',
+   !/pr-for/.test(run("S.page = 'pray'; viewPray()")),
+   'putting somebody else down is a different job, for a screen of its own');
 const officeHTML = run("S.page = 'prayer'; viewPrayer()");
 ok('the office is given the numbers up top',        /class="stats"/.test(officeHTML));
 ok('the \u201Cwaiting for you\u201D tile is gone',     !/waiting for you<\/span>/.test(officeHTML),

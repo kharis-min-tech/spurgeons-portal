@@ -191,6 +191,9 @@ const REFUSALS = {
     'An answer has to say who gave it and when.',
   prayer_declined_says_why:
     'Say why, so they know where they stand.',
+
+  rooms_bookable_by_is_one_of_two:
+    'A room is bookable by anyone or by the office only, and nothing else.',
 };
 
 /* Turn a postgres.js error into something to send back.

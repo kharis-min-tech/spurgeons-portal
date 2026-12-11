@@ -1693,14 +1693,12 @@ function viewPray(){
           : '') +
       '</div>' +
 
-      /* The office putting down somebody who rang up. Their address, not
-         their name — so the confirmation goes to them and not to the office. */
-      (isAdmin()
-        ? '<div class="prayfield"><span class="plabel">Their email</span>' +
-          '<input id="pr-for" type="email" maxlength="160" autocomplete="off" ' +
-          'placeholder="Leave empty to put yourself down" value="' + esc(f.forEmail || '') + '">' +
-          '<span class="dim">Whoever this is gets the emails, not you.</span></div>'
-        : '') +
+      /* No 'their email' box. Ruth, 11 December: "the same email one used to
+         login should be the same email to send it to, so this is not needed,
+         it should be automatic." She is right — the address is already known,
+         it was typed to get in, and asking for it again is asking somebody to
+         prove who they already are. The office putting somebody else down is
+         a different job and belongs on the office's own screen, not here. */
 
       '<div class="row"><button class="btn" id="btn-pray"' +
         (roomTakesPrayer(load) ? '' : ' disabled') + '>' +

@@ -1,14 +1,48 @@
 
 
 const API = (function () {
-  
+
+  const LIVE = 'https://kharis-seats-api.itadmin-a94.workers.dev';
+  const LOCAL = 'http://localhost:8787';
+
+  /* Which API the page is talking to.
+   *
+   * On localhost it is the one running on this machine, which is what you
+   * want while changing it. But the church's database sits behind port 6543,
+   * and a network that blocks that port leaves the local API unable to reach
+   * it at all — the page loads and nothing on it works, which looks like a
+   * broken portal rather than a blocked port.
+   *
+   * So localhost can be pointed at the live API instead: open the page with
+   * ?api=live, and it is remembered until ?api=local puts it back. Nothing is
+   * automatic and nothing is silent — the choice is made in the address bar,
+   * and the footer says which one is answering.
+   *
+   * It is no more dangerous than the usual arrangement: the local API writes
+   * to the live church database too. It is the same building either way.
+   */
+  const WHICH = 'kharis-seats-api-choice';
   const base = (function () {
     const here = (typeof location !== 'undefined' && location.hostname) || '';
-    if (here === 'localhost' || here === '127.0.0.1' || here === '') return 'http://localhost:8787';
-    return 'https://kharis-seats-api.itadmin-a94.workers.dev';
+    const onThisMachine = here === 'localhost' || here === '127.0.0.1' || here === '';
+    if (!onThisMachine) return LIVE;
+
+    let asked = null;
+    try {
+      const q = new URLSearchParams(location.search).get('api');
+      if (q === 'live' || q === 'local') {
+        asked = q;
+        localStorage.setItem(WHICH, q);
+      } else {
+        asked = localStorage.getItem(WHICH);
+      }
+    } catch (e) { /* a private window, or storage turned off */ }
+
+    return asked === 'live' ? LIVE : LOCAL;
   })();
 
   const PASS = 'kharis-seats-pass';
+  const onThisMachine = base === LOCAL;
 
   /* The pass this browser is signed in with. Kept in memory as well, so a
      browser that refuses storage still works for as long as the tab is open
@@ -206,6 +240,10 @@ const API = (function () {
     doorCards: () => call('GET', '/door-cards'),
     printCard: slug => call('POST', '/rooms/' + slug + '/card', {}),
     stopCard: slug => call('DELETE', '/rooms/' + slug + '/card'),
+
+    /* Which building this page is actually talking to. Only ever asked on
+       localhost, where it is a real question. */
+    where: () => ({ base, local: onThisMachine }),
   };
 })();
 

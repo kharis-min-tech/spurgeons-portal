@@ -38,11 +38,23 @@ const logoUrl = env =>
  *   lines     paragraphs, in order
  *   panel     the thing being delivered — a code, a time, a room
  *   footnote  small print under the panel
+ *   details   label-and-value rows — the day, the time, the room
+ *
+ * `panel` and `details` do the same job for different things. A sign-in code
+ * is one short string and wants to be big. A booking is three facts that have
+ * to be read against each other, and a person skimming on a phone should be
+ * able to find the time without reading a paragraph to get to it.
  */
-export function letter(env, { heading, lines = [], panel, footnote }) {
-  const body = lines.map(t =>
-    `<p style="margin:0 0 13px;font-size:15px;line-height:1.6;color:${INK}">${esc(t)}</p>`
-  ).join('');
+export function letter(env, { heading, lines = [], panel, footnote, details }) {
+  const para = t =>
+    `<p style="margin:0 0 13px;font-size:15px;line-height:1.6;color:${INK}">${esc(t)}</p>`;
+  /* With facts to show, the first paragraph goes above them and the rest
+     below: 'here is what we have', the booking, then what happens next. That
+     is the order somebody reads it in. Without facts it is simply the body,
+     as it always was. */
+  const hasFacts = !!(details && details.length);
+  const intro = (hasFacts ? lines.slice(0, 1) : lines).map(para).join('');
+  const rest = (hasFacts ? lines.slice(1) : []).map(para).join('');
 
   /* The code sits between two hairlines rather than in a coloured box, and in
      the same face as the rest of the letter. Monospace at wide tracking fell
@@ -56,6 +68,20 @@ export function letter(env, { heading, lines = [], panel, footnote }) {
                           line-height:1.15;font-variant-numeric:tabular-nums">${esc(panel)}</div>
               ${footnote ? `<div style="margin-top:10px;font-size:13px;color:${MUTED}">${esc(footnote)}</div>` : ''}
             </td></tr>
+          </table>` : '';
+
+  /* The facts of a booking, as rows. Tables and inline styles, like
+     everything else here, because Outlook renders with Word. */
+  const facts = details && details.length ? `
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                 style="margin:18px 0 6px;border-top:1px solid ${LINE};border-bottom:1px solid ${LINE}">
+            ${details.map(([label, value]) => `
+            <tr>
+              <td style="padding:11px 12px 11px 0;font-size:13px;color:${MUTED};
+                         white-space:nowrap;vertical-align:top;width:92px">${esc(label)}</td>
+              <td style="padding:11px 0;font-size:16px;font-weight:600;color:${INK};
+                         line-height:1.4;font-variant-numeric:tabular-nums">${esc(value)}</td>
+            </tr>`).join('')}
           </table>` : '';
 
   return `<!doctype html>
@@ -93,7 +119,9 @@ export function letter(env, { heading, lines = [], panel, footnote }) {
 
         <tr><td style="padding:26px 0 0">
           <h1 style="margin:0 0 14px;font-size:17px;line-height:1.4;font-weight:600;color:${INK}">${esc(heading)}</h1>
-          ${body}
+          ${intro}
+          ${facts}
+          ${rest}
           ${middle}
         </td></tr>
 
@@ -104,10 +132,12 @@ export function letter(env, { heading, lines = [], panel, footnote }) {
 }
 
 /* The same letter, for anybody reading their post as plain text. */
-export function plainly({ heading, lines = [], panel, footnote }) {
+export function plainly({ heading, lines = [], panel, footnote, details }) {
   return [
     'Spurgeons Hub — Kharis Ministries', '',
     heading, '',
+    ...(details && details.length
+      ? [...details.map(([label, value]) => label + ': ' + value), ''] : []),
     ...lines.flatMap(t => [t, '']),
     ...(panel ? [panel, ...(footnote ? [footnote] : []), ''] : []),
   ].join('\n').replace(/\n+$/, '\n');

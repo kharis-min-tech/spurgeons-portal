@@ -123,19 +123,31 @@ export function explainSendFailure(err) {
  * is not sent it, and the row says so rather than vanishing — 'we did not send
  * it, and here is why' is the answer somebody will want.
  */
-export async function sendAndRecord(sql, env, { kind, person, to, subject, text, bookingId, requestId, prayerId }) {
+export async function sendAndRecord(sql, env, { kind, person, to, subject, text, details,
+                                                bookingId, requestId, prayerId }) {
   const address = to || (person && person.email);
   if (!address) throw new Error('An email needs somebody to go to.');
 
   const wanted = !person || person.email_prefs?.[kind] !== false;
-  const dressed = letter(env, { heading: subject, lines: String(text).split(/\n{2,}/) });
-  const out = wanted ? await handOver(env, { to: address, subject, text, html: dressed })
-                     : { sent: false, why: 'turned-off' };
+  /* `details` are the facts of the thing — the day, the time, the room. Given
+     them, the letter sets them out as rows above the body, so somebody
+     skimming on a phone finds the time without reading a paragraph to get to
+     it. The plain-text part gets the same rows, in the same order. */
+  const dressed = letter(env, {
+    heading: subject, lines: String(text).split(/\n{2,}/), details });
+  /* What goes out as the plain-text part, and what is written down, are the
+     same thing — so 'what did we send them' a year later is answerable. */
+  const recorded = details && details.length
+    ? details.map(([label, value]) => label + ': ' + value).join('\n') + '\n\n' + text
+    : text;
+  const out = wanted
+    ? await handOver(env, { to: address, subject, text: recorded, html: dressed })
+    : { sent: false, why: 'turned-off' };
 
   await sql`
     insert into public.emails (kind, to_person, to_email, subject, body,
                                booking_id, request_id, prayer_id, sent_at, suppressed_reason)
-    values (${kind}, ${person?.id ?? null}, ${address}, ${subject}, ${text},
+    values (${kind}, ${person?.id ?? null}, ${address}, ${subject}, ${recorded},
             ${bookingId ?? null}, ${requestId ?? null}, ${prayerId ?? null},
             ${out.sent ? new Date() : null},
             ${out.sent ? null : (out.why === 'turned-off' ? TURNED_OFF

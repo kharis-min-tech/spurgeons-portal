@@ -85,30 +85,31 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
         'a room nobody names cannot be counted against its seats');
     });
 
-    await t.test('the office puts down somebody who rang up, by their address', async () => {
+    /* Ruth, 11 December: "the same email one used to login should be the same
+       email to send it to, so this is not needed, it should be automatic."
+       There was a box for somebody else's address so the office could put down
+       a person who had rung up. It is gone, and the address it would have
+       taken is now ignored — there is no way at all to send a stranger's
+       confirmation to an inbox they did not sign in with. */
+    await t.test('a booking always belongs to whoever is signed in', async () => {
       const { status, body } = await read('POST', '/prayer', {
-        on: sat, from: 600, to: 660, room: 'r4', forEmail: 'Grace@Example.com',
+        on: sat, from: 600, to: 660, room: 'r4', forEmail: 'grace@example.com',
       }, token.admin);
       assert.equal(status, 201);
 
       const [row] = await sql`
         select p.email from public.prayer_signups s
           join public.people p on p.id = s.person_id where s.id = ${body.prayer.id}`;
-      assert.equal(row.email, 'grace@example.com',
-        'the booking belongs to her, so the answer goes to her and not to the office');
+      assert.equal(row.email, 'samuel@kharis.org',
+        'the address they signed in with, and no other');
     });
 
-    await t.test('nobody but the office may put somebody else down', async () => {
-      const { status } = await read('POST', '/prayer',
-        { on: sat, from: 600, to: 660, room: 'r4', forEmail: 'someone@example.com' },
-        token.member);
-      assert.equal(status, 403);
-    });
-
-    await t.test('and not to an address that is not one', async () => {
-      const { status } = await read('POST', '/prayer',
-        { on: sat, from: 600, to: 660, room: 'r4', forEmail: 'not an address' }, token.admin);
-      assert.equal(status, 400);
+    await t.test('and an address sent anyway makes nobody an account', async () => {
+      const [made] = await sql`
+        select count(*)::int as n from public.people
+         where lower(email) = 'grace@example.com'`;
+      assert.equal(made.n, 0,
+        'a box that is gone must not still be a way in through the back');
     });
 
     await t.test('a day that has gone is refused', async () => {

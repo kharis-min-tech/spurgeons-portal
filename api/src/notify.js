@@ -149,10 +149,17 @@ async function prayerDetails(sql, prayerId) {
   return row || null;
 }
 
-/* 'Saturday 13 December 2026, 06:00 to 07:30 — Main Hall' */
-const prayerWhen = row =>
-  `${ukLongDay(dayOf(row.on_date))}, ${at(row.starts_at)} to ${at(row.ends_at)}\n` +
-  `${row.room_name}`;
+/* The same thing as rows, for the top of the letter.
+ *
+ * Ruth, 11 December: "make sure the email has the email format." A booking is
+ * three facts that have to be read against each other, and somebody skimming
+ * on a phone should find the time without reading a paragraph to get to it. */
+const prayerFacts = row => [
+  ['Day', ukLongDay(dayOf(row.on_date))],
+  ['Time', `${at(row.starts_at)} to ${at(row.ends_at)}`],
+  ['Room', row.room_name],
+  ...(row.how_many > 1 ? [['Coming', `${row.how_many} people`]] : []),
+];
 
 /* They have just asked. Nothing is settled yet, and the letter says so
  * rather than letting them read 'thank you' as 'yes'. */
@@ -169,9 +176,10 @@ export async function tellPrayer(sql, env, prayerId) {
       person: { id: row.person_id, name: row.person_name, email: row.email,
                 email_prefs: row.email_prefs },
       subject: 'We have your prayer booking request',
+      details: prayerFacts(row),
       text:
         `Thank you for asking to come and pray at Spurgeons Road. ` +
-        `This is what we have:\n\n${prayerWhen(row)}\n\n` +
+        `This is what we have.\n\n` +
         `Nothing is confirmed yet. The church office will look at it and you ` +
         `will get an email either way, usually within a day or two.\n\n` +
         `Please wait for that email before making the journey, so that you are ` +
@@ -196,10 +204,10 @@ export async function tellPrayerYes(sql, env, prayerId) {
       person: { id: row.person_id, name: row.person_name, email: row.email,
                 email_prefs: row.email_prefs },
       subject: 'Confirmed: your prayer booking at Spurgeons Road',
+      details: prayerFacts(row),
       text:
-        `The church office has confirmed your prayer booking. You are expected:` +
-        `\n\n${prayerWhen(row)}\n\n` +
-        (row.how_many > 1 ? `We have you down as ${row.how_many} people.\n\n` : '') +
+        `The church office has confirmed your prayer booking. You are expected ` +
+        `at the time above.\n\n` +
         (row.decision_note ? `From the office: ${row.decision_note}\n\n` : '') +
         `The building will be open and somebody will be there to meet you.\n\n` +
         `If you can no longer come, please take your name off in the Hub or let ` +
@@ -221,9 +229,10 @@ export async function tellPrayerNo(sql, env, prayerId) {
       person: { id: row.person_id, name: row.person_name, email: row.email,
                 email_prefs: row.email_prefs },
       subject: 'About your prayer booking at Spurgeons Road',
+      details: prayerFacts(row),
       text:
         `Thank you for asking to come and pray. We are sorry — we are not able ` +
-        `to have you at this time:\n\n${prayerWhen(row)}\n\n` +
+        `to have you at that time.\n\n` +
         `${row.decision_note}\n\n` +
         `Please do ask again for another time. You would be very welcome, and ` +
         `the Hub will show you when the building is open.\n\n` +
@@ -252,9 +261,10 @@ export async function tellPrayerOff(sql, env, prayerId) {
       person: { id: row.person_id, name: row.person_name, email: row.email,
                 email_prefs: row.email_prefs },
       subject: 'Your prayer booking has been cancelled',
+      details: prayerFacts(row),
       text:
         `We are sorry — the church office has had to cancel your prayer ` +
-        `booking:\n\n${prayerWhen(row)}\n\n` +
+        `booking.\n\n` +
         (note && note.office_note ? `${note.office_note}\n\n` : '') +
         `Please ask again for another time in the Hub, or ring the office and ` +
         `we will find you one.` + SIGN_OFF,
