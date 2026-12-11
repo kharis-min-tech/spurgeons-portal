@@ -11,7 +11,7 @@
 
 import { withDb, explainRefusal } from './db.js';
 import { json, refuse, corsHeaders, routeOf, tokenFrom } from './http.js';
-import { canSend } from './mail.js';
+import { canSend, TURNED_OFF } from './mail.js';
 import { LONDON, today as churchDay, zoneName, clockChange, minutesNow, hhmm } from './clock.js';
 import { ssoReady, issuerOf } from './sso.js';
 import * as auth from './routes_auth.js';
@@ -337,9 +337,15 @@ async function health(env, ctx) {
      * to report rather than something the portal said. The kind and the
      * reason only — never who it was to, because /health is open. */
     if (!missing.length) {
+      /* An email somebody has turned off is not a failure. It is the Hub
+         doing as it was told, and the demo people have every kind turned off
+         — which used to make /health report that email was broken while
+         sign-in codes were going out perfectly well. Crying wolf about it
+         hides the real thing when it happens. */
       const [bad] = await withDb(env, ctx, sql => sql`
         select kind, suppressed_reason, created_at from public.emails
          where sent_at is null and suppressed_reason is not null
+           and suppressed_reason <> ${TURNED_OFF}
            and created_at > now() - interval '7 days'
          order by id desc limit 1`);
       /* Broken down by kind, because 'email is failing' and 'the prayer
@@ -348,7 +354,9 @@ async function health(env, ctx) {
       const counts = await withDb(env, ctx, sql => sql`
         select kind,
                count(*) filter (where sent_at is not null)::int as sent,
-               count(*) filter (where sent_at is null)::int as failed
+               count(*) filter (where sent_at is null
+                                  and suppressed_reason <> ${TURNED_OFF})::int as failed,
+               count(*) filter (where suppressed_reason = ${TURNED_OFF})::int as off
           from public.emails where created_at > now() - interval '7 days'
          group by kind order by kind`);
       if (bad) {
@@ -357,8 +365,10 @@ async function health(env, ctx) {
       }
       // not a warning on its own — a church with no bookings sends no email
       if (counts.length) {
-        emailWeek = Object.fromEntries(counts.map(r =>
-          [r.kind, r.failed ? `${r.sent} sent, ${r.failed} not` : `${r.sent} sent`]));
+        emailWeek = Object.fromEntries(counts.map(r => [r.kind,
+          `${r.sent} sent` +
+          (r.failed ? `, ${r.failed} failed` : '') +
+          (r.off ? `, ${r.off} turned off` : '')]));
       }
     }
 

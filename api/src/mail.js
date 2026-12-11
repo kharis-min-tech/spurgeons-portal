@@ -39,6 +39,17 @@ import { CODE_LIFE_MINUTES } from './auth.js';
 /* Is there anything to send with? */
 export const canSend = env => Boolean(env.EMAIL && env.SEATS_MAIL_FROM);
 
+/* Why an email in the outbox never went.
+ *
+ * TURNED_OFF is somebody's own choice and is not a failure — /health reads
+ * this very constant to decide whether to say email is broken, so the two
+ * cannot drift into disagreeing. The demo people have every kind turned off,
+ * which used to make the Hub report that its email was failing when it was
+ * doing exactly as it was told.
+ */
+export const TURNED_OFF = 'They have turned this kind of email off.';
+export const NO_PROVIDER = 'The portal has nowhere to send email from yet.';
+
 /* Who the email is from, as it appears in somebody's inbox.
  *
  * A name as well as an address, because 'Spurgeons Hub' in the sender column
@@ -127,10 +138,8 @@ export async function sendAndRecord(sql, env, { kind, person, to, subject, text,
     values (${kind}, ${person?.id ?? null}, ${address}, ${subject}, ${text},
             ${bookingId ?? null}, ${requestId ?? null}, ${prayerId ?? null},
             ${out.sent ? new Date() : null},
-            ${out.sent ? null : (out.why === 'turned-off'
-               ? 'They have turned this kind of email off.'
-               : out.why === 'no-provider'
-               ? 'The portal has nowhere to send email from yet.'
+            ${out.sent ? null : (out.why === 'turned-off' ? TURNED_OFF
+               : out.why === 'no-provider' ? NO_PROVIDER
                : out.detail || 'The email was refused.')})`;
 
   return out;
@@ -186,8 +195,7 @@ export async function sendCode(sql, env, person, code) {
             ${'The code itself is deliberately not kept. It lasts ' +
               CODE_LIFE_MINUTES + ' minutes and one use.'},
             ${out.sent ? new Date() : null},
-            ${out.sent ? null : (out.why === 'no-provider'
-               ? 'The portal has nowhere to send email from yet.'
+            ${out.sent ? null : (out.why === 'no-provider' ? NO_PROVIDER
                : out.detail || 'The email was refused.')})`;
 
   const showing = env.SEATS_SHOW_CODES === 'yes';
