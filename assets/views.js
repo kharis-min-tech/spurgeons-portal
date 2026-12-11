@@ -1904,23 +1904,6 @@ function viewPrayer(){
 
     /* Ruth, 11 December: the slots have to be managed. The office manages
        them, so the number is here and not in anybody's code. */
-    '<div class="card stack"><span class="eyebrow">How long one booking may be</span>' +
-      '<p class="muted">The longest anybody may put themselves down for in one go. ' +
-      'It starts at no limit, because people do pray for longer than an afternoon. ' +
-      'Set one only if you find a room being held all day \u2014 and whoever wants longer ' +
-      'can still ring, and you can put them down for as long as you like.</p>' +
-      '<div class="row"><select id="f-praymax" style="max-width:260px">' +
-        [60, 120, 180, 240, 360, 480, 720, 24 * 60].concat(
-          [60, 120, 180, 240, 360, 480, 720, 24 * 60].indexOf(S.prayMaxMin) < 0
-            ? [S.prayMaxMin] : [])
-          .sort((a, b) => a - b)
-          .map(m => '<option value="' + m + '"' + (m === S.prayMaxMin ? ' selected' : '') +
-            '>' + (m >= 24 * 60 ? 'No limit \u2014 as long as they like'
-                                : esc(spanWords(m))) + '</option>').join('') + '</select>' +
-        '<button class="btn" id="btn-praymax">Save</button></div>' +
-      '<p class="dim">It applies to what anybody asks for from now on. Nothing already ' +
-      'down is changed.</p>' +
-    '</div>' +
   '</div>';
 }
 

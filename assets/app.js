@@ -1732,13 +1732,6 @@ document.addEventListener('click', e => {
       }, 'Saved. The church keeps an answered request for ' +
          (+$('f-keep-request').value) + ' days and the register for ' +
          (+$('f-keep-register').value) + '.'); break;
-    case 'btn-praymax': {
-        const m = +($('f-praymax') || {}).value;
-        saveKeeping({ prayer_max_minutes: m },
-          'Saved. The longest anybody may put themselves down for is now ' +
-          spanWords(m) + '.');
-        break;
-      }
     case 'btn-addroom': addRoomModal(); break;
     case 'btn-reset':
       openModal('<h2>Start the sample day again?</h2>' +

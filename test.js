@@ -873,12 +873,13 @@ ok('and only the one it happened to is in the card',
    })(),
    'sign-up 42 and nobody else');
 
-/* Ruth: the slots have to be managed — so the office manages them. */
-ok('the office sets how long one booking may be',
-   /id="f-praymax"/.test(officeHTML) && /id="btn-praymax"/.test(officeHTML));
-ok('and it starts at no limit',
-   /<option value="1440" selected>No limit/.test(officeHTML),
-   'a church that wants one can set it; nobody is restricted until they do');
+/* Ruth, 11 December: "one can pray for more than four hours so dont restrict
+   it", and then the box for setting a limit went too. Nobody is restricted
+   and there is nothing on the screen suggesting they might be. */
+ok('there is no box for limiting how long anybody may pray',
+   !/f-praymax/.test(officeHTML) && !/btn-praymax/.test(officeHTML));
+ok('and the screen says nothing about a longest',
+   !/How long one booking may be/.test(officeHTML));
 
 /* A room has its own rules now, and they show.
    Ruth, 11 December: "put a anyone section and make it work !! dont just
