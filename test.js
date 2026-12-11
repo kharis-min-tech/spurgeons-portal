@@ -492,7 +492,7 @@ ok('only a confirmed one counts as coming', run('prayerComing().length') === 3,
 ok('today has two times on it',             run('prayerOn(TODAY_ISO).length') === 2);
 ok('they come out in time order',           run('prayerOn(TODAY_ISO)[0].from') === 360);
 ok('no room at all reads as a place',
-   run('prayerRoomName(PRAYER[1])') === 'Wherever there is room');
+   run('prayerRoomName(PRAYER[1])') === 'No preference');
 ok('a room reads as its name',              run('prayerRoomName(PRAYER[0])') === 'Room 5');
 ok('the total counts people, not bookings', run('prayerTotals(PRAYER).people') === 39,
    '3 + 12 + 24, and not the cancelled one nor the one still waiting');

@@ -110,7 +110,7 @@ export async function state(sql, request, who, env) {
         left join public.branches br on br.id = b.branch_id
         left join public.booking_guests g on g.booking_id = b.id
        where b.on_date between ${from}::date and ${to}::date
-         and b.status <> 'cancelled'
+         and (b.status <> 'cancelled' or b.series_id is not null)
          -- a booking nobody has approved is not a booking, and is nobody
          -- else's business until it is
          and (b.status <> 'pending' or ${admin} or b.booked_by = ${who.id}

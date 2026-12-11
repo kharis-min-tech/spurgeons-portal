@@ -23,16 +23,16 @@
  * on a form nobody asked for would be the Hub nagging; see homePage().
  */
 const NAVS = {
-  person: [['pray','Come and pray','Prayer'],
+  person: [['pray','Book a time to pray','Prayer'],
            ['myday','My day','Mine'],['calendar','My calendar'],['mine','My bookings'],
            ['book','Request a room'],['schedule','Scheduled plan'],['scan','Check in'],
            ['rooms','Rooms','Rooms']],
-  admin:  [['prayer','Prayer','Prayer'],['pray','Come and pray'],
+  admin:  [['prayer','Prayer','Prayer'],['pray','Book a time to pray'],
            ['calendar','Calendar','The building'],['register','Register'],['rooms','Rooms'],
            ['book','Book a room'],
            ['requests','Approvals','Decisions'],['codes','Door codes'],['scan','Check in'],
-           ['schedule','Scheduled plans','Setup'],['foyer','Foyer screen'],
-           ['config','Configurations','Admin'],['logs','Logs']]
+           ['foyer','Foyer screen','Setup'],
+           ['config','Configurations','Admin'],['schedule','Scheduled bookings'],['logs','Logs']]
 };
 const ICONS = {
   rooms:'M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -242,7 +242,8 @@ function viewRooms(){
         '<span class="an"><b>' + esc(r.name) + '</b>' +
         '<span class="cap">Up to ' + r.seats + ' people</span></span>' +
         '<span class="when ' + (isFree ? 'isfree' : 'isheld') + '">' + when + '</span>' +
-        '<button class="btn ghost sm" data-askroom="' + r.id + '">Request</button>' +
+        '<button class="btn' + (isFree ? '' : ' ghost sm') + '" data-askroom="' + r.id + '">' +
+          (isFree ? (needsApproval() ? 'Request' : 'Book') : 'Another time') + '</button>' +
       '</div>';
     }).join('') + '</div>'
       : '<div class="card plain"><p class="muted">Every room is taken at the moment.</p></div>') +
@@ -495,7 +496,7 @@ function viewRequests(){
       '<label class="field">A note back to them, if you want one' +
         '<input class="reqnote" data-note="' + q.id + '" maxlength="200" autocomplete="off" ' +
         'placeholder="Yes, that is fine — speak to Samuel about the key." value="' + esc(q.note || '') + '"></label>' +
-      '<div class="row"><button class="btn good sm" data-rule="approved:' + q.id + '">Approve</button>' +
+      '<div class="row"><button class="btn" data-rule="approved:' + q.id + '">Approve</button>' +
         '<button class="btn ghost sm" data-rule="waiting:' + q.id + '">Waiting list</button>' +
         '<button class="btn danger sm" data-rule="declined:' + q.id + '">Decline</button></div>' +
     '</div>';
@@ -512,7 +513,7 @@ function viewRequests(){
       pendingLater.map(b => '<div class="row"><span class="dot held"></span><b style="flex:1 1 auto;min-width:0">' +
         esc(roomById(b.room).name) + ' · ' + esc(b.dept) + '</b><span class="tnum muted">' + esc(b.when) + ', ' +
         hhmm(b.from) + '–' + hhmm(b.to) + '</span>' +
-        '<button class="btn good sm" data-approvelater="' + b.id + '">Approve</button>' +
+        '<button class="btn" data-approvelater="' + b.id + '">Approve</button>' +
         '<button class="btn danger sm" data-declinelater="' + b.id + '">Decline</button></div>').join('') + '</div>' : '') +
 
     (waitlist.length ? '<div class="card stack"><div class="row"><span class="eyebrow">Waiting list</span>' +
@@ -1176,7 +1177,8 @@ function viewMyRegister(){
       : '') +
     (list.length
       ? '<div class="sesslist">' + list.map(sessionCardHTML).join('') + '</div>'
-      : '<div class="card plain"><p class="muted">Nothing booked today.</p></div>') +
+      : '<div class="card plain stack"><p class="muted">Nothing booked today.</p>' +
+        '<button class="btn" data-nav="book" style="align-self:flex-start">Request a room</button></div>') +
 
   '</div>';
 }
@@ -1225,7 +1227,7 @@ function viewSchedule(){
           'placeholder="Youth, Alpha, a term of Bible study\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
         '<label class="field">Weeks<input id="p-weeks" type="number" min="1" max="26" value="' + f.weeks + '"></label>' +
       '</div>' + datalistsHTML() +
-      '<p class="dim">Starts ' + esc(f.weekday) + ' ' + longDate(f.startDate || planStart()) + '. ' +
+      '<p class="dim">Starts ' + longDate(f.startDate || planStart()) + '. ' +
       (needsApproval() ? 'The plan goes to an admin, like every other booking.' : '') + '</p>' +
       '<button class="btn" id="btn-checkplan">Check every week</button></div>' +
     preview +
@@ -1233,8 +1235,9 @@ function viewSchedule(){
     '<div class="card stack"><span class="eyebrow">' + (isAdmin() ? 'Every plan in the building' : 'Your plans') + '</span>' +
       (mineSeries.length ? mineSeries.map(sr => {
         const occ = seriesOccurrences(sr);
+        const roomName = (roomById(sr.room) && roomById(sr.room).name) || sr.room;
         return '<div class="stack" style="gap:10px"><div class="serieshead">' +
-          '<b>' + esc(roomById(sr.room).name) + ' · ' + esc(sr.dept) + '</b>' +
+          '<b>' + esc(roomName) + ' · ' + esc(sr.dept) + '</b>' +
           '<span class="chip">Every ' + esc(sr.weekday) + '</span>' +
           '<span class="chip">' + hhmm(sr.from) + '–' + hhmm(sr.to) + '</span>' +
           '<span class="chip">' + sr.weeks + ' weeks</span>' +
@@ -1242,10 +1245,14 @@ function viewSchedule(){
           '<span class="spacer"></span>' +
           '<button class="btn danger sm" data-endseries="' + sr.id + '">End the plan</button></div>' +
           '<div class="plan">' + occ.map(o =>
-            '<div class="occ ' + (o.skipped ? 'skip' : 'ok') + '"><span class="wk">Week ' + o.week + '</span>' +
-            '<b>' + esc(o.date) + '</b><span>' + (o.skipped ? 'skipped' : hhmm(sr.from) + '–' + hhmm(sr.to)) + '</span>' +
-            '<button class="linkbtn" style="font-size:.72rem;margin-top:4px" data-skipweek="' + sr.id + ':' + (o.week - 1) + '">' +
-            (o.skipped ? 'put it back' : 'skip this week') + '</button></div>').join('') + '</div></div>';
+            '<div class="occ ' + (o.skipped || o.missing ? 'skip' : 'ok') + '"><span class="wk">Week ' + o.week + '</span>' +
+            '<b>' + esc(o.date) + '</b><span>' +
+            (o.missing ? 'not booked' : o.skipped ? 'skipped' : hhmm(sr.from) + '–' + hhmm(sr.to)) +
+            '</span>' +
+            (o.missing ? '' :
+            '<button class="linkbtn" style="font-size:.72rem;margin-top:4px" data-skipweek="' + sr.id + ':' + o.week + '">' +
+            (o.skipped ? 'put it back' : 'skip this week') + '</button>') +
+            '</div>').join('') + '</div></div>';
       }).join('<hr style="border:0;border-top:1px solid var(--line-soft);margin:6px 0">')
         : '<p class="muted">No plans yet.</p>') + '</div>' +
 
@@ -1497,35 +1504,34 @@ function viewPray(){
     : '';
 
   return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">Prayer \u00b7 Spurgeons Road</span><h1>Come and pray</h1>' +
-    '<p class="sub">Ask for a time and the office will have the building open, lit and warm, and ' +
-    'somebody here to meet you. You will get an email straight away, and another one when it is ' +
-    'confirmed.</p></div>' + result +
+    '<div class="band"><span class="eyebrow">Prayer \u00b7 Spurgeons Road</span><h1>Book a time to pray</h1>' +
+    '<p class="sub">Choose a day and a time. The office opens the building and emails you. ' +
+    'Nothing is confirmed until they say yes.</p></div>' + result +
 
-    '<div class="card stack"><div class="grid-form">' +
-      '<label class="field">Day<input id="pr-day" type="date" min="' + TODAY_ISO + '" value="' +
-        esc(f.day) + '"></label>' +
-      '<label class="field">From<input id="pr-from" type="time" value="' + esc(f.from) + '"></label>' +
-      '<label class="field">Until<input id="pr-to" type="time" value="' + esc(f.to) + '"></label>' +
-      '<label class="field">Where<select id="pr-room">' +
-        '<option value=""' + (f.room ? '' : ' selected') + '>Wherever there is room</option>' +
+    '<div class="card stack prayform">' +
+      '<div class="praywhen">' +
+        '<label class="field">Day<input id="pr-day" type="date" min="' + TODAY_ISO + '" value="' +
+          esc(f.day) + '"></label>' +
+        '<label class="field">From<input id="pr-from" type="time" value="' + esc(f.from) + '"></label>' +
+        '<label class="field">Until<input id="pr-to" type="time" value="' + esc(f.to) + '"></label>' +
+      '</div>' +
+      '<label class="field praywhere">Where<select id="pr-room">' +
+        '<option value=""' + (f.room ? '' : ' selected') + '>No preference</option>' +
         ROOMS.map(r => '<option value="' + esc(r.id) + '"' + (f.room === r.id ? ' selected' : '') +
           '>' + esc(r.name) + '</option>').join('') + '</select></label>' +
       /* Somebody rings the office and says they are coming. The office puts
          them down under their name, not under the office's. */
       (isAdmin()
-        ? '<label class="field">Whose name<input id="pr-name" maxlength="80" autocomplete="off" ' +
+        ? '<label class="field">Their name<input id="pr-name" maxlength="80" autocomplete="off" ' +
           'placeholder="' + esc(S.user.name) + '" value="' + esc(f.name || '') + '"></label>'
         : '') +
-    '</div>' +
     '<button class="btn glow" id="btn-pray"><span>' +
-      (isAdmin() ? 'Send it to the office' : 'Ask to come and pray') + '</span></button>' +
-    '<p class="dim">Nothing is booked until the office answers. Your request is seen by the church ' +
-    'office and nobody else.</p></div>' +
+      (isAdmin() ? 'Send their request' : 'Send my request') + '</span></button>' +
+    '<p class="dim">The office sees the request, and nobody else does.</p></div>' +
 
     /* yours, with where each one stands */
     (mineAhead.length
-      ? '<div class="card stack"><span class="eyebrow">Your prayer bookings</span>' +
+      ? '<div class="card stack"><span class="eyebrow">Your requests</span>' +
         '<div class="reqlist">' + mineAhead.map(s => {
           const tone = s.status === 'coming' ? 'free' : s.status === 'declined' ? 'gone' : 'held';
           const word = s.status === 'coming' ? 'Confirmed'
@@ -1539,7 +1545,7 @@ function viewPray(){
           '</span>' +
           '<span class="pill ' + tone + '">' + word + '</span>' +
           (s.status === 'declined' ? ''
-            : '<button class="btn ghost sm" data-unpray="' + s.id + '">I cannot come</button>') +
+            : '<button class="btn ghost sm" data-unpray="' + s.id + '">Cancel</button>') +
           '</div>';
         }).join('') + '</div></div>'
       : '') +
@@ -1595,7 +1601,7 @@ function viewPrayer(){
     '<p class="sub">Who has asked to come in and pray, so the building is open and somebody ' +
     'is here.</p></div>' +
     '<span class="spacer"></span><button class="btn ghost" id="btn-exportpray">Export</button>' +
-    '<button class="btn ghost" data-nav="pray">Put somebody down</button></div>' +
+    '<button class="btn ghost" data-nav="pray">Add someone</button></div>' +
 
     /* the numbers, up top */
     '<div class="stats">' +
