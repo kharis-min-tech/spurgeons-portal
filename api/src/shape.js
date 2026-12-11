@@ -136,6 +136,10 @@ export function prayerFor(row, who) {
     status: row.status,
     firstTime: !!row.first_time,
     at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    /* Whether the church's own diary has since taken that room at that time.
+       Not private: that a room is booked is something everybody is told
+       anyway, and somebody who is about to make the journey needs it most. */
+    roomInUse: !!row.room_in_use,
     // Only the people entitled to it are told who, how to reach them, or why.
     name: mine ? row.name : null,
     contact: mine ? (row.contact || '') : null,

@@ -15,6 +15,7 @@ import { record } from './record.js';
 import { timeOf, minutesOf, dayOf, isAdmin, requestFor } from './shape.js';
 import { tell, tellDeclined } from './notify.js';
 import { clockTrouble } from './clock.js';
+import { prayerInTheWay } from './routes_prayer.js';
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
@@ -175,7 +176,15 @@ export async function rule(sql, request, who, id, body, env) {
   if (out.bookingId) await tell(sql, env, 'approval', out.bookingId);
   else await tellDeclined(sql, env, id);
 
-  return json({ ok: true, request: await readBack(sql, id), bookingId: out.bookingId });
+  /* Saying yes to a request puts a meeting into a room somebody may already
+     have been told they can pray in. The meeting wins, and the office is told
+     so it can move them — the same line it gets when it books one straight
+     off. See prayerInTheWay in routes_prayer.js. */
+  const prayerWarning = out.bookingId
+    ? await prayerInTheWay(sql, roomId, on, from, to, false) : null;
+
+  return json({ ok: true, request: await readBack(sql, id), bookingId: out.bookingId,
+                ...(prayerWarning ? { prayerWarning } : {}) });
 }
 
 /* The person who asked, changing their mind. */

@@ -1516,12 +1516,26 @@ function prayDatePickerHTML(selected){
 }
 
 /* Quarter hours, all the way round the clock. A church prays at six in the
-   morning and at eleven at night, so neither end is cut off. */
-function timeOptionsHTML(id, value){
+   morning and at eleven at night, so neither end is cut off.
+
+   `limit` is for the finish time. Ruth, 11 December: "there's now no slots for
+   as long as they want, this needs to be managed." So the list offers only
+   finishes that make a booking the office would accept — at least a quarter
+   of an hour after the start and no longer than the office allows. The API
+   refuses the rest as well; a list is a kindness, not the rule. */
+function timeOptionsHTML(id, value, limit){
+  const low = Math.max(0, (limit && limit.low) || 0);
+  const high = Math.min(24 * 60 - 15,
+    limit && limit.high != null ? limit.high : 24 * 60 - 15);
+  // `since` is the start time: given, each option also says how long that
+  // makes it, so nobody has to count quarter hours in their head.
+  const since = limit && limit.since;
   let out = '';
-  for (let m = 0; m < 24 * 60; m += 15){
+  for (let m = low; m <= high; m += 15){
     const v = hhmm(m);
-    out += '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' + v + '</option>';
+    const howLong = since != null && m > since ? ' \u00b7 ' + spanWords(m - since) : '';
+    out += '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' +
+      v + howLong + '</option>';
   }
   return '<select id="' + id + '">' + out + '</select>';
 }
@@ -1538,10 +1552,13 @@ function viewPray(){
   const result =
       S.prayResult === 'done' && S.prayPost === 'sent'
       ? '<div class="note good"><strong>Thank you \u2014 the office has it.</strong> ' +
-        'We have just emailed you. Somebody will answer, and you will hear either way.</div>'
+        'We have just emailed you. Somebody will answer, and you will hear either way.' +
+        /* Ruth: say how many spaces are left every time somebody books. */
+        (S.praySpaces ? '<br>' + esc(S.praySpaces) : '') + '</div>'
     : S.prayResult === 'done'
       ? '<div class="note warn"><strong>The office has it \u2014 but the email did not go out.</strong> ' +
         'Your request is saved and safe; it is the confirmation that failed.' +
+        (S.praySpaces ? '<br>' + esc(S.praySpaces) : '') +
         (S.prayPost && S.prayPost !== 'not sent'
           ? '<br><span class="dim">' + esc(S.prayPost) + '</span>' : '') + '</div>'
     : S.prayResult ? '<div class="note bad"><strong>' + esc(S.prayResult) + '</strong></div>'
@@ -1565,18 +1582,33 @@ function viewPray(){
 
       '<div class="prayrow2">' +
         '<div class="prayfield"><span class="plabel">From</span>' +
-          timeOptionsHTML('pr-from', f.from) + '</div>' +
+          /* Not so late in the evening that no legal finish is left: a start
+             of 23:45 has nowhere to finish before midnight. */
+          timeOptionsHTML('pr-from', f.from, { high: 24 * 60 - 30 }) + '</div>' +
         '<div class="prayfield"><span class="plabel">Until</span>' +
-          timeOptionsHTML('pr-to', f.to) + '</div>' +
+          /* Only finishes that make a booking the office would accept: a
+             quarter of an hour at the least, and no longer than the office
+             allows. Ruth: the slots have to be managed. */
+          timeOptionsHTML('pr-to', f.to,
+            { low: from + 15, high: from + S.prayMaxMin, since: from }) +
+          '<span class="dim">Up to ' + esc(spanWords(S.prayMaxMin)) +
+          ' at a time. Ask the office for longer.</span></div>' +
       '</div>' +
 
       '<div class="prayfield"><span class="plabel">Which room</span>' +
         '<select id="pr-room">' +
         ROOMS.map(r => {
           const l = prayerRoomLoad(r.id, f.day, from, Math.max(to, from + 1));
+          /* Spaces, not seats — Ruth's word. And a room with a meeting in it
+             says so on the list itself, so nobody picks it and then finds
+             out. */
+          const say = !l ? ''
+            : l.meetings.length ? ' \u00b7 in use'
+            : l.left <= 0 ? ' \u00b7 full'
+            : l.taken ? ' \u00b7 ' + l.left + ' left'
+            : '';
           return '<option value="' + esc(r.id) + '"' + (f.room === r.id ? ' selected' : '') +
-            '>' + esc(r.name) + ' \u00b7 ' + r.seats + ' seats' +
-            (l && l.taken ? ' \u00b7 ' + l.taken + ' coming' : '') + '</option>';
+            '>' + esc(r.name) + ' \u00b7 ' + r.seats + ' spaces' + say + '</option>';
         }).join('') + '</select>' +
         (load ? '<span class="pspace ' + roomSpaceTone(load) + '">' +
           esc(roomSpaceWords(load)) + '</span>' : '') +
@@ -1591,8 +1623,12 @@ function viewPray(){
           '<span class="dim">Whoever this is gets the emails, not you.</span></div>'
         : '') +
 
-      '<div class="row"><button class="btn" id="btn-pray">' +
-        (isAdmin() ? 'Send it to the office' : 'Ask to come and pray') + '</button></div>' +
+      '<div class="row"><button class="btn" id="btn-pray"' +
+        (roomTakesPrayer(load) ? '' : ' disabled') + '>' +
+        (isAdmin() ? 'Send it to the office' : 'Ask to come and pray') + '</button>' +
+        (roomTakesPrayer(load) ? '' :
+          '<span class="dim">Pick a time or a room that is free first.</span>') +
+      '</div>' +
     '</div>' +
 
     (mineAhead.length
@@ -1607,6 +1643,13 @@ function viewPray(){
           '<span class="meta tnum">' + hhmm(s.from) + '\u2013' + hhmm(s.to) + '</span>' +
           (s.said ? '<span class="sidenote">The office: \u201C' + esc(s.said) + '\u201D' +
             (s.ruledBy ? ' \u2014 ' + esc(s.ruledBy) : '') + '</span>' : '') +
+          /* The room has been booked for a meeting since they were told yes.
+             Better they read it here than find out at the door. */
+          (s.roomInUse && s.status !== 'declined'
+            ? '<span class="sidenote hot">That room has since been booked for a meeting. ' +
+              'The office will be in touch \u2014 please do not make the journey until ' +
+              'they have.</span>'
+            : '') +
           '</span>' +
           '<span class="pill ' + tone + '">' + word + '</span>' +
           (s.status === 'declined' ? ''
@@ -1635,6 +1678,14 @@ function viewPrayer(){
   const waiting = PRAYER.filter(s => s.status === 'waiting' && s.on >= TODAY_ISO)
     .sort((a, b) => (a.on === b.on ? a.from - b.from : a.on < b.on ? -1 : 1));
 
+  /* Prayer the diary has since taken the room out from under. These are the
+     ones somebody turns up to a locked or a busy room for, so they come
+     before everything else on the screen — ahead even of what is waiting for
+     an answer, because these people have already been told yes. */
+  const clashing = PRAYER.filter(s => s.roomInUse && s.on >= TODAY_ISO &&
+      (s.status === 'coming' || s.status === 'waiting'))
+    .sort((a, b) => (a.on === b.on ? a.from - b.from : a.on < b.on ? -1 : 1));
+
   const matched = prayerFiltered();
   const shown = matched.slice(0, S.prayLimit);
 
@@ -1649,7 +1700,8 @@ function viewPrayer(){
       '<span class="pwhen tnum"><b>' + esc(shortDate(s.on)) + '</b>' +
         hhmm(s.from) + '\u2013' + hhmm(s.to) + '</span>' +
       '<span class="pwho"><b>' + esc(s.name || 'Somebody') + '</b>' +
-        '<span>' + esc(prayerRoomName(s)) + '</span></span>' +
+        '<span>' + esc(prayerRoomName(s)) +
+        (s.roomInUse ? ' \u00b7 <b class="hot">room in use</b>' : '') + '</span></span>' +
       '<span class="pact">' +
         '<span class="pill ' + pill + '">' + word + '</span>' +
         '<button class="btn faint sm" data-prayopen="' + s.id + '" aria-expanded="' +
@@ -1684,6 +1736,35 @@ function viewPrayer(){
           '<em>' + PRAYER_EVER.signups + ' bookings, ever</em></div>'
         : '') +
     '</div>' +
+
+    /* the room has been booked out from under somebody */
+    (clashing.length
+      ? '<div class="card stack hotcard"><div class="row">' +
+        '<span class="eyebrow">The diary has taken these rooms</span>' +
+        '<span class="spacer"></span><span class="dim">' + clashing.length +
+        ' to sort out</span></div>' +
+        '<p class="muted">A meeting has been booked in the same room at the same time. ' +
+        'The meeting wins \u2014 so move these, or say no to them and tell them why. ' +
+        'They have not been told anything yet.</p>' +
+        '<div class="praylist">' + clashing.map(s => {
+          const m = prayerRoomMeetings(s.room, s.on, s.from, s.to)[0];
+          return '<div class="prayrow wait open">' +
+            '<span class="pwhen tnum"><b>' + esc(shortDate(s.on)) + '</b>' +
+              hhmm(s.from) + '\u2013' + hhmm(s.to) + '</span>' +
+            '<span class="pwho"><b>' + esc(s.name || 'Somebody') + '</b>' +
+              '<span>' + esc(prayerRoomName(s)) + ' \u00b7 ' +
+              (s.status === 'coming' ? 'told they may come' : 'still waiting') +
+              '</span></span>' +
+            '<span class="pact"><span class="pill gone">' +
+              (m ? esc('meeting ' + hhmm(m.from) + '\u2013' + endText(m) +
+                       (m.dept ? ', ' + m.dept : ''))
+                 : 'room booked') + '</span>' +
+              '<button class="btn faint sm" data-prayopen="' + s.id + '">\u2304</button>' +
+            '</span>' +
+            (S.prayOpen === s.id ? prayerDetailHTML(s) : '') +
+          '</div>';
+        }).join('') + '</div></div>'
+      : '') +
 
     /* what needs an answer, before anything else on the screen */
     (waiting.length
@@ -1737,6 +1818,25 @@ function viewPrayer(){
         ? '<div class="morebar"><button class="btn ghost sm" id="btn-morepray">Show ' +
           Math.min(PAGE, matched.length - shown.length) + ' more</button></div>' : '') +
     '</div>' +
+
+    /* Ruth, 11 December: the slots have to be managed. The office manages
+       them, so the number is here and not in anybody's code. */
+    '<div class="card stack"><span class="eyebrow">How long one booking may be</span>' +
+      '<p class="muted">The longest anybody may put themselves down for in one go. ' +
+      'Without a limit, one person asking for 06:00 until 23:45 holds a room all day. ' +
+      'Somebody who wants longer can ring the office, and the office can put them down ' +
+      'for as long as it likes.</p>' +
+      '<div class="row"><select id="f-praymax" style="max-width:260px">' +
+        [30, 60, 90, 120, 180, 240, 360, 480, 720].concat(
+          [30, 60, 90, 120, 180, 240, 360, 480, 720].indexOf(S.prayMaxMin) < 0
+            ? [S.prayMaxMin] : [])
+          .sort((a, b) => a - b)
+          .map(m => '<option value="' + m + '"' + (m === S.prayMaxMin ? ' selected' : '') +
+            '>' + esc(spanWords(m)) + '</option>').join('') + '</select>' +
+        '<button class="btn" id="btn-praymax">Save</button></div>' +
+      '<p class="dim">It applies to what anybody asks for from now on. Nothing already ' +
+      'down is changed.</p>' +
+    '</div>' +
   '</div>';
 }
 
@@ -1769,19 +1869,19 @@ function prayerRoomsHTML(iso){
   return '<div class="card stack"><span class="eyebrow">How full the rooms get</span>' +
     '<div class="roomload">' + busy.map(x => {
       const l = x.worst.load;
-      const pct = Math.min(100, Math.round((l.taken / l.seats) * 100));
+      const pct = Math.min(100, Math.round((l.taken / l.spaces) * 100));
       const tone = roomSpaceTone(l);
       return '<div class="rl ' + tone + '">' +
         '<span class="rlname"><b>' + esc(x.room.name) + '</b>' +
         '<span>' + esc(shortDate(x.worst.day)) + ' \u00b7 ' + hhmm(x.worst.at) + '</span></span>' +
         '<span class="rlbar"><i style="width:' + pct + '%"></i></span>' +
-        '<span class="rlnum tnum">' + l.taken + ' / ' + l.seats + '</span>' +
+        '<span class="rlnum tnum">' + l.taken + ' / ' + l.spaces + '</span>' +
         '<span class="rlsay">' + esc(roomSpaceWords(l)) + '</span>' +
       '</div>';
     }).join('') + '</div>' +
     '<p class="dim">Counted at the busiest moment of the week for each room, and everybody ' +
-    'coming is counted \u2014 answered or not, because a seat somebody is waiting on is not ' +
-    'a seat going spare.</p></div>';
+    'coming is counted \u2014 answered or not, because a space somebody is waiting on is not ' +
+    'a space going spare.</p></div>';
 }
 
 /* One booking, opened out. Only what was actually filled in: the early form

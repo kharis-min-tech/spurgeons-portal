@@ -13,6 +13,7 @@ import { json } from './http.js';
 import { bookingFor, requestFor, roomFor, prayerFor, isAdmin, dayOf } from './shape.js';
 import { LONDON, today as churchDay, minutesNow, zoneName } from './clock.js';
 import { photoUrl } from './photos.js';
+import { PRAYER_MIN_MINUTES, PRAYER_MAX_DEFAULT } from './routes_prayer.js';
 
 /* How far either side of today the portal asks for by default. The register
  * can ask for any day there has ever been one; it says so when it does. */
@@ -161,7 +162,21 @@ export async function state(sql, request, who, env) {
       select s.id, s.on_date, s.starts_at, s.ends_at, s.how_many, s.first_time,
              s.focus, s.status, s.name, s.contact, s.office_note, s.person_id,
              s.decision_note, s.created_at, r.slug as room_slug,
-             nb.name as noted_by_name, rb.name as ruled_by_name
+             nb.name as noted_by_name, rb.name as ruled_by_name,
+             /* Has the church's own diary since taken that room?
+                A sign-up is checked against the diary when it is made, but a
+                meeting booked afterwards lands on top of it — and somebody
+                who was told yes would turn up to a room full of the youth
+                group. So every row carries whether that has happened, and
+                both screens say so. Read through the bookings' own period
+                column, so a meeting past midnight counts the same way it
+                does everywhere else. */
+             exists (select 1 from public.bookings b
+                      where b.room_id = s.room_id
+                        and b.status in ('booked', 'in-use')
+                        and b.period && tsrange(s.on_date + s.starts_at,
+                                                s.on_date + s.ends_at, '[)'))
+               as room_in_use
         from public.prayer_signups s
         left join public.rooms r on r.id = s.room_id
         left join public.people nb on nb.id = s.noted_by
@@ -197,6 +212,15 @@ export async function state(sql, request, who, env) {
       remindMin: Number(settings.remind_minutes ?? 60),
       requestKeepDays: Number(settings.request_keep_days ?? 14),
       registerKeepDays: Number(settings.register_keep_days ?? 400),
+      /* The longest one time of prayer may be. The office sets it; a church
+         that has never set it gets four hours. The form uses it to stop
+         offering finish times it would only be refused for — the API refuses
+         them too, because a screen is not where a rule lives. */
+      prayerMaxMin: (() => {
+        const n = Number(settings.prayer_max_minutes);
+        return Number.isInteger(n) && n >= PRAYER_MIN_MINUTES && n <= 24 * 60
+          ? n : PRAYER_MAX_DEFAULT;
+      })(),
       // So no screen has to guess which clock a time is on.
       timezone: LONDON,
       zone: zoneName(now),

@@ -74,7 +74,7 @@ const BUILDING = {
   today: TODAY,
   now: 11 * 60 + 5,                      // 11:05, as the prototype's sample day was
   settings: { graceMin: 15, openEarlyMin: 5, remindMin: 60, requestKeepDays: 14,
-              timezone: 'Europe/London' },
+              prayerMaxMin: 240, timezone: 'Europe/London' },
   window: { from: day(-7), to: day(28) },
   me: { id: 2, name: 'Joy Mensah', email: 'joy@kharis.org', role: 'leader' },
   rooms: [
@@ -108,6 +108,11 @@ const BUILDING = {
     // A day behind us, so the register has something to look back at.
     { id: 7, on: day(-2), room: 'main', from: 540, to: 660, dept: 'Administration',
       status: 'released', by: null, holder: null, mine: false },
+    /* And a meeting booked straight on top of a prayer time somebody has
+       already been told yes to — the Main Hall at six on the Saturday. The
+       meeting wins, and the office has to be able to see that it has. */
+    { id: 8, on: day(3), room: 'main', from: 360, to: 450, dept: "Children's Department",
+      status: 'booked', by: null, holder: null, mine: false },
   ],
   requests: [
     { id: 20, on: day(5), room: 'hb', typedRoom: '', from: 840, to: 1020, dept: 'Youth',
@@ -123,24 +128,27 @@ const BUILDING = {
     { id: 40, on: TODAY, from: 360, to: 420, room: 'r5', howMany: 3, status: 'coming',
       firstTime: false, at: TODAY + 'T06:10:00.000Z', name: 'Joy Mensah',
       contact: '07700 900142', focus: 'For my mother, who is having an operation.',
-      note: '', notedBy: null, said: '', ruledBy: null, yours: true, mine: true },
+      note: '', notedBy: null, said: '', ruledBy: null, roomInUse: false,
+      yours: true, mine: true },
     { id: 41, on: TODAY, from: 1140, to: 1260, room: null, howMany: 12, status: 'coming',
       firstTime: true, at: TODAY + 'T09:00:00.000Z', name: null, contact: null,
       focus: null, note: null, notedBy: null, said: null, ruledBy: null,
-      yours: false, mine: false },
+      roomInUse: false, yours: false, mine: false },
+    /* Told they may come — and the hall has since been booked for the
+       children's work at the same hour. See booking 8. */
     { id: 42, on: day(3), from: 360, to: 450, room: 'main', howMany: 24, status: 'coming',
       firstTime: false, at: TODAY + 'T09:30:00.000Z', name: null, contact: null,
       focus: null, note: null, notedBy: null, said: null, ruledBy: null,
-      yours: false, mine: false },
+      roomInUse: true, yours: false, mine: false },
     { id: 43, on: day(1), from: 1260, to: 1320, room: 'r2', howMany: 1, status: 'cancelled',
       firstTime: false, at: TODAY + 'T10:00:00.000Z', name: null, contact: null,
       focus: null, note: null, notedBy: null, said: null, ruledBy: null,
-      yours: false, mine: false },
+      roomInUse: false, yours: false, mine: false },
     // asked for, and nobody in the office has answered it yet
     { id: 44, on: day(2), from: 420, to: 480, room: 'r5', howMany: 1, status: 'waiting',
       firstTime: false, at: TODAY + 'T11:00:00.000Z', name: 'Daniel Okoro',
       contact: '07700 900155', focus: '', note: '', said: '', ruledBy: null,
-      yours: false, mine: true },
+      roomInUse: false, yours: false, mine: true },
   ],
   prayerEver: { signups: 58, people: 214 },
   prayerReady: true,
@@ -161,7 +169,7 @@ ok('the clock is the church’s',        run('S.now') === 11 * 60 + 5);
 ok('the grace period comes from settings',  run('S.graceMin') === 15);
 ok('five rooms',                            run('ROOMS.length') === 5);
 ok('today’s bookings are separated',   run('BOOKINGS.length') === 4);
-ok('the other days are kept apart',         run('LATER.length') === 3);
+ok('the other days are kept apart',         run('LATER.length') === 4);
 ok('a room speaks its short name',          run('roomById("r2").name') === 'Room 2');
 ok('and is kept for nobody in particular',   run('roomById("r4").may') === undefined);
 
@@ -505,25 +513,76 @@ ok('the week is seven days',                run('prayerWeek(TODAY_ISO).length') 
 
 /* A room holds what it holds. Ruth, 11 December: 'imagine if the room is 300
    and 400 has signed for that room'. Everybody coming counts, answered or
-   not — a seat somebody is waiting on is not a seat going spare. */
+   not — a space somebody is waiting on is not a space going spare.
+
+   Spaces, not seats. Ruth, 11 December: "remove the 'seats' factor, i want
+   'spaces'". A room still has seats; prayer counts spaces, because people
+   stand to pray. */
+const free = extra => '({ room:{name:"Main Hall"}, spaces:300, meetings:[], ' + extra + ' })';
 ok('a room knows how full it is',
    run('prayerRoomLoad("r5", TODAY_ISO, 360, 420).taken') === 3);
-ok('and how many seats that leaves',
-   run('prayerRoomLoad("r5", TODAY_ISO, 360, 420).left') === 12, 'Room 5 seats 15');
-ok('somebody waiting still takes a seat',
+ok('and how many spaces that leaves',
+   run('prayerRoomLoad("r5", TODAY_ISO, 360, 420).left') === 12, 'Room 5 holds 15');
+ok('somebody waiting still takes a space',
    run('prayerRoomLoad("r5", ' + JSON.stringify(day(2)) + ', 420, 480).taken') === 1,
    'the office has not answered that one, and the room does not care');
 ok('a time nobody has asked for is empty',
    run('prayerRoomLoad("r5", TODAY_ISO, 1380, 1440).taken') === 0);
 ok('nearly full says so in words',
-   /Nearly full/.test(run('roomSpaceWords({ room:{name:"Room 5"}, seats:15, taken:13, left:2 })')));
+   /Nearly full/.test(run('roomSpaceWords({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:13, left:2 })')));
 ok('full says so',
-   /^Full\./.test(run('roomSpaceWords({ room:{name:"Main Hall"}, seats:300, taken:300, left:0 })')));
-ok('and four hundred in a three hundred seat hall says by how much',
+   /^Full\. All 300 spaces in Main Hall are taken\./.test(
+     run('roomSpaceWords(' + free('taken:300, left:0') + ')')));
+ok('and four hundred in a three hundred space hall says by how much',
    /Over by 100\. Main Hall holds 300 and 400 are coming\./.test(
-     run('roomSpaceWords({ room:{name:"Main Hall"}, seats:300, taken:400, left:-100 })')));
+     run('roomSpaceWords(' + free('taken:400, left:-100') + ')')));
+ok('nothing says seats on the prayer screens any more',
+   !/ seats/.test(run('roomSpaceWords(' + free('taken:0, left:300, known:true') + ')')) &&
+   !/ seats/.test(run('roomSpaceWords({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:13, left:2 })')),
+   'Ruth asked for the word to go');
 ok('an over-full room is coloured as trouble',
-   run('roomSpaceTone({ seats:300, taken:400, left:-100 })') === 'bad');
+   run('roomSpaceTone(' + free('taken:400, left:-100') + ')') === 'bad');
+ok('a day the portal has not been told about does not claim the room is free',
+   /check the diary for that day/.test(
+     run('roomSpaceWords(' + free('taken:0, left:300, known:false') + ')')),
+   'the form reaches a year ahead and the diary in memory does not');
+
+/* Ruth, 11 December: "people shouldn't come if the rooms are in use, so the
+   system should work together and not separate." A church meeting in the room
+   beats prayer, and the form says which meeting rather than just no. */
+const SAT = JSON.stringify(day(3));
+ok('a room the church is using is found',
+   run('prayerRoomMeetings("main", ' + SAT + ', 360, 450).length') === 1);
+ok('and it is the meeting that is actually in it',
+   run('prayerRoomMeetings("main", ' + SAT + ', 360, 450)[0].id') === 8);
+ok('the hour after it is free again',
+   run('prayerRoomMeetings("main", ' + SAT + ', 450, 540).length') === 0,
+   'touching ends do not clash, here as everywhere else');
+ok('a meeting waiting for the office is not in the way yet',
+   run('prayerRoomMeetings("r2", ' + JSON.stringify(day(4)) + ', 600, 660).length') === 0,
+   'nothing is booked until the office answers');
+ok('a room in use says so instead of counting spaces',
+   /Main Hall is in use then/.test(
+     run('roomSpaceWords(prayerRoomLoad("main", ' + SAT + ', 360, 450))')));
+ok('and says which meeting, and when',
+   /meeting for Children.s Department from 06:00 to 07:30/.test(
+     run('roomInUseWords(prayerRoomLoad("main", ' + SAT + ', 360, 450))')),
+   'so they can pick round it rather than guess');
+ok('a room in use is coloured as trouble',
+   run('roomSpaceTone(prayerRoomLoad("main", ' + SAT + ', 360, 450))') === 'bad');
+ok('nobody may be sent into a room that is in use',
+   run('roomTakesPrayer(prayerRoomLoad("main", ' + SAT + ', 360, 450))') === false);
+ok('nor into a full one',
+   run('roomTakesPrayer({ meetings:[], left:0 })') === false);
+ok('and a free one with space is fine',
+   run('roomTakesPrayer(prayerRoomLoad("r5", TODAY_ISO, 360, 420))') === true);
+
+/* How long, said the way a person says it — and the same words the API
+   refuses with, so a refusal and the form agree. */
+ok('an hour is an hour',                    run('spanWords(60)') === 'an hour');
+ok('four hours is four hours',              run('spanWords(240)') === '4 hours');
+ok('ninety minutes is said as the clock',   run('spanWords(90)') === '1 hour 30 minutes');
+ok('a quarter of an hour is minutes',       run('spanWords(15)') === '15 minutes');
 
 /* 'Yours' is whose booking it is. 'Mine' is whether this person may read what
    is written on it, which an admin may on everybody's. Running the two
@@ -564,9 +623,56 @@ ok('and the time is the portal\u2019s own list',
    !/type="time"/.test(prayHTML) && /<option value="06:00"/.test(prayHTML));
 ok('wherever there is room is off the list',
    !/Wherever there is room/.test(prayHTML),
-   'a room nobody names cannot be counted against its seats');
-ok('every room on the list says how many it seats',
-   /Room 5 \u00b7 15 seats/.test(prayHTML));
+   'a room nobody names cannot be counted against its spaces');
+ok('every room on the list says how many it holds',
+   /Room 5 \u00b7 15 spaces/.test(prayHTML), 'spaces, not seats');
+ok('and nothing on the form says seats',    !/ seats/.test(prayHTML));
+
+/* Ruth, 11 December: "there's now no slots for as long as they want, this
+   needs to be managed." So the finish list offers only what the office would
+   accept, and says how long each one makes it. */
+/* The finish list on its own: the start list runs to 23:30, so a check that
+   looks at the whole page would find any time it liked somewhere on it. */
+const untilList = h => {
+  const m = /<select id="pr-to">([\s\S]*?)<\/select>/.exec(h);
+  return m ? m[1] : '';
+};
+const until = untilList(prayHTML);
+ok('the finish list starts a quarter of an hour after the start',
+   /^<option value="06:15"/.test(until), 'and not at the start itself');
+ok('and stops where the office says',
+   /value="10:00"/.test(until) && !/value="10:15"/.test(until),
+   'four hours from six in the morning');
+ok('each finish says how long that makes it',
+   /07:00 \u00b7 an hour/.test(until) && /10:00 \u00b7 4 hours/.test(until));
+ok('the form says what the longest is',
+   /Up to 4 hours at a time/.test(prayHTML));
+ok('a start so late there is no finish left is not offered',
+   /<option value="23:30"/.test(prayHTML) && !/<option value="23:45"/.test(prayHTML));
+
+/* A room the church is using. Ruth: the system must make that clear. */
+run('S.pray = Object.assign({}, S.pray, { day:' + JSON.stringify(day(3)) +
+    ', from:"06:00", to:"07:00", room:"main" })');
+const busyHTML = run('viewPray()');
+ok('a room in use says so on the form',
+   /Main Hall is in use then/.test(busyHTML));
+ok('and the room list marks it, so nobody picks it first',
+   /Main Hall \u00b7 300 spaces \u00b7 in use/.test(busyHTML));
+ok('and the button will not send into it',
+   /id="btn-pray" disabled/.test(busyHTML),
+   'the API refuses it too \u2014 this only saves the round trip');
+ok('with a line saying what to do about it',
+   /Pick a time or a room that is free first/.test(busyHTML));
+/* And a free room sends. */
+run('S.pray = Object.assign({}, S.pray, { day:TODAY_ISO, from:"06:00", to:"07:00", room:"r5" })');
+ok('a free room sends',                     !/id="btn-pray" disabled/.test(run('viewPray()')));
+
+/* Ruth: "every time a person books 'room 2' the system should say for example
+   2 more spaces left." The API works the number out, counting the new one. */
+run('S.prayResult = "done"; S.prayPost = "sent"; S.praySpaces = "Room 5 \u2014 2 more spaces left at that time."');
+ok('and after booking it says how many spaces are left',
+   /2 more spaces left at that time/.test(run('viewPray()')));
+run('S.prayResult = null; S.prayPost = null; S.praySpaces = ""');
 ok('somebody else\u2019s name is not on her screen',
    !/Esther|Daniel|Mary Thompson/.test(prayHTML));
 ok('she can take her own booking off',      /data-unpray="40"/.test(prayHTML));
@@ -589,6 +695,29 @@ ok('and what opens is what they actually sent',
    /regdetail/.test(openedHTML) && /07700 900142/.test(openedHTML));
 ok('with somewhere for the office to write back',   /data-praynote="40"/.test(openedHTML));
 run('S.prayOpen = null');
+
+/* The dangerous case: somebody was told yes, and the hall was then booked for
+   the children's work at the same hour. Nothing told them. */
+ok('the office is shown the prayer the diary has taken',
+   /The diary has taken these rooms/.test(officeHTML));
+ok('and which meeting took it',
+   /meeting 06:00\u201307:30, Children's Department/.test(officeHTML),
+   'so the office knows what it is moving round');
+ok('and that they have not been told',
+   /They have not been told anything yet/.test(officeHTML));
+ok('the row itself is marked too',          /room in use<\/b>/.test(officeHTML));
+ok('and only the one it happened to is in the card',
+   (() => {
+     const card = /The diary has taken these rooms([\s\S]*?)<\/div><\/div>/.exec(officeHTML);
+     return !!card && (card[1].match(/class="prayrow/g) || []).length === 1;
+   })(),
+   'sign-up 42 and nobody else');
+
+/* Ruth: the slots have to be managed — so the office manages them. */
+ok('the office sets how long one booking may be',
+   /id="f-praymax"/.test(officeHTML) && /id="btn-praymax"/.test(officeHTML));
+ok('and the list is in words, not minutes',
+   /<option value="240" selected>4 hours<\/option>/.test(officeHTML));
 
 /* Prayer sits at the top of the menu. The screen somebody lands on did not
    move with it, which is the thing that would have been easy to get wrong. */

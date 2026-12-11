@@ -138,6 +138,160 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
       assert.match(body.message, /not one of our rooms/);
     });
 
+    /* ------------------------------------- the diary, the spaces, how long
+       Ruth, 11 December: "people shouldn't come if the rooms are in use, so
+       the system should work together and not separate." Prayer gives way to
+       a church meeting, a room holds what it holds, and a time of prayer has
+       a longest. All three are the API's to enforce, because a screen can be
+       read and re-run by anybody. */
+
+    const mon = dayShift(today, 4);
+
+    await t.test('a room the church is using cannot be prayed in', async () => {
+      // the office books Room 4 for the youth, that morning
+      const booked = await read('POST', '/bookings',
+        { room: 'r4', on: mon, from: 600, to: 720, dept: 'Youth' }, token.admin);
+      assert.equal(booked.status, 201);
+
+      const { status, body } = await read('POST', '/prayer',
+        { on: mon, from: 630, to: 690, room: 'r4' }, token.member);
+      assert.equal(status, 409);
+      assert.match(body.message, /in use then/);
+      assert.match(body.message, /10:00 to 12:00/, 'which meeting, so they can pick round it');
+      assert.match(body.message, /Youth/);
+    });
+
+    await t.test('the edges of that meeting are not in it', async () => {
+      const { status } = await read('POST', '/prayer',
+        { on: mon, from: 480, to: 600, room: 'r4' }, token.member);
+      assert.equal(status, 201, 'finishing as the meeting starts is not a clash');
+    });
+
+    await t.test('the same room at another hour is fine', async () => {
+      const { status } = await read('POST', '/prayer',
+        { on: mon, from: 780, to: 840, room: 'r4' }, token.member);
+      assert.equal(status, 201);
+    });
+
+    await t.test('a room only waiting on the office is not in use yet', async () => {
+      await read('POST', '/bookings',
+        { room: 'hb', on: mon, from: 600, to: 720, dept: 'Drama' }, token.leader);
+      const { status } = await read('POST', '/prayer',
+        { on: mon, from: 630, to: 690, room: 'hb' }, token.member);
+      assert.equal(status, 201,
+        'nothing is booked until the office answers, so nothing is in the way yet');
+    });
+
+    await t.test('the answer says how many spaces that leaves', async () => {
+      const { body } = await read('POST', '/prayer',
+        { on: mon, from: 360, to: 420, room: 'r5', howMany: 12 }, token.member);
+      assert.equal(body.spaces.of, 15, 'Room 5 holds 15');
+      assert.equal(body.spaces.left, 3);
+      assert.match(body.spaces.words, /Room 5 \u2014 3 more spaces left/,
+        'Ruth asked for it to be said every time somebody books');
+    });
+
+    await t.test('a room cannot be taken past what it holds', async () => {
+      const { status, body } = await read('POST', '/prayer',
+        { on: mon, from: 390, to: 450, room: 'r5', howMany: 4 }, token.member);
+      assert.equal(status, 409);
+      assert.match(body.message, /only 3 spaces left in Room 5/);
+      assert.match(body.message, /asked for 4/);
+    });
+
+    await t.test('and the last three can still have it', async () => {
+      const { body } = await read('POST', '/prayer',
+        { on: mon, from: 390, to: 450, room: 'r5', howMany: 3 }, token.other);
+      assert.equal(body.spaces.left, 0);
+      assert.match(body.spaces.words, /that was the last space/);
+    });
+
+    await t.test('a full room says so, and says how big it is', async () => {
+      const { status, body } = await read('POST', '/prayer',
+        { on: mon, from: 390, to: 420, room: 'r5' }, token.leader);
+      assert.equal(status, 409);
+      assert.match(body.message, /Room 5 is full at that time/);
+      assert.match(body.message, /All 15 spaces are taken/);
+    });
+
+    await t.test('somebody waiting on the office still takes a space', async () => {
+      const [{ waiting }] = await sql`
+        select count(*)::int as waiting from public.prayer_signups
+         where room_id = (select id from public.rooms where slug = 'r5')
+           and on_date = ${mon}::date and status = 'waiting'`;
+      assert.ok(waiting > 0,
+        'the room above was full of people nobody had answered yet, and it was still full');
+    });
+
+    await t.test('a time of prayer has a longest', async () => {
+      const { status, body } = await read('POST', '/prayer',
+        { on: mon, from: 360, to: 1080, room: 'main' }, token.member);
+      assert.equal(status, 409);
+      assert.match(body.message, /That is 12 hours/);
+      assert.match(body.message, /longest one booking can be is 4 hours/,
+        'four hours until the office sets its own');
+    });
+
+    await t.test('and a shortest, so a slip of the finger is not a booking', async () => {
+      const { status, body } = await read('POST', '/prayer',
+        { on: mon, from: 360, to: 365, room: 'main' }, token.member);
+      assert.equal(status, 409);
+      assert.match(body.message, /at least 15 minutes/);
+    });
+
+    await t.test('the office sets the longest, and it takes effect at once', async () => {
+      const { status } = await read('PATCH', '/settings',
+        { prayer_max_minutes: 720 }, token.admin);
+      assert.equal(status, 200);
+      const again = await read('POST', '/prayer',
+        { on: mon, from: 360, to: 1080, room: 'main' }, token.member);
+      assert.equal(again.status, 201, '12 hours is allowed once the office allows it');
+      await read('PATCH', '/settings', { prayer_max_minutes: 240 }, token.admin);
+    });
+
+    await t.test('the screens are told what the longest is', async () => {
+      const { body } = await read('GET', '/state', null, token.member);
+      assert.equal(body.settings.prayerMaxMin, 240,
+        'so the form stops offering finishes it would only be refused for');
+    });
+
+    await t.test('moving a booking is checked the same way', async () => {
+      const made = await read('POST', '/prayer',
+        { on: mon, from: 900, to: 960, room: 'r4' }, token.member);
+      assert.equal(made.status, 201);
+      const moved = await read('PATCH', `/prayer/${made.body.prayer.id}`,
+        { from: 630, to: 690 }, token.member);
+      assert.equal(moved.status, 409, 'that is the hour the youth have Room 4');
+      assert.match(moved.body.message, /in use then/);
+    });
+
+    await t.test('and a booking does not clash with where it already is', async () => {
+      const made = await read('POST', '/prayer',
+        { on: mon, from: 1020, to: 1080, room: 'r2' }, token.member);
+      const same = await read('PATCH', `/prayer/${made.body.prayer.id}`,
+        { howMany: 2 }, token.member);
+      assert.equal(same.status, 200, 'it was counting itself out of its own room');
+    });
+
+    await t.test('a meeting booked afterwards shows on the sign-up', async () => {
+      const made = await read('POST', '/prayer',
+        { on: dayShift(today, 6), from: 600, to: 660, room: 'r2' }, token.member);
+      const id = made.body.prayer.id;
+      assert.equal(made.body.prayer.roomInUse, false, 'nothing in the way when they asked');
+
+      // and then the office books that very room for a meeting
+      const over = await read('POST', '/bookings',
+        { room: 'r2', on: dayShift(today, 6), from: 600, to: 720, dept: 'Music' }, token.admin);
+      assert.equal(over.status, 201);
+      assert.match(over.body.prayerWarning, /already down to pray in that room/,
+        'the meeting wins, but somebody still has to tell them');
+
+      const { body } = await read('GET', '/state', null, token.member);
+      const after = body.prayer.find(p => p.id === id);
+      assert.equal(after.roomInUse, true,
+        'so nobody turns up to a room full of the music team');
+    });
+
     /* ------------------------------------------------------------ privacy */
 
     await t.test('an ask nobody has answered is nobody else’s business', async () => {
@@ -303,6 +457,17 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
       assert.equal(body.prayerReady, false);
       assert.deepEqual(body.prayer, []);
       assert.equal(body.rooms.length, 5, 'the building is still there');
+
+      /* And a room can still be booked. Booking asks whether anybody is down
+         to pray in that room, to warn the office — and that question must not
+         be able to fail a booking on a church that has not run the prayer
+         migration yet. It is asked after the booking is committed, so a throw
+         would be a 500 over a booking already in the database. */
+      const booked = await read('POST', '/bookings',
+        { room: 'r2', on: dayShift(today, 9), from: 600, to: 720, dept: 'Youth' },
+        token.admin);
+      assert.equal(booked.status, 201, 'no prayer table is not a reason to refuse a room');
+      assert.equal(booked.body.prayerWarning, undefined, 'and there is nothing to warn about');
     });
   } finally {
     await church.close();

@@ -203,6 +203,7 @@ function go(p){
   // it. Leaving prayer altogether puts it back to this week.
   if (p !== 'pray' && p !== 'prayer'){
     S.prayDay = null; S.prayOpen = null; S.prayResult = null; S.prayPick = false;
+    S.praySpaces = '';
   }
   if (p !== 'register' && p !== 'calendar') S.pickOpen = false;
   render();
@@ -520,6 +521,10 @@ async function tryBook(){
       ? room.name + ' has gone to the office. Nothing is booked until they answer.' + strangerNote
       : room.name + ' is yours. Everyone can see it now.' + strangerNote,
       strangerNote || waiting ? 'bad' : 'good');
+    /* The other half of 'prayer and the diary are one system'. Somebody was
+       already down to pray in that room at that hour; the meeting wins, and
+       they still have to be told. */
+    if (out.prayerWarning) toast(out.prayerWarning, 'bad');
   } catch (e) {
     S.bookResult = e.body && /already taken/.test(e.message) ? { clash: true } : null;
     await refreshBuilding().catch(() => {});
@@ -570,15 +575,26 @@ async function sendAsk(){
 
 /* ---------- coming in to pray ----------
  *
- * Nothing here checks whether a room is free, because nothing is being
- * taken. Two people praying in the same room at the same hour is the point.
- * The only things that can be wrong are a day that has gone and a finish
- * before a start, and the API says so in words either way.
+ * One person praying is never a clash with another: two people in the same
+ * room at the same hour is the point of the thing.
+ *
+ * The room is another matter. Ruth, 11 December: "people shouldn't come if the
+ * rooms are in use, so the system should work together and not separate." So a
+ * room with a church meeting in it is refused, and a room with no space left
+ * is refused, and the API is what refuses them — this screen only says so
+ * early, while somebody is still filling the form in.
  */
 function readPray(){
+  const from = toMin($('pr-from').value);
+  /* Moving the start moves what a finish can be. Without this, somebody who
+     had 07:00 and then set the start to 08:00 would be left holding a finish
+     the list no longer offers — and told the finish was before the start, for
+     something they never typed. */
+  const to = Math.min(Math.max(toMin($('pr-to').value), from + 15),
+                      Math.max(from + 15, Math.min(from + S.prayMaxMin, 24 * 60 - 15)));
   S.pray = Object.assign({}, S.pray, {
     from: $('pr-from').value,
-    to: $('pr-to').value,
+    to: hhmm(to),
     room: $('pr-room').value,
     // the office only: whose address it goes down under
     forEmail: $('pr-for') ? ($('pr-for').value || '').trim() : '',
@@ -593,6 +609,22 @@ async function sendPray(){
   if (toMin(f.to) <= toMin(f.from)){
     S.prayResult = 'The finish time has to be after the start time.'; render(); return;
   }
+  const span = toMin(f.to) - toMin(f.from);
+  if (span > S.prayMaxMin){
+    S.prayResult = 'That is ' + spanWords(span) + '. The longest one booking can be is ' +
+      spanWords(S.prayMaxMin) + ' \u2014 ask the office if you would like longer.';
+    render(); return;
+  }
+  /* A room the church is using is not a room anybody can pray in. Said here
+     so nobody waits on a round trip for an answer this browser already has —
+     the API refuses it too, which is the one that counts. */
+  const look = prayerRoomLoad(f.room, f.day, toMin(f.from), toMin(f.to));
+  if (look && look.meetings.length){
+    S.prayResult = roomInUseWords(look); render(); return;
+  }
+  if (look && look.left <= 0){
+    S.prayResult = roomSpaceWords(look); render(); return;
+  }
   try {
     const out = await API.pray({
       on: f.day, from: toMin(f.from), to: toMin(f.to),
@@ -604,6 +636,10 @@ async function sendPray(){
        worse than no confirmation at all. */
     S.prayPost = out && out.emailed ? 'sent'
                : (out && out.emailProblem) || 'not sent';
+    /* Ruth: "every time a person books 'room 2' the system should say for
+       example 2 more spaces left." Worked out by the API, counting this one,
+       so it is what the next person will actually find. */
+    S.praySpaces = (out && out.spaces && out.spaces.words) || '';
     await refreshBuilding();
     // The day and the time stay — somebody putting down two hours in a week
     // should not retype them. What they wrote about is cleared, because it
@@ -611,9 +647,10 @@ async function sendPray(){
     S.pray = Object.assign({}, S.pray, { forEmail:'' });
     S.prayResult = 'done';
     render();
-    toast(S.prayPost === 'sent'
+    toast((S.prayPost === 'sent'
       ? 'Sent to the office, and we have emailed you.'
-      : 'Sent to the office \u2014 but the email did not go out. See the note on screen.',
+      : 'Sent to the office \u2014 but the email did not go out. See the note on screen.') +
+      (S.praySpaces ? ' ' + S.praySpaces : ''),
       S.prayPost === 'sent' ? 'good' : 'bad');
   } catch (e) {
     S.prayResult = null;
@@ -720,12 +757,16 @@ async function ruleRequest(id, status){
     return;
   }
 
-  return thenRefresh(
+  const out = await thenRefresh(
     () => API.ruleRequest(id, { status, note, room: q.room }),
     status === 'approved' ? 'Approved, and ' + q.by + ' has been told.'
       : status === 'waiting' ? 'On the waiting list. ' + q.by + ' has been told.'
       : 'Declined, with your note.',
     status === 'declined' ? 'bad' : 'good');
+  /* The room they have just been given may be one somebody is already down to
+     pray in. The meeting wins; the office still has to tell them. */
+  if (out && out.prayerWarning) toast(out.prayerWarning, 'bad');
+  return out;
 }
 
 /* ---------- invites ---------- */
@@ -1633,6 +1674,13 @@ document.addEventListener('click', e => {
       }, 'Saved. The church keeps an answered request for ' +
          (+$('f-keep-request').value) + ' days and the register for ' +
          (+$('f-keep-register').value) + '.'); break;
+    case 'btn-praymax': {
+        const m = +($('f-praymax') || {}).value;
+        saveKeeping({ prayer_max_minutes: m },
+          'Saved. The longest anybody may put themselves down for is now ' +
+          spanWords(m) + '.');
+        break;
+      }
     case 'btn-addroom': addRoomModal(); break;
     case 'btn-reset':
       openModal('<h2>Start the sample day again?</h2>' +

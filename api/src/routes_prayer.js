@@ -8,9 +8,29 @@
  *
  *   Nothing is held against anybody else, there is no code by the door and
  *   nothing frees itself. Two people praying in the same room at the same
- *   hour is the point of the thing, so no clash is looked for and a time is
- *   never refused for being taken. What the office is weighing is whether the
- *   building can be open, lit and staffed — not whether the room is free.
+ *   hour is the point of the thing, so one person praying is never a clash
+ *   with another.
+ *
+ * But it is not separate from the diary either.
+ *
+ *   Ruth, 11 December: "people shouldn't come if the rooms are in use, so the
+ *   system should work together and not separate." So three things are checked
+ *   here, and they are checked here rather than on a screen, because a screen
+ *   can be read and re-run by anybody:
+ *
+ *     the diary     a room with a church meeting in it is not a room anybody
+ *                   can pray in. Prayer gives way to the meeting — the church's
+ *                   own diary wins — and the person is told which meeting and
+ *                   when, so they can pick round it.
+ *
+ *     the spaces    a room holds what it holds. Three hundred spaces cannot
+ *                   take four hundred people, so the four hundred and first is
+ *                   refused while they are still at the form rather than
+ *                   finding out at the door.
+ *
+ *     how long      a time of prayer has a longest, which the office sets.
+ *                   Without one, 'from 06:00 until 23:45' holds a room all day
+ *                   and nobody meant it to.
  *
  * Nothing is ever deleted. A declined ask and a cancelled one both stay,
  * because 'what did we say to them, and when' is a question somebody will
@@ -18,7 +38,7 @@
  */
 
 import { json, refuse } from './http.js';
-import { timeOf, minutesOf, isAdmin, prayerFor } from './shape.js';
+import { timeOf, minutesOf, isAdmin, prayerFor, dayOf } from './shape.js';
 import { today as churchDay } from './clock.js';
 import { admit, tidyEmail } from './auth.js';
 import { tellPrayer, tellPrayerOff, tellPrayerYes, tellPrayerNo } from './notify.js';
@@ -40,6 +60,182 @@ const monthsOn = (iso, n) => {
   d.setUTCMonth(d.getUTCMonth() + n);
   return d.toISOString().slice(0, 10);
 };
+const dayOn = (iso, n) => {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/* ------------------------------------------------- how long, and how full */
+
+/* The shortest and the longest a time of prayer may be.
+ *
+ * The longest is the office's to set, and lives in the settings table under
+ * prayer_max_minutes — so Ruth can change it on the Prayer screen without
+ * anybody deploying anything. There is no migration for that row: the
+ * settings table takes any key, and a church that has never set it gets four
+ * hours, which is long enough for a prayer morning and short enough that a
+ * mistyped finish time does not hold a room until midnight.
+ */
+export const PRAYER_MIN_MINUTES = 15;
+export const PRAYER_MAX_DEFAULT = 240;
+
+export async function longestPrayer(sql) {
+  const [row] = await sql`
+    select value from public.settings where key = 'prayer_max_minutes'`;
+  const n = Number(row && row.value);
+  return Number.isInteger(n) && n >= PRAYER_MIN_MINUTES && n <= 24 * 60
+    ? n : PRAYER_MAX_DEFAULT;
+}
+
+/* '4 hours', '90 minutes' — however it reads most plainly. */
+export function spanWords(mins) {
+  if (mins % 60 === 0) {
+    const h = mins / 60;
+    return h === 1 ? 'an hour' : h + ' hours';
+  }
+  if (mins < 60) return mins + ' minutes';
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h + (h === 1 ? ' hour ' : ' hours ') + m + ' minutes';
+}
+
+const clockOf = t => String(t).slice(0, 5);
+
+/* What else is happening in that room at that time.
+ *
+ * One query for the church's diary and one for the people already praying,
+ * which is the whole of what 'can somebody pray here' turns on. Both the form
+ * and a change go through this, so the two cannot drift apart.
+ *
+ * `ignoreId` is the sign-up being moved: a booking does not clash with where
+ * it already is.
+ */
+export async function roomLoad(sql, roomId, on, from, to, ignoreId) {
+  const [room] = await sql`
+    select id, slug, name, seats from public.rooms where id = ${roomId}`;
+  if (!room) return null;
+
+  /* The diary, read through the bookings' own period column — so a meeting
+     that runs past midnight is caught by the same arithmetic that stops two
+     meetings being booked on top of each other, rather than by a second copy
+     of it here. Only a meeting that is actually on: one waiting for the
+     office is not a meeting yet, and a released one has given the room back. */
+  const meetings = await sql`
+    select b.starts_at, b.ends_at, b.ends_next_day, coalesce(d.name, '') as dept
+      from public.bookings b
+      left join public.departments d on d.id = b.department_id
+     where b.room_id = ${roomId}
+       and b.status in ('booked', 'in-use')
+       and b.period && tsrange(${on}::date + ${from}::time,
+                               ${on}::date + ${to}::time, '[)')
+     order by b.starts_at`;
+
+  /* Everybody whose prayer overlaps this one, whether the office has answered
+     them or not. A room does not care which of them has been confirmed, and a
+     space somebody is waiting on is not a space going spare. */
+  const [{ taken }] = await sql`
+    select coalesce(sum(how_many), 0)::int as taken
+      from public.prayer_signups
+     where room_id = ${roomId}
+       and on_date = ${on}::date
+       and status in ('coming', 'waiting')
+       and starts_at < ${to}::time
+       and ends_at > ${from}::time
+       and id <> ${ignoreId || 0}`;
+
+  return { room, meetings, taken, left: room.seats - taken };
+}
+
+/* The room is in use. Which meeting, and when, so they can pick round it. */
+function diaryRefusal(load) {
+  if (!load.meetings.length) return null;
+  const m = load.meetings[0];
+  const whose = m.dept ? ' for ' + m.dept : '';
+  const until = clockOf(m.ends_at) + (m.ends_next_day ? ' the next morning' : '');
+  return load.room.name + ' is in use then. There is a meeting' + whose + ' from ' +
+    clockOf(m.starts_at) + ' to ' + until +
+    ', so nobody can pray in there at that time. Please pick another time, or another room.';
+}
+
+/* The room is full, or too full for this many. */
+function fullRefusal(load, howMany) {
+  if (howMany <= load.left) return null;
+  if (load.left <= 0) {
+    return load.room.name + ' is full at that time. All ' + load.room.seats +
+      ' spaces are taken. Please pick another time, or another room.';
+  }
+  return 'There ' + (load.left === 1 ? 'is only 1 space' : 'are only ' + load.left + ' spaces') +
+    ' left in ' + load.room.name + ' at that time, and you have asked for ' + howMany + '.';
+}
+
+/* Ruth, 11 December: "every time a person books 'room 2' the system should say
+ * for example 2 more spaces left". Said after the sign-up is in, counting this
+ * one, so the number is what the next person will actually find.
+ */
+export function spacesWords(load, howMany) {
+  const left = load.left - howMany;
+  return load.room.name + ' — ' +
+    (left <= 0 ? 'that was the last space at that time.'
+     : left === 1 ? '1 more space left at that time.'
+     : left + ' more spaces left at that time.');
+}
+
+/* The three of them, in the order somebody would ask. Returns a sentence to
+   refuse with, or null if they may come. */
+async function mayPray(sql, { roomId, on, from, to, howMany, ignoreId, cap }) {
+  const span = minutesOf(to) - minutesOf(from);
+  if (span < PRAYER_MIN_MINUTES) {
+    return { refusal: 'A time of prayer has to be at least ' +
+      spanWords(PRAYER_MIN_MINUTES) + ' long.' };
+  }
+  if (span > cap) {
+    return { refusal: 'That is ' + spanWords(span) + '. The longest one booking can be is ' +
+      spanWords(cap) + ' — ask the office if you would like longer than that.' };
+  }
+  const load = await roomLoad(sql, roomId, on, from, to, ignoreId);
+  if (!load) return { refusal: 'That is not one of our rooms.' };
+  return { load, refusal: diaryRefusal(load) || fullRefusal(load, howMany) };
+}
+
+/* The other half of 'the system should work together'.
+ *
+ * A church meeting going into a room somebody has already been told they may
+ * pray in. The meeting wins, because the church's own diary comes first — but
+ * somebody has to tell them, and nothing did. So the office is handed a line
+ * about it while it is still looking at the screen it booked from.
+ *
+ * Never throws, and that is the whole of why it is wrapped. It is called after
+ * a booking is already committed, and the prayer table arrives in a migration
+ * somebody runs by hand — so on a church that has not run it yet, a question
+ * about prayer must not be able to fail a room booking that has already
+ * happened. No answer is a missing warning; a thrown one is a 500 on a
+ * booking that is sitting in the database.
+ */
+export async function prayerInTheWay(sql, roomId, on, from, to, overnight) {
+  const spans = overnight
+    ? [[on, from, '23:59:59'], [dayOn(on, 1), '00:00:00', to]]
+    : [[on, from, to]];
+  let times = 0, people = 0;
+  try {
+    for (const [day, a, b] of spans) {
+      const [row] = await sql`
+        select count(*)::int as times, coalesce(sum(how_many), 0)::int as people
+          from public.prayer_signups
+         where room_id = ${roomId} and on_date = ${day}::date
+           and status in ('coming', 'waiting')
+           and starts_at < ${b}::time and ends_at > ${a}::time`;
+      times += row.times;
+      people += row.people;
+    }
+  } catch (e) {
+    console.error('Hub API could not look for prayer in the way:', e && (e.message || e));
+    return null;
+  }
+  if (!times) return null;
+  return (people === 1 ? 'Somebody is' : people + ' people are') +
+    ' already down to pray in that room at that time, and they have not been told. ' +
+    'Open Prayer and either move them or let them know.';
+}
 
 async function readBack(sql, id, who) {
   const [row] = await sql`
@@ -90,6 +286,13 @@ export async function create(sql, request, who, body, env) {
     return refuse('How many of you are coming? One or more.');
   }
 
+  /* How long, whether the room is in use, and whether it has the space. All
+     three before anything is written down, so nobody is told 'thank you' for
+     a time they cannot have. */
+  const cap = await longestPrayer(sql);
+  const check = await mayPray(sql, { roomId, on, from, to, howMany, cap });
+  if (check.refusal) return refuse(check.refusal, 409);
+
   /* The office putting down somebody who rang up.
    *
    * Their address, not their name, so the booking belongs to them: the
@@ -135,6 +338,11 @@ export async function create(sql, request, who, body, env) {
   return json({
     ok: true,
     prayer: await readBack(sql, made.id, who),
+    /* What the next person will find in that room at that time, counting this
+       one. Ruth asked for it to be said every time somebody books. */
+    spaces: { left: Math.max(0, check.load.left - howMany),
+              of: check.load.room.seats,
+              words: spacesWords(check.load, howMany) },
     emailed: Boolean(post && post.sent),
     ...(post && !post.sent
       ? { emailProblem: post.detail || (post.why === 'no-provider'
@@ -262,6 +470,19 @@ export async function change(sql, request, who, id, body) {
     if (!Number.isInteger(howMany) || howMany < 1 || howMany > 500) {
       return refuse('How many of you are coming? One or more.');
     }
+  }
+
+  /* Moved, so the diary, the spaces and the length are all asked again — it
+     is the same question as asking in the first place, and the answer must be
+     the same. The sign-up being moved is left out of its own sum. */
+  if (body.on !== undefined || body.from !== undefined || body.to !== undefined ||
+      body.room !== undefined || body.howMany !== undefined) {
+    const cap = await longestPrayer(sql);
+    const check = await mayPray(sql, {
+      roomId, on: on || dayOf(s.on_date), from: nextFrom, to: nextTo,
+      howMany, ignoreId: s.id, cap,
+    });
+    if (check.refusal) return refuse(check.refusal, 409);
   }
 
   const note = body.note === undefined ? null : String(body.note).trim();

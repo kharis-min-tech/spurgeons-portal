@@ -351,6 +351,10 @@ const SETTINGS = {
   remind_minutes: { min: 5, max: 1440, label: 'when the reminder goes out' },
   request_keep_days: { min: 1, max: 365, label: 'how long an answered request is kept' },
   register_keep_days: { min: 30, max: 3650, label: 'how far back the register goes' },
+  /* The longest one time of prayer may be. Ruth, 11 December: "there's now no
+     slots for as long as they want, this needs to be managed." The office
+     manages it, which is why it is a setting and not a number in the code. */
+  prayer_max_minutes: { min: 15, max: 1440, label: 'the longest a time of prayer may be' },
 };
 
 export async function editSettings(sql, request, who, body) {

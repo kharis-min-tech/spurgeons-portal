@@ -295,6 +295,30 @@ async function health(env, ctx) {
                     'see supabase/SETUP.md.');
     }
 
+    /* Can the outbox take a prayer email at all?
+     *
+     * Ruth, 11 December: "the email for submission should work." The columns
+     * above say the prayer table is there; this says the emails table will
+     * accept a row about it. The kind is a check constraint, added in the same
+     * migration — and if that half of it was skipped, every prayer email is
+     * written, refused by the database, swallowed by the try/catch that stops
+     * a failed email undoing a booking, and nobody is ever told. Which is
+     * exactly what 'the email is not working' looked like.
+     *
+     * Asked of the constraint, not by inserting anything.
+     */
+    if (!missing.length && !missingColumns.length) {
+      const [takes] = await withDb(env, ctx, sql => sql`
+        select pg_get_constraintdef(oid) like '%prayer%' as takes_prayer
+          from pg_constraint
+         where conrelid = 'public.emails'::regclass and conname = 'emails_kind_check'`);
+      if (takes && takes.takes_prayer === false) {
+        warnings.push('The outbox will not accept a prayer email: emails_kind_check ' +
+                      'does not list prayer, so every confirmation is refused by the ' +
+                      'database. Run supabase/migrations/0020_come_and_pray.sql.');
+      }
+    }
+
     // Nothing reads the settings timezone row any more. Say so if it drifts.
     if (!missing.length) {
       const [zone] = await withDb(env, ctx, sql => sql`

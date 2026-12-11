@@ -20,6 +20,7 @@ import { tell } from './notify.js';
 import { isTheCode, looksLikeCard, cardFor } from './door.js';
 import { releaseUnscanned } from './sweep.js';
 import { LONDON, clockTrouble, clockNote } from './clock.js';
+import { prayerInTheWay } from './routes_prayer.js';
 
 /* How long a walk-up keeps a free room. It stops earlier if somebody else
  * is booked to start, and it never runs past 10 at night. */
@@ -152,7 +153,16 @@ export async function create(sql, request, who, body, env) {
   // will not send must not undo a room somebody has.
   await tell(sql, env, office ? 'booked' : 'request', made.id);
 
-  return json({ ok: true, booking: await readBack(sql, made.id, who) }, 201);
+  /* The other half of 'prayer and the diary are one system'. Somebody may
+     already have been told they can come and pray in that room at that hour.
+     The meeting still wins — the church's own diary comes first — but the
+     person who booked it is told, while they are still looking at the screen,
+     that there are people to move. Never a name: who prays where is between
+     them and the office. */
+  const prayerWarning = await prayerInTheWay(sql, room.id, on, from, to, overnight);
+
+  return json({ ok: true, booking: await readBack(sql, made.id, who),
+                ...(prayerWarning ? { prayerWarning } : {}) }, 201);
 }
 
 /* ---------------------------------------------------------------- changing */

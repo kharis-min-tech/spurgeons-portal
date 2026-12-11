@@ -793,6 +793,12 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 .pspace.warn{color:var(--held)} .pspace.warn::before{background:var(--held)}
 .pspace.bad{color:var(--gone)}  .pspace.bad::before{background:var(--gone)}
 
+/* A room the church's own diary has taken. The meeting wins, so this is the
+   one thing on the prayer screens that is allowed to shout. */
+.hot{color:var(--gone)}
+.hotcard{border-color:var(--gone); box-shadow:inset 3px 0 0 var(--gone)}
+.reqrow .sidenote.hot{color:var(--gone); font-weight:500}
+
 @media (max-width:620px){
   .prayhero h1{font-size:1.55rem}
   .prayrow2{grid-template-columns:1fr}

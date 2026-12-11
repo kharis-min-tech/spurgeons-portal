@@ -303,11 +303,18 @@ the sign-up rather than at a booking.
 **How you know it worked:** `/health` on the API says `set_up: true` and counts
 19 tables. If it still names `prayer_signups` as missing, the file did not run.
 
-Then deploy the API, because the screens ask it for the prayer list:
+Then deploy the API, because the screens ask it for the prayer list. **From the
+project root, not from `api/`** — wrangler inside `api/node_modules` hangs on
+everything, including `--version`, and a hung deploy looks exactly like a
+successful one:
 
 ```
-cd ~/Documents/Spurgeons\ Portal/api && npx wrangler deploy
+cd ~/Documents/Spurgeons\ Portal
+CI=true npx wrangler deploy --config api/wrangler.jsonc
 ```
+
+Check `/health` afterwards. If the prayer addresses answer `You are not signed
+in` rather than `There is nothing at that address`, the deploy really landed.
 
 For a week of made-up sign-ups to look at — seven of them, built around today,
 including a first-timer and somebody who took their name off again:
@@ -318,6 +325,30 @@ pbcopy < ~/Documents/Spurgeons\ Portal/supabase/demo-data.sql
 
 That file is the whole demonstration building, not only the prayer part, and
 the last comment in it is how to take it all away again.
+
+---
+
+## Prayer and the diary — 11 December 2026
+
+**No migration.** Three rules were added and all three are arithmetic over
+tables that already exist:
+
+- **A room in use cannot be prayed in.** Checked against `bookings.period`, the
+  same generated column that stops two meetings being booked on top of each
+  other. A church meeting beats prayer; the person is told which meeting and
+  when, so they can pick round it.
+- **A room holds what it holds.** `rooms.seats` against everybody whose prayer
+  overlaps, answered or not.
+- **A time of prayer has a longest.** Four hours, until the office sets its own
+  on the Prayer screen. That writes `prayer_max_minutes` into `settings`, which
+  takes any key — so there is nothing to run for it either.
+
+The one thing worth knowing: the rules only bind **prayer**. The office can
+still book a meeting into a room somebody has been told they may pray in, and
+the church's own diary should win. What it cannot do is happen quietly — the
+office is handed a line about it as it books, and the Prayer screen carries a
+card at the top of it, *The diary has taken these rooms*, until somebody has
+dealt with them.
 
 ---
 

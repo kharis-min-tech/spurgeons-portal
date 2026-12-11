@@ -12,6 +12,7 @@ const S = {
   remindMin: 60,           // how long before the start the reminder email goes out
   requestKeepDays: 14,     // how long an answered request is kept
   registerKeepDays: 400,   // how far back the register goes
+  prayMaxMin: 240,         // the longest one time of prayer may be — the office sets it
   now: 0,                  // minutes since midnight, where the church is
   todayNum: 0,             // the day of the month, for anything counted in days
   regDay: null,            // which day the register is showing (null = today)
@@ -33,6 +34,7 @@ const S = {
   // which sign-up is open
   pray: { day:'', from:'06:00', to:'07:00', room:'', howMany:1, firstTime:false,
           focus:'', contact:'', name:'', forEmail:'' },
+  praySpaces: '',          // how many spaces the last booking left, in words
   prayPick: false,         // the month grid on the Come and pray form
   prayDay: null,           // which week the prayer list is showing (null = this one)
   prayOpen: null,          // the sign-up whose details are open
@@ -118,6 +120,15 @@ const roomById = id => ROOMS.find(r => r.id === id);
    every change goes to the API and the building is asked for again.        */
 let BOOKINGS = [];
 let LATER = [];
+/* How far either side of today the portal has actually been told about.
+   It matters for prayer: the form reaches a year ahead, the diary in memory
+   does not, and 'we do not know yet' has to read differently from 'the room
+   is free'. The API refuses either way — this is only what to say while
+   somebody is still filling the form in. */
+let KNOWN_FROM = '';
+let KNOWN_TO = '';
+const knowTheDiaryOn = iso =>
+  !!iso && !!KNOWN_FROM && iso >= KNOWN_FROM && iso <= KNOWN_TO;
 
 /* ---- requests ------------------------------------------------------------
    A member cannot book a room. They ask for one, say what it is for in their
@@ -360,15 +371,17 @@ const myPrayer = () => PRAYER.filter(s => s.yours);
 const prayerRoomName = s => s.room && roomById(s.room) ? roomById(s.room).name
                                                        : 'No room given';
 
-/* ---------- how full a room is ------------------------------------------
-   Ruth, 11 December: a room holds what it holds. If three hundred seats have
+/* ---------- how full a room is, and whether it is in use at all ----------
+   Ruth, 11 December: a room holds what it holds. If three hundred spaces have
    four hundred people coming, somebody has to be told before they arrive and
    stand at the back — and when it is nearly full, the person about to ask
    should see that while they are asking, not afterwards.
 
+   Spaces, not seats. Her word, and the better one: people stand to pray.
+
    Everybody whose prayer time overlaps this one counts, whether the office
    has answered them yet or not: a room does not care which of them has been
-   confirmed, and a seat somebody is waiting on is not a seat going spare. */
+   confirmed, and a space somebody is waiting on is not a space going spare. */
 function prayerRoomLoad(roomId, iso, from, to){
   const room = roomById(roomId);
   if (!room) return null;
@@ -377,29 +390,72 @@ function prayerRoomLoad(roomId, iso, from, to){
     (s.status === 'coming' || s.status === 'waiting') &&
     s.from < to && s.to > from);
   const taken = coming.reduce((n, s) => n + (s.howMany || 1), 0);
-  return { room, seats: room.seats, taken, left: room.seats - taken,
-           waiting: coming.filter(s => s.status === 'waiting').length };
+  /* 'spaces' here, 'seats' on the room itself. The room screen and the
+     reports count seats, which is what a room has; prayer counts spaces,
+     which is what people stand in. Ruth's word, and the better one. */
+  return { room, spaces: room.seats, taken, left: room.seats - taken,
+           waiting: coming.filter(s => s.status === 'waiting').length,
+           meetings: prayerRoomMeetings(roomId, iso, from, to),
+           known: knowTheDiaryOn(iso) };
+}
+
+/* The church's own diary, in that room, at that time.
+   Ruth: "people shouldn't come if the rooms are in use, so the system should
+   work together and not separate." A meeting the office has booked beats
+   prayer — so this is what makes the form say no, rather than letting somebody
+   turn up on a Saturday to a room full of the youth group.
+
+   A meeting waiting for the office is not a meeting yet, and a released one
+   has given the room back, so neither counts. */
+function prayerRoomMeetings(roomId, iso, from, to){
+  const live = b => b.status === 'booked' || b.status === 'in-use';
+  const out = bookingsOn(iso).filter(b =>
+    b.room === roomId && live(b) && b.from < to && endOf(b) > from);
+  /* And one from the evening before that runs past midnight into this
+     morning — a watchnight service is still in the room at six. */
+  bookingsOn(shiftIso(iso, -1)).forEach(b => {
+    if (b.room === roomId && live(b) && b.endsNextDay && b.to > from) out.push(b);
+  });
+  return out.sort((a, b) => a.from - b.from);
 }
 
 /* The same thing in words, because a number on its own does not tell
-   anybody whether to worry. */
+   anybody whether to worry. The room being in use comes first: there is no
+   point telling somebody there are two spaces in a room nobody can pray in. */
 function roomSpaceWords(load){
   if (!load) return '';
-  const { seats, taken, left } = load;
-  if (left < 0) return 'Over by ' + (-left) + '. ' + load.room.name + ' holds ' + seats +
+  if (load.meetings.length) return roomInUseWords(load);
+  const { spaces, taken, left } = load;
+  if (left < 0) return 'Over by ' + (-left) + '. ' + load.room.name + ' holds ' + spaces +
                        ' and ' + taken + ' are coming.';
-  if (left === 0) return 'Full. All ' + seats + ' seats in ' + load.room.name + ' are taken.';
+  if (left === 0) return 'Full. All ' + spaces + ' spaces in ' + load.room.name + ' are taken.';
   if (left === 1) return 'Nearly full \u2014 1 space left in ' + load.room.name + '.';
   if (left <= 5)  return 'Nearly full \u2014 only ' + left + ' spaces left in ' + load.room.name + '.';
-  if (taken === 0) return load.room.name + ' is empty at that time \u2014 all ' + seats + ' seats.';
-  return left + ' of ' + seats + ' spaces left in ' + load.room.name + '.';
+  if (!load.known) return load.room.name + ' holds ' + spaces + ' \u2014 we will check the ' +
+                          'diary for that day when you send this.';
+  if (taken === 0) return load.room.name + ' is free then \u2014 all ' + spaces + ' spaces.';
+  return left + ' of ' + spaces + ' spaces left in ' + load.room.name + '.';
 }
 
-/* free / nearly / full / over — for which colour to use */
+/* 'Room 2 is in use then — there is a meeting for Youth from 10:00 to 12:00.' */
+function roomInUseWords(load){
+  if (!load || !load.meetings.length) return '';
+  const b = load.meetings[0];
+  const until = hhmm(b.to) + (b.endsNextDay ? ' the next morning' : '');
+  return load.room.name + ' is in use then \u2014 there is a meeting' +
+    (b.dept ? ' for ' + b.dept : '') + ' from ' + hhmm(b.from) + ' to ' + until +
+    '. Please pick another time, or another room.';
+}
+
+/* Whether the form may be sent at all. A room in use is not a matter of
+   degree — the API refuses it, so the button should not pretend otherwise. */
+const roomTakesPrayer = load => !!load && !load.meetings.length && load.left > 0;
+
+/* free / nearly / full / over / in use — for which colour to use */
 function roomSpaceTone(load){
   if (!load) return '';
-  if (load.left < 0) return 'bad';
-  if (load.left === 0) return 'bad';
+  if (load.meetings.length) return 'bad';
+  if (load.left <= 0) return 'bad';
   if (load.left <= 5) return 'warn';
   return 'good';
 }
@@ -497,6 +553,19 @@ function hhmm(m){
 /* A finish past midnight, written the way somebody would say it. */
 const endText = b => hhmm(b.to) + (b.endsNextDay ? ' next morning' : '');
 const toMin = v => { const [h,m] = String(v).split(':').map(Number); return (h||0)*60 + (m||0); };
+/* How long something is, said the way a person would say it: 'an hour',
+   '90 minutes', '4 hours'. The same words as spanWords in the API's
+   routes_prayer.js, so a refusal and the form agree — the checks hold the two
+   to each other. */
+function spanWords(mins){
+  if (mins % 60 === 0){
+    const h = mins / 60;
+    return h === 1 ? 'an hour' : h + ' hours';
+  }
+  if (mins < 60) return mins + ' minutes';
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h + (h === 1 ? ' hour ' : ' hours ') + m + ' minutes';
+}
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const live = () => BOOKINGS.filter(b => b.status === 'booked' || b.status === 'in-use');
 const mine = () => S.user ? BOOKINGS.filter(b => b.by === S.user.name) : [];
@@ -960,6 +1029,9 @@ function takeBuilding(state){
   S.remindMin       = state.settings.remindMin;
   S.requestKeepDays = state.settings.requestKeepDays;
   S.registerKeepDays = state.settings.registerKeepDays;
+  // The longest one time of prayer may be. The office sets it; four hours
+  // until it has.
+  S.prayMaxMin = Number(state.settings.prayerMaxMin) || 240;
 
   ROOMS       = state.rooms || [];
   DEPARTMENTS = state.departments || [];
@@ -985,6 +1057,10 @@ function takeBuilding(state){
   BOOKINGS = standing.filter(b => b.on === TODAY_ISO);
   LATER    = standing.filter(b => b.on !== TODAY_ISO);
   SERIES_WEEKS = all.filter(b => b.seriesId != null);
+  /* How far the diary in memory reaches. The prayer form says 'we will check
+     when you send this' outside it rather than implying a room is free. */
+  KNOWN_FROM = (state.window && state.window.from) || '';
+  KNOWN_TO   = (state.window && state.window.to) || '';
 
   // The forms start on today and on a room that exists, rather than on a
   // room the prototype happened to have.
