@@ -357,7 +357,7 @@ const prayerOn = iso => prayerComing().filter(s => s.on === iso)
    read everybody's. See prayerFor in api/src/shape.js. */
 const myPrayer = () => PRAYER.filter(s => s.yours);
 const prayerRoomName = s => s.room && roomById(s.room) ? roomById(s.room).name
-                                                       : 'Wherever there is room';
+                                                       : 'No preference';
 
 /* The week, for the prayer calendar. Same seven columns as the room one. */
 function prayerWeek(iso){
@@ -760,20 +760,26 @@ function knownPurposes(){
 /* ---- scheduled plans (a series booked once, repeating weekly) ------------ */
 const WEEKDAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 let SERIES = [];                            // from the API
+let SERIES_WEEKS = [];                      // the bookings a plan produced, skipped weeks included
 
 /* The weeks a term produces. They are real bookings in the database, so the
    portal reads them off the bookings rather than working them out again. */
 function seriesOccurrences(sr){
-  const weeks = allKnownBookings()
-    .filter(b => b.seriesId === sr.id)
-    .sort((a, b) => (a.seriesWeek || 0) - (b.seriesWeek || 0));
+  const weeks = SERIES_WEEKS
+    .filter(b => Number(b.seriesId) === Number(sr.id));
   const out = [];
   for (let i = 1; i <= sr.weeks; i++){
-    const week = weeks.find(b => b.seriesWeek === i);
-    out.push({ week: i,
-               date: week ? longDate(week.on) : null,
-               booking: week || null,
-               skipped: !week || week.status === 'cancelled' });
+    const on = sr.startDate ? shiftIso(sr.startDate, (i - 1) * 7) : null;
+    const week = weeks.find(b => Number(b.seriesWeek) === i)
+      || (on ? weeks.find(b => b.on === on) : null);
+    out.push({
+      week: i,
+      on,
+      date: week ? longDate(week.on) : (on ? longDate(on) : ''),
+      booking: week || null,
+      skipped: !!(week && week.status === 'cancelled'),
+      missing: !week,
+    });
   }
   return out;
 }
@@ -916,15 +922,24 @@ function takeBuilding(state){
   PEOPLE      = state.people || [];
   REQUESTS    = (state.requests || []).map(q =>
                   Object.assign({}, q, { when: longDate(q.on) }));
-  SERIES      = state.recurring || [];
+  SERIES      = (state.recurring || []).map(s => ({
+    id: s.id, room: s.room, dept: s.dept || '',
+    weekday: WEEKDAYS[(Number(s.weekday) || 1) - 1] || String(s.weekday),
+    from: typeof s.from === 'number' ? s.from : toMin(s.from),
+    to: typeof s.to === 'number' ? s.to : toMin(s.to),
+    startDate: s.startDate, weeks: s.weeks, by: s.by,
+  }));
   PRAYER      = state.prayer || [];
   PRAYER_EVER = state.prayerEver || null;
   PRAYER_READY = state.prayerReady !== false;
 
   const all = (state.bookings || []).map(b =>
                 Object.assign({}, b, { when: longDate(b.on) }));
-  BOOKINGS = all.filter(b => b.on === TODAY_ISO);
-  LATER    = all.filter(b => b.on !== TODAY_ISO);
+  // A cancelled week stays on its plan. It does not go back on the calendar.
+  const standing = all.filter(b => b.status !== 'cancelled');
+  BOOKINGS = standing.filter(b => b.on === TODAY_ISO);
+  LATER    = standing.filter(b => b.on !== TODAY_ISO);
+  SERIES_WEEKS = all.filter(b => b.seriesId != null);
 
   // The forms start on today and on a room that exists, rather than on a
   // room the prototype happened to have.
