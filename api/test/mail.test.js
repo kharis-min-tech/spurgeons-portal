@@ -77,7 +77,11 @@ test('what goes out, and what gets written down',
       assert.match(m.html, /kharis-logo\.png/, 'with the dove on it');
       assert.match(m.html, /271828/, 'and the code in the middle');
       assert.match(m.text, /271828/);
-      assert.match(m.html, /Works for ten minutes, and once/);
+      assert.match(m.html, /This code expires in 3 minutes, and works once/);
+      assert.match(m.html, /Kharis will never ask you for it/);
+      assert.match(m.text, /Kharis will never ask you for it/);
+      assert.ok(!/monospace/.test(m.html),
+        'the code is set in the letter\u2019s own face, not whatever mono the client has');
     });
 
     await t.test('a sign-in code is sent, and never written to the outbox', async () => {

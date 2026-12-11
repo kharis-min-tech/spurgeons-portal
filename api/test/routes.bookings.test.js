@@ -16,6 +16,8 @@ import api from '../src/index.js';
 import { startSession } from '../src/auth.js';
 import { minutesNow, timeOf, isoDay } from '../src/shape.js';
 import { buildChurch, caller, skipWithoutPostgres, dayShift, doorCode } from './fixture.js';
+import { clockChange, addDays } from '../src/clock.js';
+import { dayOf } from '../src/shape.js';
 
 const DB = 'seats_book_' + process.pid;
 
@@ -421,6 +423,112 @@ test('a meeting that runs past midnight', { skip: skipWithoutPostgres }, async t
                     from public.rooms r where r.slug = 'r4'`,
         /bookings_not_longer_than_a_day/,
         'a day and an hour is not a booking, it is a mistake');
+    });
+  } finally {
+    await church.close();
+  }
+});
+
+/* The clocks changing. The days are worked out, not written down, so these do
+ * not go stale. */
+test('the clocks changing', { skip: skipWithoutPostgres }, async t => {
+  const db = DB + '_clocks';
+  const church = await buildChurch(db);
+  const { sql, people } = church;
+  const c = caller(db);
+  const call = (method, path, body, token) => c(api, method, path, body, token);
+  const read = async (...a) => { const r = await call(...a); return { status: r.status, body: await r.json() }; };
+
+  const admin = (await startSession(sql, people.admin)).token;
+  const member = (await startSession(sql, people.member)).token;
+
+  const nextChange = dir => {
+    let day = isoDay(new Date());
+    for (let i = 0; i < 400; i++) {
+      day = addDays(day, 1);
+      if (clockChange(day) === dir) return day;
+    }
+    throw new Error('no clock change in the next year, which cannot be');
+  };
+  const forward = nextChange('forward');
+  const back = nextChange('back');
+
+  try {
+    await t.test('a room cannot be asked for in the hour that never happens', async () => {
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r2', on: forward, from: 90, to: 150, dept: 'Prayer' }, admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /clocks go forward/);
+      assert.match(body.message, /no 01:30 that night/);
+      assert.match(body.message, /before 01:00, or from 02:00/,
+        'and it says what to ask for instead');
+    });
+
+    await t.test('the same evening is booked as any other', async () => {
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r2', on: forward, from: 19 * 60, to: 21 * 60, dept: 'Prayer' }, admin);
+      assert.equal(status, 201);
+      assert.equal(body.booking.from, 19 * 60, 'nineteen hundred is nineteen hundred');
+    });
+
+    await t.test('asking for it as a member is refused the same way', async () => {
+      const { status, body } = await read('POST', '/requests',
+        { room: 'r4', on: forward, from: 60, to: 120, detail: 'Vigil' }, member);
+      assert.equal(status, 400);
+      assert.match(body.message, /clocks go forward/);
+    });
+
+    await t.test('a booking cannot be moved into it either', async () => {
+      const made = await read('POST', '/bookings',
+        { room: 'r5', on: forward, from: 10 * 60, to: 11 * 60, dept: 'Prayer' }, admin);
+      assert.equal(made.status, 201);
+      const { status, body } = await read('PATCH', '/bookings/' + made.body.booking.id,
+        { from: 90, to: 150 }, admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /clocks go forward/);
+    });
+
+    await t.test('a term of weeks is refused if one of its weeks is that hour', async () => {
+      // Three weeks before, same weekday, so week four lands on it.
+      const start = addDays(forward, -21);
+      const { status, body } = await read('POST', '/recurring',
+        { room: 'hb', startDate: start, from: '01:30', to: '02:30', weeks: 5,
+          dept: 'Prayer' }, admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /clocks go forward/,
+        'and the plan is not booked with a hole in it');
+    });
+
+    await t.test('and a term at a sensible hour runs straight through it', async () => {
+      const start = addDays(forward, -21);
+      const { status, body } = await read('POST', '/recurring',
+        { room: 'hb', startDate: start, from: '19:00', to: '20:30', weeks: 5,
+          dept: 'Youth' }, admin);
+      assert.equal(status, 201);
+      assert.equal(body.booked, 5);
+      const weeks = await sql`
+        select on_date, starts_at from public.bookings
+          where series_id = ${body.seriesId} order by on_date`;
+      assert.equal(weeks.length, 5);
+      for (const w of weeks) {
+        assert.equal(String(w.starts_at).slice(0, 5), '19:00',
+          'every week at seven, whatever the clocks did in between');
+      }
+      assert.ok(weeks.some(w => dayOf(w.on_date) === forward),
+        'including the Sunday the clocks went forward');
+    });
+
+    await t.test('the hour that comes round twice is taken, and said which', async () => {
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r2', on: back, from: 90, to: 150, dept: 'Prayer' }, admin);
+      assert.equal(status, 201, 'it does happen — twice');
+
+      const [event] = await sql`
+        select note from public.booking_events
+         where booking_id = ${body.booking.id} and action = 'created'`;
+      assert.match(event.note, /clocks go back/);
+      assert.match(event.note, /01:30 BST/,
+        'the record says which of the two the room is held for');
     });
   } finally {
     await church.close();

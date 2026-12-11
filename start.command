@@ -1,13 +1,4 @@
-#!/bin/zsh
-# Spurgeons Hub — run the whole thing on this machine.
-# Double-click this file, or run ./start.command
-#
-# It starts two things:
-#   the Hub API  on http://localhost:8787   (talks to the church's database)
-#   the portal   on http://localhost:8777   (the screens)
-#
-# Both have to be running. The port numbers matter: the API only answers pages
-# served from 8777, so if that port is busy the portal will not load its data.
+
 
 cd "$(dirname "$0")"
 

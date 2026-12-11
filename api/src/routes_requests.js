@@ -14,6 +14,7 @@ import { json, refuse } from './http.js';
 import { record } from './record.js';
 import { timeOf, minutesOf, dayOf, isAdmin, requestFor } from './shape.js';
 import { tell, tellDeclined } from './notify.js';
+import { clockTrouble } from './clock.js';
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
@@ -58,6 +59,10 @@ export async function create(sql, request, who, body, env) {
   if (!on) return refuse('Which day is it for?');
   if (!from || !to) return refuse('What time does it start and finish?');
   if (to <= from) return refuse('The finish time has to be after the start time.');
+
+  // The hour March skips, which no room can be held for.
+  const trouble = clockTrouble(on, minutesOf(from), minutesOf(to));
+  if (trouble) return refuse(trouble);
 
   const typed = String(body.typedRoom || '').trim();
   let roomId = null;

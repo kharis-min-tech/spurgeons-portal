@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sweep } from '../src/sweep.js';
-import { isoDay, minutesNow, timeOf } from '../src/shape.js';
+import { isoDay, timeOf } from '../src/shape.js';
 import { buildChurch, skipWithoutPostgres } from './fixture.js';
 
 const DB = 'seats_sweep_' + process.pid;
@@ -26,7 +26,20 @@ test('the grace period', { skip: skipWithoutPostgres }, async t => {
   };
   const ctx = {};
   const today = isoDay(new Date());
-  const now = minutesNow();
+
+  /* Midday, not this moment.
+   *
+   * These bookings are built behind the clock — one that started forty
+   * minutes ago, one five hours ago — and at twenty past midnight today has
+   * no forty minutes behind it, so the booking came out ending before it
+   * started and the whole check fell over. It passed or failed by the hour
+   * somebody happened to run it at, which is no kind of check.
+   *
+   * So the sweep is handed a time instead. Only the checks ever do; the
+   * Worker runs it against the real clock. */
+  const now = 12 * 60;
+  const noon = new Date(`${today}T12:00:00`);
+  const runSweep = () => sweep(env, ctx, noon);
 
   const makeBooking = (room, startedMinutesAgo, lastsMinutes, status, checkedIn) => sql`
     insert into public.bookings (room_id, on_date, starts_at, ends_at, booked_by, status,
@@ -47,7 +60,7 @@ test('the grace period', { skip: skipWithoutPostgres }, async t => {
     const [finished] = await makeBooking('r5', 300, 60, 'booked', false);
 
     await t.test('a room nobody scanned into goes back to free', async () => {
-      const out = await sweep(env, ctx);
+      const out = await runSweep();
       assert.equal(out.released, 1, 'exactly the one that was overdue');
 
       const [row] = await sql`select status, released_at from public.bookings where id = ${overdue.id}`;
@@ -84,7 +97,7 @@ test('the grace period', { skip: skipWithoutPostgres }, async t => {
     });
 
     await t.test('running it again changes nothing', async () => {
-      const out = await sweep(env, ctx);
+      const out = await runSweep();
       assert.equal(out.released, 0, 'the same room must not be released twice');
     });
 
@@ -92,16 +105,16 @@ test('the grace period', { skip: skipWithoutPostgres }, async t => {
       // Grace 15, so the warning is at 5 minutes in. A booking 12 minutes old
       // is inside the warning window and not yet overdue.
       await makeBooking('main', 12, 120, 'booked', false);
-      const first = await sweep(env, ctx);
+      const first = await runSweep();
       assert.equal(first.warned, 1);
-      const again = await sweep(env, ctx);
+      const again = await runSweep();
       assert.equal(again.warned, 0, 'a warning every minute would be a nuisance, not a warning');
     });
 
     await t.test('the church can change the grace period and it is obeyed', async () => {
       await sql`update public.settings set value = '60'::jsonb where key = 'grace_minutes'`;
       const [slow] = await makeBooking('r2', 30, 120, 'booked', false);
-      const out = await sweep(env, ctx);
+      const out = await runSweep();
       const [row] = await sql`select status from public.bookings where id = ${slow.id}`;
       assert.equal(row.status, 'booked', 'half an hour is inside an hour of grace');
       assert.ok(out);

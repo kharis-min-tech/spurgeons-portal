@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import api from '../src/index.js';
-import { startSession, whoIs } from '../src/auth.js';
+import { startSession, whoIs, rememberDevice, deviceRemembered } from '../src/auth.js';
 import { buildChurch, caller, fakeBucket, skipWithoutPostgres } from './fixture.js';
 
 const DB = 'seats_admin_' + process.pid;
@@ -133,6 +133,22 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       assert.equal(row.ended_reason, 'access-removed', 'and the record says why');
     });
 
+    await t.test('and forgets any device that would walk back in without a code', async () => {
+      // Remembering a device must not become a way round an Owner's no.
+      await read('PATCH', `/people/${added}`, { signsIn: true }, token.owner);
+      const { remember } = await rememberDevice(sql, added, 'Chrome on a Mac');
+      assert.equal(await deviceRemembered(sql, added, remember), true);
+
+      await read('PATCH', `/people/${added}`, { signsIn: false }, token.owner);
+      assert.equal(await deviceRemembered(sql, added, remember), false,
+        'signing in does not argue with an Owner');
+
+      const [row] = await sql`
+        select forgotten_reason from public.remembered_devices
+         where person_id = ${added} order by id desc limit 1`;
+      assert.equal(row.forgotten_reason, 'access-removed');
+    });
+
     await t.test('the last Owner cannot step down and leave nobody', async () => {
       const { status, body } = await read('PATCH', `/people/${people.owner}`,
         { role: 'admin' }, token.owner);
@@ -210,6 +226,39 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
 
     await t.test('a leader cannot change the grace period', async () => {
       assert.equal((await read('PATCH', '/settings', { grace_minutes: 1 }, token.leader)).status, 403);
+    });
+
+    /* The church's decision, so the church can change it. */
+    await t.test('how long things are kept is the church’s to change', async () => {
+      const ok = await read('PATCH', '/settings',
+        { request_keep_days: 30, register_keep_days: 1000 }, token.owner);
+      assert.equal(ok.status, 200);
+
+      const state = await (await c(api, 'GET', '/state', null, token.owner)).json();
+      assert.equal(state.settings.requestKeepDays, 30);
+      assert.equal(state.settings.registerKeepDays, 1000);
+
+      // And the database is what actually does the deleting, so it has to be
+      // reading the same numbers.
+      const [tidy] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(tidy.kept_requests, 30);
+      assert.equal(tidy.kept_register, 1000);
+    });
+
+    await t.test('and it will not take a number that would sweep away last week', async () => {
+      // The floor the tidying function enforces anyway.
+      for (const silly of [{ register_keep_days: 29 }, { register_keep_days: 4000 },
+                           { request_keep_days: 0 }, { register_keep_days: 1.5 }]) {
+        const out = await read('PATCH', '/settings', silly, token.owner);
+        assert.equal(out.status, 400, JSON.stringify(silly) + ' should be refused');
+      }
+      assert.match((await read('PATCH', '/settings',
+        { register_keep_days: 10 }, token.owner)).body.message,
+        /between 30 and 3650/, 'and it says what the range is');
+
+      // Put the church back the way it was.
+      await read('PATCH', '/settings',
+        { request_keep_days: 14, register_keep_days: 400 }, token.owner);
     });
 
     /* --------------------------------------------------------------- emails */

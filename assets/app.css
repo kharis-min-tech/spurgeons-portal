@@ -1,12 +1,4 @@
-/* Spurgeons Portal — Kharis Seats
-   The same colours as kharis-main: a white page, near-black text, and the church's
-   violet (#630ED4) for anything you can act on — buttons, the active page, rules and
-   links. Pill buttons, square panels, violet-tinted hairlines. The type is the
-   machine's own — no web font is fetched — with the system monospace for figures,
-   because this portal is mostly times and codes. Nothing is set in capitals. On top of that the portal keeps three colours of its own, and they only
-   ever say what a room is doing: green free or in use, their amber booked and not yet
-   scanned, red released or refused. The foyer board is the one dark screen — it hangs
-   on a wall and is read from across a room. */
+
 :root{
   color-scheme: light;
   --brand:#630ED4; --brand-lift:#6F1FE0; --brand-deep:#4C08A8; --lilac:#B9A6E6;
@@ -19,12 +11,6 @@
   /* density — compact by default, because a real building has hundreds of bookings */
   --fs:14px; --lh:1.55; --gap:11px; --cardpad:14px; --rowpad:9px; --cellpad:7px 10px;
   --shellpad:18px; --railgap:22px; --r:6px;
-  /* The machine's own face. It is what LinkedIn, GitHub, Stripe and Shopify's
-     admin all set their interfaces in: San Francisco on a Mac, Segoe on
-     Windows, Roboto on Android. Nobody can tell it was chosen, because in a
-     sense it was not — and nothing has to be fetched for it, which matters for
-     a portal that runs off a laptop in a church hall. Figures get the system
-     monospace, because this screen is mostly times and codes.               */
   --display:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
   --body:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
@@ -331,7 +317,10 @@ main{min-width:0}
 .rpick input{width:17px; height:17px; accent-color:var(--brand); cursor:pointer}
 .rbody{display:flex; align-items:center; gap:12px; flex:1 1 auto; min-width:0; font:inherit;
   color:inherit; text-align:left; background:none; border:0; padding:0; cursor:pointer}
-.regrow .rchev{color:var(--dim); font-size:.9rem; line-height:1; width:12px; text-align:center}
+.regrow .rchev{color:var(--dim); font-size:.9rem; line-height:1; width:24px; height:24px;
+  text-align:center; font:inherit; font-size:.9rem; background:none; border:0; padding:0;
+  border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center}
+.regrow .rchev:hover{background:var(--surface-3); color:var(--text)}
 .regrow:hover{background:var(--surface-2)}
 .regrow.picked{background:var(--surface-3)}
 .regrow.open{background:var(--surface-2)}
@@ -746,3 +735,86 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
   background:var(--surface); display:flex; flex-direction:column; gap:4px}
 .logrow p{margin:0}
 .logrow .when{font-family:var(--mono); font-size:.78rem; color:var(--muted)}
+
+/* ---- the light that goes round the Prayer section -----------------------
+   Ruth, 10 December 2026, with a picture of what she wanted: a thread of
+   light travelling round the edge of it.
+
+   How it is done, because it is not obvious from reading it. A circle of
+   conic gradient — mostly nothing, with one short bright arc in it — turns
+   behind the panel. On top of that sits a face inset by a hair, so all you
+   ever see of the turning circle is that hairline edge. No SVG, no canvas,
+   nothing for the browser to do but turn one box.
+
+   Anybody who has asked their computer for less movement gets the thread
+   standing still, which still looks like what it is. */
+.glow{position:relative; isolation:isolate; overflow:hidden;
+  background:var(--surface); border-color:transparent}
+.glow::before{
+  content:''; position:absolute; left:50%; top:50%; width:190%; aspect-ratio:1;
+  transform:translate(-50%,-50%) rotate(0deg); z-index:0;
+  background:conic-gradient(
+    transparent 0deg, transparent 186deg,
+    rgba(124,60,255,0) 196deg, #7C3CFF 222deg, #2FA8FF 243deg,
+    #FFD24A 262deg, #FF8A3C 276deg, rgba(255,138,60,0) 296deg,
+    transparent 306deg, transparent 360deg);
+  animation:glowspin 4.6s linear infinite;
+}
+.glow::after{content:''; position:absolute; inset:1.6px; border-radius:inherit; z-index:1}
+.glow > *{position:relative; z-index:2}
+@keyframes glowspin{
+  from{transform:translate(-50%,-50%) rotate(0deg)}
+  to  {transform:translate(-50%,-50%) rotate(360deg)}
+}
+@media (prefers-reduced-motion:reduce){
+  .glow::before{animation:none; transform:translate(-50%,-50%) rotate(140deg)}
+}
+
+/* The Prayer section of the menu. The light goes round it; everything inside
+   is the same page as the rest of the menu, because it is the rest of the
+   menu — Ruth, 10 December, and she is right: a black box in a white rail
+   reads as something gone wrong. */
+.nav .navsec{border-radius:24px; padding:16px 16px 10px; margin-bottom:6px; display:block}
+.nav .navsec::after{background:var(--paper)}
+.nav .navsec .grp{display:block; border-top:0; margin:0; padding:0 4px 6px}
+.nav .navsec button{padding:10px 4px}
+
+/* The one button on the Come and pray screen. White, like everything else on
+   the page — Ruth, 10 December, twice, and she is right both times. The
+   thread of colour going round it is the whole of the decoration.
+
+   It had a violet ring round it as well, which nobody asked for: .btn paints
+   itself brand violet, and that was showing through the parts of the turning
+   circle that are meant to be nothing at all. So the face is painted here. */
+.btn.glow{border:0; border-radius:999px; padding:16px 33px; align-self:flex-start;
+  background:var(--surface); color:var(--text);
+  font-weight:600; font-size:.78rem; letter-spacing:.16em; text-transform:uppercase}
+.btn.glow::after{background:var(--surface)}
+.btn.glow:hover{background:var(--surface); color:var(--brand)}
+.btn.glow:hover::after{background:var(--surface-2)}
+
+/* ---- coming in to pray --------------------------------------------------
+   One row per booking. The row is the summary; the chevron opens what was
+   asked for and what the office said back. */
+.praylist{display:flex; flex-direction:column; gap:1px; background:var(--line-soft);
+  border:1px solid var(--line-soft); border-radius:var(--r); overflow:hidden}
+.prayrow{display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center;
+  background:var(--surface); padding:9px 12px; box-shadow:inset 3px 0 0 var(--free)}
+.prayrow:hover{background:var(--surface-2)}
+.prayrow.wait{box-shadow:inset 3px 0 0 var(--held)}
+.prayrow.off{box-shadow:inset 3px 0 0 var(--gone); opacity:.65}
+.prayrow.open{background:var(--surface-2)}
+.prayrow .pwhen{display:flex; flex-direction:column; gap:1px; font-size:.74rem; color:var(--muted);
+  min-width:74px}
+.prayrow .pwhen b{font-size:.82rem; font-weight:600; color:var(--text)}
+.prayrow .pwho{min-width:0; display:flex; flex-direction:column; gap:1px}
+.prayrow .pwho b{font-size:.92rem; font-weight:600}
+.prayrow .pwho span{font-size:.79rem; color:var(--muted); overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap}
+.prayrow .pact{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+.prayrow .regdetail{grid-column:1 / -1}
+
+@media (max-width:620px){
+  .prayrow{grid-template-columns:auto minmax(0,1fr)}
+  .prayrow .pact{grid-column:1 / -1; justify-content:flex-start}
+}

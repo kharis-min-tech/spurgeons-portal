@@ -1,12 +1,4 @@
-#!/bin/zsh
-# Spurgeons Hub — put only the portal into dist/, ready to publish.
-#
-# This exists for one reason. The folder this script sits in holds the API's
-# source, the database migrations, and api/.dev.vars — which contains the
-# church's database password. Publishing the folder would publish that file at
-# a public address.
-#
-# So nothing is published except what is listed here, by name.
+
 
 cd "$(dirname "$0")"
 rm -rf dist

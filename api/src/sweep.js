@@ -14,7 +14,8 @@
 import { withDb } from './db.js';
 import { record } from './record.js';
 import { tell } from './notify.js';
-import { isoDay, minutesNow, timeOf } from './shape.js';
+import { timeOf } from './shape.js';
+import { today as churchDay, minutesNow } from './clock.js';
 
 /* What the church has decided not to keep.
  *
@@ -40,20 +41,34 @@ async function tidyUp(sql) {
   return {
     requests: out.requests, bookings: out.bookings,
     codes: out.codes, handshakes: out.handshakes, sessions: out.sessions,
+    devices: out.devices,
     keptFor: { requests: out.kept_requests, register: out.kept_register },
   };
 }
 
 /* Let go of every booking whose grace period has run out with nobody in the
  * room. The minute timer calls this, and so does a scan, so a door does not
- * have to wait for the next minute to notice the room is free. */
-export async function releaseUnscanned(sql, env) {
+ * have to wait for the next minute to notice the room is free.
+ *
+ * `when` is for the checks only, and defaults to this moment. The sweep works
+ * from where the clock is, so a test that wants a room forty minutes overdue
+ * needs a day with forty minutes behind it — and at twenty past midnight there
+ * is no such day. Rather than have the checks pass or fail by the hour they
+ * are run at, they hand it a time. Nothing in the Worker passes one. */
+export async function releaseUnscanned(sql, env, when) {
   const rows = await sql`select key, value from public.settings`;
   const settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
-  const timezone = settings.timezone || 'Europe/London';
   const grace = Number(settings.grace_minutes ?? 15);
-  const today = isoDay(new Date(), timezone);
-  const now = minutesNow(new Date(), timezone);
+
+  /* Wall clock against wall clock, so the week the clocks change needs
+     nothing done to it. */
+  const at = when || new Date();
+  const today = churchDay(at);
+  const now = minutesNow(at);
+
+  /* A booking is let go when the grace period has run out and nobody has
+     scanned — but not once it has finished, because releasing a meeting
+     that is already over helps nobody and clutters the record. */
   const late = timeOf(Math.max(0, now - grace));
   const rightNow = timeOf(now);
 
@@ -77,12 +92,12 @@ export async function releaseUnscanned(sql, env) {
     });
     await tell(sql, env, 'released', row.id);
   }
-  return { released: letGo.length, grace, today, now, rightNow, timezone };
+  return { released: letGo.length, grace, today, now, rightNow };
 }
 
-export async function sweep(env, ctx) {
+export async function sweep(env, ctx, when) {
   return withDb(env, ctx, async sql => {
-    const freed = await releaseUnscanned(sql, env);
+    const freed = await releaseUnscanned(sql, env, when);
     const { grace, today, now, rightNow } = freed;
 
     /* The warning, a few minutes before. Sent once — the record of having

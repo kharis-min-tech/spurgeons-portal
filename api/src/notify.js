@@ -11,6 +11,7 @@
 
 import { sendAndRecord } from './mail.js';
 import { minutesOf, dayOf } from './shape.js';
+import { ukLongDay } from './clock.js';
 
 const SIGN_OFF =
   '\n\n— Spurgeons Hub, Kharis Ministries\n' +
@@ -33,9 +34,10 @@ async function detailsOf(sql, bookingId) {
   return row || null;
 }
 
+/* 'Room 2, Thursday 10 December 2026, 19:00 to 21:00'. The year is in it: an
+ * email in late December about 'Sunday 4 January' reads as this year. */
 const whenLine = row =>
-  `${row.room_name}, ${new Date(dayOf(row.on_date) + 'T12:00:00Z').toLocaleDateString('en-GB',
-     { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}, ` +
+  `${row.room_name}, ${ukLongDay(dayOf(row.on_date))}, ` +
   `${at(row.starts_at)} to ${at(row.ends_at)}`;
 
 /* What to say, for each thing that can happen. */
@@ -121,5 +123,144 @@ export async function tellDeclined(sql, env, requestId) {
     });
   } catch (e) {
     console.error('Hub API could not send a decline email:', e && (e.message || e));
+  }
+}
+
+/* ---------------------------------------------------------------- prayer --
+ *
+ * Three letters, one for each thing that can happen to a prayer booking.
+ * They are written to be read by somebody who has just filled in a form on a
+ * phone and wants to know whether they are expected on Saturday morning. So:
+ * what they asked for, where it stands, and what happens next. In that order,
+ * every time.
+ */
+
+async function prayerDetails(sql, prayerId) {
+  const [row] = await sql`
+    select s.id, s.on_date, s.starts_at, s.ends_at, s.decision_note, s.how_many,
+           coalesce(r.name, 'wherever there is room') as room_name,
+           p.id as person_id, p.name as person_name, p.email, p.email_prefs,
+           rb.name as ruled_by_name
+      from public.prayer_signups s
+      join public.people p on p.id = s.person_id
+      left join public.rooms r on r.id = s.room_id
+      left join public.people rb on rb.id = s.ruled_by
+     where s.id = ${prayerId}`;
+  return row || null;
+}
+
+/* 'Saturday 13 December 2026, 06:00 to 07:30 — Main Hall' */
+const prayerWhen = row =>
+  `${ukLongDay(dayOf(row.on_date))}, ${at(row.starts_at)} to ${at(row.ends_at)}\n` +
+  `${row.room_name}`;
+
+/* They have just asked. Nothing is settled yet, and the letter says so
+ * rather than letting them read 'thank you' as 'yes'. */
+export async function tellPrayer(sql, env, prayerId) {
+  try {
+    const row = await prayerDetails(sql, prayerId);
+    if (!row) return { sent: false, why: 'gone' };
+    /* The one email that is sent while somebody is still looking at the
+       screen. What it did is handed back, so the screen can say 'we have
+       emailed you' only when that is true — a confirmation nobody got is
+       worse than no confirmation at all. */
+    return await sendAndRecord(sql, env, {
+      kind: 'prayer',
+      person: { id: row.person_id, name: row.person_name, email: row.email,
+                email_prefs: row.email_prefs },
+      subject: 'We have your prayer booking request',
+      text:
+        `Thank you for asking to come and pray at Spurgeons Road. ` +
+        `This is what we have:\n\n${prayerWhen(row)}\n\n` +
+        `Nothing is confirmed yet. The church office will look at it and you ` +
+        `will get an email either way, usually within a day or two.\n\n` +
+        `Please wait for that email before making the journey, so that you are ` +
+        `not standing outside a building nobody has opened.\n\n` +
+        `If you need to change or withdraw this, you can do it yourself in the ` +
+        `Hub, or reply to this email.` + SIGN_OFF,
+      prayerId,
+    });
+  } catch (e) {
+    console.error('Hub API could not send a prayer email:', e && (e.message || e));
+    return { sent: false, why: 'failed', detail: String((e && e.message) || e) };
+  }
+}
+
+/* The office has said yes. */
+export async function tellPrayerYes(sql, env, prayerId) {
+  try {
+    const row = await prayerDetails(sql, prayerId);
+    if (!row) return;
+    await sendAndRecord(sql, env, {
+      kind: 'prayer',
+      person: { id: row.person_id, name: row.person_name, email: row.email,
+                email_prefs: row.email_prefs },
+      subject: 'Confirmed: your prayer booking at Spurgeons Road',
+      text:
+        `The church office has confirmed your prayer booking. You are expected:` +
+        `\n\n${prayerWhen(row)}\n\n` +
+        (row.how_many > 1 ? `We have you down as ${row.how_many} people.\n\n` : '') +
+        (row.decision_note ? `From the office: ${row.decision_note}\n\n` : '') +
+        `The building will be open and somebody will be there to meet you.\n\n` +
+        `If you can no longer come, please take your name off in the Hub or let ` +
+        `the office know, so that nobody is waiting on you.` + SIGN_OFF,
+      prayerId,
+    });
+  } catch (e) {
+    console.error('Hub API could not send a prayer approval email:', e && (e.message || e));
+  }
+}
+
+/* The office has said no, and had to say why — the database insists on it. */
+export async function tellPrayerNo(sql, env, prayerId) {
+  try {
+    const row = await prayerDetails(sql, prayerId);
+    if (!row) return;
+    await sendAndRecord(sql, env, {
+      kind: 'prayer',
+      person: { id: row.person_id, name: row.person_name, email: row.email,
+                email_prefs: row.email_prefs },
+      subject: 'About your prayer booking at Spurgeons Road',
+      text:
+        `Thank you for asking to come and pray. We are sorry — we are not able ` +
+        `to have you at this time:\n\n${prayerWhen(row)}\n\n` +
+        `${row.decision_note}\n\n` +
+        `Please do ask again for another time. You would be very welcome, and ` +
+        `the Hub will show you when the building is open.\n\n` +
+        `If you would like to talk it through, reply to this email or catch ` +
+        `somebody in the office.` + SIGN_OFF,
+      prayerId,
+    });
+  } catch (e) {
+    console.error('Hub API could not send a prayer decline email:', e && (e.message || e));
+  }
+}
+
+/* The office has taken somebody off a booking it had already confirmed.
+ *
+ * Without this they turn up to a locked building at six in the morning and
+ * nobody knows why they are cross. The office is made to say why, so there
+ * is always something to put in it.
+ */
+export async function tellPrayerOff(sql, env, prayerId) {
+  try {
+    const row = await prayerDetails(sql, prayerId);
+    if (!row) return;
+    const [note] = await sql`select office_note from public.prayer_signups where id = ${prayerId}`;
+    await sendAndRecord(sql, env, {
+      kind: 'prayer',
+      person: { id: row.person_id, name: row.person_name, email: row.email,
+                email_prefs: row.email_prefs },
+      subject: 'Your prayer booking has been cancelled',
+      text:
+        `We are sorry — the church office has had to cancel your prayer ` +
+        `booking:\n\n${prayerWhen(row)}\n\n` +
+        (note && note.office_note ? `${note.office_note}\n\n` : '') +
+        `Please ask again for another time in the Hub, or ring the office and ` +
+        `we will find you one.` + SIGN_OFF,
+      prayerId,
+    });
+  } catch (e) {
+    console.error('Hub API could not send a prayer cancellation email:', e && (e.message || e));
   }
 }

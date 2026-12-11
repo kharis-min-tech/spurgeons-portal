@@ -1,13 +1,5 @@
 {
-  // Spurgeons Hub — the portal itself: the screens, and nothing else.
-  //
-  // It serves dist/, which build.command fills with only index.html, the
-  // logo and assets/. Never this folder: it also holds the API's source, the
-  // database migrations and api/.dev.vars, which has the church's database
-  // password in it. Publishing the folder would publish that.
-  //
-  // The screens hold no data and no key. Everything they know comes from the
-  // Hub API, which is a separate Worker with the database secret.
+ 
   "$schema": "api/node_modules/wrangler/config-schema.json",
   "account_id": "a94432b07dae8050b83efdec72a492a3",   // Itadmin@kharis.org
   "name": "spurgeons-portal",

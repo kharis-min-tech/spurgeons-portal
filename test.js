@@ -1,21 +1,4 @@
-/* Spurgeons Hub — the checks that must pass before the portal is served.
- *
- *   node test.js        (start.command runs it automatically)
- *
- * These are the front end's own checks: the rules that still live in a screen,
- * and that every screen draws for every role without falling over.
- *
- * The rules about who may do what no longer live here. They moved into the
- * Hub API, where a screen cannot edit them, and they are checked in
- * api/test/ — 150-odd of them, against a real database. This file runs those
- * too when Postgres is on the machine, so one command covers the lot.
- *
- * What this replaced: the prototype's own 472 checks. Nearly all of them
- * asserted on a sample building held in a file — fifteen bookings on a
- * Wednesday in March, demo accounts with passwords. None of that exists any
- * more, so those checks tested nothing real. What they were protecting is
- * covered here against a fixture, or in the API tests against Postgres.
- */
+
 
 const fs = require('fs'), vm = require('vm'), path = require('path'), cp = require('child_process');
 const dir = path.join(__dirname, 'assets');
@@ -133,6 +116,34 @@ const BUILDING = {
   ],
   recurring: [],
   people: [],
+  /* Coming in to pray, as shape.js hands it over. Joy's own comes with the
+     name, the contact and the focus on it; somebody else's comes with all
+     three already taken off, because the API took them off. */
+  prayer: [
+    { id: 40, on: TODAY, from: 360, to: 420, room: 'r5', howMany: 3, status: 'coming',
+      firstTime: false, at: TODAY + 'T06:10:00.000Z', name: 'Joy Mensah',
+      contact: '07700 900142', focus: 'For my mother, who is having an operation.',
+      note: '', notedBy: null, said: '', ruledBy: null, yours: true, mine: true },
+    { id: 41, on: TODAY, from: 1140, to: 1260, room: null, howMany: 12, status: 'coming',
+      firstTime: true, at: TODAY + 'T09:00:00.000Z', name: null, contact: null,
+      focus: null, note: null, notedBy: null, said: null, ruledBy: null,
+      yours: false, mine: false },
+    { id: 42, on: day(3), from: 360, to: 450, room: 'main', howMany: 24, status: 'coming',
+      firstTime: false, at: TODAY + 'T09:30:00.000Z', name: null, contact: null,
+      focus: null, note: null, notedBy: null, said: null, ruledBy: null,
+      yours: false, mine: false },
+    { id: 43, on: day(1), from: 1260, to: 1320, room: 'r2', howMany: 1, status: 'cancelled',
+      firstTime: false, at: TODAY + 'T10:00:00.000Z', name: null, contact: null,
+      focus: null, note: null, notedBy: null, said: null, ruledBy: null,
+      yours: false, mine: false },
+    // asked for, and nobody in the office has answered it yet
+    { id: 44, on: day(2), from: 420, to: 480, room: 'r5', howMany: 1, status: 'waiting',
+      firstTime: false, at: TODAY + 'T11:00:00.000Z', name: 'Daniel Okoro',
+      contact: '07700 900155', focus: '', note: '', said: '', ruledBy: null,
+      yours: false, mine: true },
+  ],
+  prayerEver: { signups: 58, people: 214 },
+  prayerReady: true,
 };
 
 run('globalThis.__fixture = null;');
@@ -260,6 +271,24 @@ ok('usage counts the real bookings',        run('usageByRoom().length') === 5);
 ok('and counts hours, not guesses',         run('usageByRoom().some(r => r.hours > 0)'));
 ok('no-shows come from what happened',      run('Array.isArray(noShowsByDepartment())'));
 ok('busiest times come from the diary',     run('Array.isArray(busiestTimes())'));
+
+/* A code the first time, and not again on the device that answered it.
+ *
+ * It was one token, whoever signed in last — so the office testing what a
+ * member sees threw its own token away on the way, and was asked for a code
+ * again coming back. Ruth, 11 December: "always sends an email code even
+ * when i already logged in." */
+section('A code the first time, and not again');
+ok('a device is remembered against the address that earned it',
+   run("API.known('Tech@Kharis.org','tok-a'); API.known('tech@kharis.org')") === 'tok-a',
+   'and the address is not case-sensitive');
+ok('signing in as somebody else does not throw it away',
+   run("API.known('member@kharis.org','tok-b'); API.known('tech@kharis.org')") === 'tok-a');
+ok('and that other address keeps its own',  run("API.known('member@kharis.org')") === 'tok-b');
+ok('an address this browser never answered for has none',
+   run("API.known('nobody@kharis.org')") === null);
+ok('signing out everywhere forgets the lot',
+   run("API.forgetKnown(); [API.known('tech@kharis.org'), API.known('member@kharis.org')].join(',')") === ',');
 
 section('Nothing is kept in this browser but your pass and your view');
 ok('saving the view does not save the building',
@@ -423,11 +452,11 @@ section('Coming back with the browser\u2019s Back button');
 
 section('Every screen draws, for every role');
 const SCREENS = ['rooms','mine','book','scan','adminrooms','requests','codes',
-                 'calendar','register','myregister','schedule','ask'];
+                 'calendar','register','myregister','schedule','ask','pray','prayer'];
 const VIEW = { rooms:'viewRooms', mine:'viewMine', book:'viewBook', scan:'viewScan',
   adminrooms:'viewAdminRooms', requests:'viewRequests', codes:'viewCodes',
   calendar:'viewCalendar', register:'viewRegister', myregister:'viewMyRegister',
-  schedule:'viewSchedule', ask:'viewAsk' };
+  schedule:'viewSchedule', ask:'viewAsk', pray:'viewPray', prayer:'viewPrayer' };
 for (const [name, role, id] of [['Esther Nwosu','member',8], ['Joy Mensah','leader',2],
                                 ['Samuel Boateng','admin',9], ['Ruth Hilary','owner',1]]) {
   as(name, role, id);
@@ -441,7 +470,107 @@ for (const [name, role, id] of [['Esther Nwosu','member',8], ['Joy Mensah','lead
   ok(role + ' — every screen draws', !broke && drew === SCREENS.length, broke);
   try { run('navFor()'); ok(role + ' — the menu builds', true); }
   catch (e) { ok(role + ' — the menu builds', false, e.message); }
+
+  // The chevron on a register row says there is more to see, so there has to be.
+  try {
+    const html = run(`S.page = 'register'; (function(){
+                      const row = bookingsOn(TODAY_ISO)[0];
+                      S.regOpen = row ? row.id : null;
+                      return [viewRegister(), row ? row.id : 0].join('\u0000');
+                    })()`);
+    const [drawn, id] = String(html).split('\u0000');
+    const opened = !id || (drawn.includes('regdetail') && drawn.includes('data-regopen="' + id + '"'));
+    ok(role + ' — a register row opens its details', opened,
+       'the chevron is there and nothing comes out of it');
+  } catch (e) { ok(role + ' — a register row opens its details', false, e.message); }
 }
+
+section('Coming in to pray');
+ok('the bookings arrive from the API',      run('PRAYER.length') === 5);
+ok('only a confirmed one counts as coming', run('prayerComing().length') === 3,
+   'waiting and cancelled are not people in the building');
+ok('today has two times on it',             run('prayerOn(TODAY_ISO).length') === 2);
+ok('they come out in time order',           run('prayerOn(TODAY_ISO)[0].from') === 360);
+ok('no room at all reads as a place',
+   run('prayerRoomName(PRAYER[1])') === 'Wherever there is room');
+ok('a room reads as its name',              run('prayerRoomName(PRAYER[0])') === 'Room 5');
+ok('the total counts people, not bookings', run('prayerTotals(PRAYER).people') === 39,
+   '3 + 12 + 24, and not the cancelled one nor the one still waiting');
+ok('it counts the times as well',           run('prayerTotals(PRAYER).times') === 3);
+ok('and says who could not come',           run('prayerTotals(PRAYER).dropped') === 1);
+ok('hours of prayer are added up',          run('prayerTotals(PRAYER).hours') === 4.5,
+   '1 + 2 + 1.5, and four and a half is not five');
+ok('the week is seven days',                run('prayerWeek(TODAY_ISO).length') === 7);
+
+/* 'Yours' is whose booking it is. 'Mine' is whether this person may read what
+   is written on it, which an admin may on everybody's. Running the two
+   together put the whole church under your own bookings on an admin's
+   screen, so the screens go by 'yours' — and the API decides both. */
+ok('your own booking is yours',             run('myPrayer().length') === 1);
+ok('and it goes by whose it is, not by who may read it',
+   run('PRAYER.filter(s => s.mine).length') === 2 &&
+   run('myPrayer()[0].id') === 40);
+
+/* The form. Ruth, 10 December: the prayer-for box, the first-time tick and
+   how many of you all came off it. What is left is when, where and how to
+   reach them. */
+as('Joy Mensah', 'leader', 2);
+const prayHTML = run("S.page = 'pray'; viewPray()");
+ok('the form asks the day, the time and the room',
+   /id="pr-day"/.test(prayHTML) && /id="pr-from"/.test(prayHTML) &&
+   /id="pr-room"/.test(prayHTML));
+ok('the phone number box is gone',          !/pr-contact/.test(prayHTML));
+ok('the prayer-for box is gone',            !/pr-focus/.test(prayHTML));
+ok('the first-time tick is gone',           !/pr-first/.test(prayHTML));
+ok('how many of you is gone',               !/pr-many/.test(prayHTML));
+ok('a member gets no calendar',             !/class="cal"/.test(prayHTML),
+   'the week of prayer is the office\u2019s screen, not everybody\u2019s');
+ok('the button is the one with the light round it', /class="btn glow"/.test(prayHTML));
+ok('and it says nothing is booked until the office answers',
+   /until the office answers/.test(prayHTML));
+ok('somebody else\u2019s name is not on her screen',
+   !/Esther|Daniel|Mary Thompson/.test(prayHTML));
+ok('she can take her own booking off',      /data-unpray="40"/.test(prayHTML));
+
+as('Samuel Boateng', 'admin', 9);
+const officeHTML = run("S.page = 'prayer'; viewPrayer()");
+ok('the office is given the numbers up top',        /class="stats"/.test(officeHTML));
+ok('the running total of everybody ever is there',  /214/.test(officeHTML));
+ok('what is waiting is counted first',              /waiting for you/.test(officeHTML));
+ok('and the one waiting is there to be answered',
+   /data-prayyes="44"/.test(officeHTML) && /data-prayno="44"/.test(officeHTML));
+ok('with a box for the word that goes with it',     /id="pr-say-44"/.test(officeHTML));
+ok('the office still gets its week calendar',       /class="cal"/.test(officeHTML));
+ok('a booking opens out to what was asked',         /data-prayopen="40"/.test(officeHTML));
+const openedHTML = run("S.prayOpen = 40; S.page = 'prayer'; viewPrayer()");
+ok('and what opens is what they actually sent',
+   /regdetail/.test(openedHTML) && /07700 900142/.test(openedHTML));
+ok('with somewhere for the office to write back',   /data-praynote="40"/.test(openedHTML));
+run('S.prayOpen = null');
+
+/* Prayer sits at the top of the menu. The screen somebody lands on did not
+   move with it, which is the thing that would have been easy to get wrong. */
+ok('Prayer is the first thing in the menu',         run('navFor()[0][0]') === 'prayer');
+ok('and the office still lands on the calendar',    run('homePage()') === 'calendar');
+as('Esther Nwosu', 'member', 8);
+ok('a member\u2019s menu starts with prayer too',        run('navFor()[0][0]') === 'pray');
+ok('and she still lands on her day',                run('homePage()') === 'myday');
+
+/* The light going round the Prayer section of the menu — Ruth, 10 December,
+   with a picture. One panel, and the other groups left as plain headings. */
+ok('Prayer is a panel with the light round it',
+   /<div class="navsec glow"><span class="grp">Prayer<\/span>/.test(run('navHTML(navFor(), 0)')));
+ok('and the other groups are still plain headings',
+   !/navsec/.test(run("navHTML([['calendar','Calendar','The building']], 0)")));
+
+/* The table arrives in a migration somebody runs by hand. Until it has been
+   run, the Hub has to keep working and say so — one missing table must
+   never take the bookings down with it. */
+run('PRAYER_READY = false');
+ok('before the migration, Prayer says it is not switched on',
+   /Not switched on yet/.test(run("viewPray()")) &&
+   /0021_the_office_says_yes/.test(run("viewPrayer()")));
+run('PRAYER_READY = true');
 
 /* ------------------------------------------------------- and the API's own */
 

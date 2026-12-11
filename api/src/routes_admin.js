@@ -10,7 +10,7 @@
 
 import { json, refuse } from './http.js';
 import { record } from './record.js';
-import { hashPassword, tidyEmail } from './auth.js';
+import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
 import { isAdmin, roomFor } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
 
@@ -263,9 +263,12 @@ export async function editPerson(sql, request, who, id, body) {
     if (wantsSignIn && body.signsIn !== true) {
       await sql`update public.sessions set ended_at = now(), ended_reason = 'access-removed'
                  where person_id = ${id} and ended_at is null`;
+      // And every device that would otherwise walk back in without a code.
+      await forgetDevices(sql, id, 'access-removed');
     } else if (wantsRole) {
       await sql`update public.sessions set ended_at = now(), ended_reason = 'role-changed'
                  where person_id = ${id} and ended_at is null`;
+      // A change of role keeps the device: same person, same mailbox.
     }
   });
 
@@ -336,13 +339,18 @@ export async function editDepartment(sql, request, who, id, body) {
 
 /* ----------------------------------------------------------------- settings */
 
-/* The numbers an admin sets on Door codes. Each has a sensible range, because
- * a grace period of nine hours is not a setting, it is a mistake. */
+/* The numbers an admin sets on Door codes. Each has a range, because a grace
+ * period of nine hours is a mistake, not a setting.
+ *
+ * The keeping floors match tidy_old_records (migration 0012), which will not
+ * sweep below them whatever is written here. A setting the API accepts and the
+ * database overrules is worse than no setting. */
 const SETTINGS = {
   grace_minutes: { min: 1, max: 120, label: 'the grace period' },
   open_early_minutes: { min: 0, max: 60, label: 'how early check-in opens' },
   remind_minutes: { min: 5, max: 1440, label: 'when the reminder goes out' },
   request_keep_days: { min: 1, max: 365, label: 'how long an answered request is kept' },
+  register_keep_days: { min: 30, max: 3650, label: 'how far back the register goes' },
 };
 
 export async function editSettings(sql, request, who, body) {

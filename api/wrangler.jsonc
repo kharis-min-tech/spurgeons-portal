@@ -1,41 +1,26 @@
 {
-  // The Seats API — every rule the church has about a room, in one place.
-  //
-  // The portal's screens never touch the database. They ask this Worker, and
-  // this Worker is the only thing that holds the key.
+ 
   "$schema": "node_modules/wrangler/config-schema.json",
-  // There are two Cloudflare accounts signed in on this machine. Saying which
-  // one out loud means a deploy can never go to the wrong one by accident.
+ 
   "account_id": "a94432b07dae8050b83efdec72a492a3",   // Itadmin@kharis.org
   "name": "kharis-seats-api",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
 
-  // postgres.js opens a real connection to Postgres, which needs Node's own
-  // networking. Without this the Worker cannot reach the database at all.
+ 
   "compatibility_flags": ["nodejs_compat"],
 
   "observability": { "enabled": true },
 
-  // Photographs of the rooms. A photograph is a file, not a database row:
-  // written once, served by something built to serve files, cached for a
-  // year. See api/src/photos.js.
+ 
   "r2_buckets": [
     { "binding": "PHOTOS", "bucket_name": "spurgeons-hub-photos" }
   ],
 
-  // The grace period runs every minute, so a room nobody scanned into frees
-  // itself whether or not anybody has the portal open. A closed laptop used
-  // to mean the room stayed held all day.
+ 
   "triggers": { "crons": ["* * * * *"] },
 
-  // Sending email. A binding, not an API key — there is no secret here to
-  // store, rotate or leak; the Worker is allowed to send because of the
-  // account it belongs to.
-  //
-  // The sender list is pinned to one address on purpose. If anything ever got
-  // in and tried to send as somebody else, Cloudflare refuses it before it
-  // leaves, whatever the code says.
+ 
   "send_email": [
     {
       "name": "EMAIL",
@@ -43,49 +28,25 @@
     }
   ],
 
-  // No secrets here. This file is public.
-  //   SEATS_DATABASE_URL  — set with: npx wrangler secret put SEATS_DATABASE_URL
-  // Locally the same value goes in api/.dev.vars, which git ignores.
+
   "vars": {
     "SEATS_ENV": "production",
 
-    // The address sign-in codes and booking emails come from.
-    //
-    // Its own subdomain with its own DKIM key, so nothing it does can affect
-    // kharis.org's own mail, which runs on Microsoft 365 with a strict SPF and
-    // DMARC set to reject. The church already sends this way from
-    // noreply.kharis.org, so this is the pattern rather than a new idea.
+  
     "SEATS_MAIL_FROM": "noreply@kharis.org",
 
-    // Who may sign in by typing their address into the portal.
-    //
-    // Empty means anybody who can read their own email, which is the church's
-    // decision and the point of the thing: somebody types their address, the
-    // code arrives, they are in. Nobody has to be added first, and nobody is
-    // let in without reading the mailbox they typed.
-    //
-    // Narrowing it is one line, if the church ever wants to:
-    //   "SEATS_SIGN_IN_DOMAINS": "kharis.org,spurgeonscentre.org"
+  
     "SEATS_SIGN_IN_DOMAINS": "",
 
-    // The name people see in the sender column. An address nobody
-    // recognises in an inbox is an email nobody opens.
+    
     "SEATS_MAIL_NAME": "Spurgeons Hub",
 
-    // Where the portal lives. iKharis sends people back to the API, and the
-    // API sends them on to here.
     "SEATS_PORTAL_URL": "https://spurgeons-portal.itadmin-a94.workers.dev",
 
-    // Where the API answers from. Photograph links are built from it.
+  
     "SEATS_API_URL": "https://kharis-seats-api.itadmin-a94.workers.dev",
 
-    // Signing in with iKharis. One address: everything else — the endpoints,
-    // the signing keys — is read from iKharis itself, so moving from staging
-    // to production is this line and nothing more.
-    //
-    // Production is not live yet (kairos.kharis.org answers 404), so this is
-    // staging. When it lands:
-    //   "IKHARIS_ISSUER": "https://kairos.kharis.org/api/oauth"
+   
     "IKHARIS_ISSUER": "https://staging.kairos.kharis.org/api/oauth",
     "IKHARIS_REDIRECT_URI": "https://kharis-seats-api.itadmin-a94.workers.dev/auth/sso/callback",
 

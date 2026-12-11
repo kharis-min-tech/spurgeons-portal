@@ -121,7 +121,7 @@ function render(){
   if (!S.user) return;
   pruneRequests();                 // answered more than a fortnight ago: gone
   const nav = navFor();
-  if (!nav.some(([k]) => k === S.page)) S.page = nav[0][0];
+  if (!nav.some(([k]) => k === S.page)) S.page = homePage();
 
   $('daychip').textContent = S.dayLabel + ' · ' + hhmm(S.now);
   $('whoname').textContent = S.user.name + ' · ' + ROLE_LABEL[S.user.role];
@@ -129,12 +129,7 @@ function render(){
 
   // the badge counts what still needs an answer, not everything ever asked
   const pending = openRequests().length + LATER.filter(b => b.status === 'pending').length;
-  $('nav').innerHTML = nav.map(([k,label,group]) =>
-    (group ? '<span class="grp">' + group + '</span>' : '') +
-    '<button data-nav="' + k + '"' + (k === S.page ? ' aria-current="page"' : '') + '>' +
-    icon(k) + '<span>' + label + '</span>' +
-    (k === 'requests' && pending ? '<span class="badge">' + pending + '</span>' : '') +
-    '</button>').join('');
+  $('nav').innerHTML = navHTML(nav, pending);
 
   const a = document.activeElement;
   const keep = a && a.id && $('view').contains(a)
@@ -155,6 +150,33 @@ function render(){
       try { if (keep.start != null) el.setSelectionRange(keep.start, keep.end); } catch (e){}
     }
   }
+}
+
+/* The menu, in its groups.
+ *
+ * It used to be one flat run of labels and buttons, with the group name as a
+ * loose heading. Prayer is a section rather than a heading now — Ruth, 10
+ * December — so each group is wrapped, and the Prayer one is a dark panel
+ * with a light going round the edge of it.
+ */
+function navHTML(nav, pending){
+  const groups = [];
+  nav.forEach(([k, label, group]) => {
+    if (group || !groups.length) groups.push({ name: group || '', items: [] });
+    groups[groups.length - 1].items.push([k, label]);
+  });
+
+  return groups.map(g => {
+    const buttons = g.items.map(([k, label]) =>
+      '<button data-nav="' + k + '"' + (k === S.page ? ' aria-current="page"' : '') + '>' +
+      icon(k) + '<span>' + label + '</span>' +
+      (k === 'requests' && pending ? '<span class="badge">' + pending + '</span>' : '') +
+      '</button>').join('');
+    const head = g.name ? '<span class="grp">' + esc(g.name) + '</span>' : '';
+    return g.name === 'Prayer'
+      ? '<div class="navsec glow">' + head + buttons + '</div>'
+      : head + buttons;
+  }).join('');
 }
 
 function closeDrawer(){
@@ -180,6 +202,9 @@ function go(p){
   if (p === 'logs') refreshLogs().then(render);
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
   if (p !== 'calendar') S.calDay = null;
+  // Both prayer screens look at the same week, so moving between them keeps
+  // it. Leaving prayer altogether puts it back to this week.
+  if (p !== 'pray' && p !== 'prayer'){ S.prayDay = null; S.prayOpen = null; S.prayResult = null; }
   if (p !== 'register' && p !== 'calendar') S.pickOpen = false;
   render();
   $('view').focus({ preventScroll:true });
@@ -544,6 +569,139 @@ async function sendAsk(){
   }
 }
 
+/* ---------- coming in to pray ----------
+ *
+ * Nothing here checks whether a room is free, because nothing is being
+ * taken. Two people praying in the same room at the same hour is the point.
+ * The only things that can be wrong are a day that has gone and a finish
+ * before a start, and the API says so in words either way.
+ */
+function readPray(){
+  S.pray = {
+    day: $('pr-day').value,
+    from: $('pr-from').value,
+    to: $('pr-to').value,
+    room: $('pr-room').value,
+    // the office only: whose name it goes down under
+    name: $('pr-name') ? ($('pr-name').value || '').trim() : '',
+  };
+  return S.pray;
+}
+
+async function sendPray(){
+  const f = readPray();
+  if (!f.day){ S.prayResult = 'Which day are you coming?'; render(); return; }
+  if (toMin(f.to) <= toMin(f.from)){
+    S.prayResult = 'The finish time has to be after the start time.'; render(); return;
+  }
+  try {
+    const out = await API.pray({
+      on: f.day, from: toMin(f.from), to: toMin(f.to),
+      room: f.room || null,
+      ...(f.name ? { name: f.name } : {}),
+    });
+    /* The email goes out while they are still looking at the screen, so the
+       screen can say whether it really went. A confirmation nobody got is
+       worse than no confirmation at all. */
+    S.prayPost = out && out.emailed ? 'sent'
+               : (out && out.emailProblem) || 'not sent';
+    await refreshBuilding();
+    // The day and the time stay — somebody putting down two hours in a week
+    // should not retype them. What they wrote about is cleared, because it
+    // belonged to that one time.
+    S.pray = Object.assign({}, S.pray, { name:'' });
+    S.prayResult = 'done';
+    render();
+    toast(S.prayPost === 'sent'
+      ? 'Sent to the office, and we have emailed you.'
+      : 'Sent to the office \u2014 but the email did not go out. See the note on screen.',
+      S.prayPost === 'sent' ? 'good' : 'bad');
+  } catch (e) {
+    S.prayResult = null;
+    apiProblem(e);
+    render();
+  }
+}
+
+/* The office answering. Yes needs nothing said; no has to say why, because
+   they will have planned round it. */
+async function rulePrayer(id, decision){
+  const box = $('pr-say-' + id);
+  const note = box ? (box.value || '').trim() : '';
+  if (decision === 'decline' && !note){
+    toast('Say why first \u2014 they get sent it, and being told no with nothing after it ' +
+          'is the thing people complain about.', 'bad');
+    if (box && box.focus) box.focus();
+    return;
+  }
+  const s = PRAYER.find(x => x.id === id);
+  const who = (s && s.name) || 'They';
+  await thenRefresh(
+    () => decision === 'approve' ? API.approvePrayer(id, { note })
+                                 : API.declinePrayer(id, { note }),
+    decision === 'approve'
+      ? who + ' confirmed, and emailed that the building will be open.'
+      : who + ' told no, with your reason.',
+    decision === 'approve' ? 'good' : '');
+}
+
+async function stopPraying(id){
+  const s = PRAYER.find(x => x.id === id);
+  const own = !!s && s.yours === true;
+
+  /* The office taking somebody else off has to say why: they will have got
+     up at five for it, and they are emailed what is written here. The box is
+     the one already open on the row, so there is nothing extra to find. */
+  if (isAdmin() && !own){
+    const box = $('pr-note-' + id);
+    const reason = box ? (box.value || '').trim() : '';
+    if (!reason){
+      S.prayOpen = id; render();
+      toast('Write a line saying why first \u2014 they get sent it, so they are not ' +
+            'turning up to a locked building.', 'bad');
+      const put = $('pr-note-' + id);
+      if (put && put.focus) put.focus();
+      return;
+    }
+    await thenRefresh(() => API.stopPraying(id, { reason }),
+      'Taken off the prayer list, and told why.', 'good');
+    return;
+  }
+
+  await thenRefresh(() => API.stopPraying(id),
+    'Your name is off the list. Come another time.', 'good');
+}
+
+async function savePrayerNote(id){
+  const box = $('pr-note-' + id);
+  if (!box) return;
+  await thenRefresh(() => API.changePrayer(id, { note: (box.value || '').trim() }),
+    'Note saved against the sign-up, with your name on it.', 'good');
+}
+
+/* The week the office is looking at, as a spreadsheet. Names and what people
+   asked prayer for are in it, because it is the office's own list and that is
+   what it is for — which is also why it is a file they save, not a link. */
+function exportPrayer(){
+  const rows = prayerFiltered();
+  if (!rows.length){ toast('Nothing to export — nothing in that week matches.', 'bad'); return; }
+  const head = ['Day','From','Until','Where','Name','How many','First time',
+                'Reach them on','Asked prayer for','Still coming','Office note'];
+  const body = rows.map(s => [
+    ukDate(s.on), hhmm(s.from), hhmm(s.to), prayerRoomName(s), s.name || '',
+    s.howMany, s.firstTime ? 'yes' : 'no', s.contact || '', s.focus || '',
+    s.status === 'coming' ? 'yes' : 'no', s.note || '',
+  ]);
+  const csv = [head].concat(body).map(r => r.map(csvCell).join(',')).join('\r\n');
+  const name = 'kharis-prayer-' + weekOf(S.prayDay || TODAY_ISO)[0] + '.csv';
+  const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type:'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast(rows.length + ' sign-up' + (rows.length === 1 ? '' : 's') + ' exported to ' + name + '.', 'good');
+}
+
 async function ruleRequest(id, status){
   const q = REQUESTS.find(x => x.id === id);
   if (!q || !isAdmin()) return;
@@ -905,7 +1063,7 @@ function exportRegister(){
   const body = rows.map(b => {
     const k = markFor(b);
     const late = (b.checkInAt != null && b.checkInAt > b.from + S.graceMin) ? b.checkInAt - b.from : '';
-    return [ b.when || longDate(day), roomById(b.room).name, b.dept, b.by, b.holder || '',
+    return [ ukDate(b.on || day), roomById(b.room).name, b.dept, b.by, b.holder || '',
              hhmm(b.from), hhmm(b.to), MARKS[k].label,
              b.checkInAt != null ? hhmm(b.checkInAt) : '', late, b.approvedBy || '' ];
   });
@@ -1010,6 +1168,22 @@ function dropPhoto(roomId, at){
  * fixed string, with no expiry at all — one look at the page source was a
  * permanent key to every door in the building.
  */
+/* Saved where every screen and the nightly tidy see it. The API holds the
+ * ranges and says what is out of them, so there is nothing to check here. */
+async function saveKeeping(values, said){
+  if (!isAdmin()){ toast('Only the church office changes these.', 'bad'); return; }
+  try {
+    await API.saveSettings(values);
+  } catch (e) {
+    toast(e.message, 'bad');
+    return;
+  }
+  await refreshBuilding().catch(() => {});
+  armDeadlines();
+  render();
+  toast(said, 'good');
+}
+
 async function printCodes(only){
   const list = only ? [roomById(only)] : ROOMS;
   if (!isAdmin()){ toast('Only the church office prints door cards.', 'bad'); return; }
@@ -1185,13 +1359,13 @@ async function doSignIn(person){
     armDeadlines();
     show('screen-app');
     const ok = await scanConfirm(q.room, q.code, false);
-    S.page = ok ? 'myday' : (navFor()[0][0]);
+    S.page = ok ? 'myday' : homePage();
     render();
     if (!ok) toast('Signed in. Scan the code by the door again \u2014 it changes every minute.', '');
     return;
   }
 
-  S.page = S.inviteBooking ? 'invite' : navFor()[0][0];
+  S.page = S.inviteBooking ? 'invite' : homePage();
   armDeadlines();
   show('screen-app');
   render();
@@ -1240,6 +1414,16 @@ document.addEventListener('click', e => {
   if (d.declinelater){ const i = LATER.findIndex(x => x.id === +d.declinelater);
       if (i >= 0){ const b = LATER.splice(i,1)[0]; toast(b.dept + ' told their request was declined.', 'bad'); render(); } return; }
   if (d.regopen){ S.regOpen = (S.regOpen === +d.regopen) ? null : +d.regopen; render(); return; }
+  if (d.prayopen){ S.prayOpen = (S.prayOpen === +d.prayopen) ? null : +d.prayopen; render(); return; }
+  if (d.prayweek){
+    S.prayDay = (d.prayweek === TODAY_ISO) ? null : d.prayweek;
+    reachDay(d.prayweek);
+    render(); return;
+  }
+  if (d.prayyes){ rulePrayer(+d.prayyes, 'approve'); return; }
+  if (d.prayno){ rulePrayer(+d.prayno, 'decline'); return; }
+  if (d.unpray){ stopPraying(+d.unpray); return; }
+  if (d.praynote){ savePrayerNote(+d.praynote); return; }
   if (d.regdel){ confirmDelete([+d.regdel]); return; }
   if (d.delroom){ confirmRoomDelete(d.delroom); return; }
   if (d.dodelroom){ doRoomDelete(d.dodelroom); return; }
@@ -1367,6 +1551,11 @@ document.addEventListener('click', e => {
       signinBusy(true);
       API.givePassword(email, $('in-pass').value).then(out => {
         signinMsg('');
+        // Device already known: the password was the second thing.
+        if (out.next === 'in' && out.token){
+          API.pass(out.token);
+          return doSignIn(out.person);
+        }
         askForCode(true);
         showCodeForTesting(out.code);
       }).catch(signinProblem);
@@ -1402,6 +1591,7 @@ document.addEventListener('click', e => {
       S.user = null; S.pendingEmail = null;
       S.inviteBooking = null; location.hash = '';
       BOOKINGS = []; LATER = []; REQUESTS = []; PEOPLE = []; SERIES = [];
+      PRAYER = []; PRAYER_EVER = null;
       saveView();                          // only how you were looking at it
       resetSignin(); show('screen-signin');
       break;
@@ -1412,6 +1602,9 @@ document.addEventListener('click', e => {
     case 'btn-leavefoyer': show('screen-app'); render(); break;
     case 'btn-check': tryBook(); break;
     case 'btn-ask': sendAsk(); break;
+    case 'btn-pray': sendPray(); break;
+    case 'btn-morepray': S.prayLimit += PAGE; render(); break;
+    case 'btn-exportpray': exportPrayer(); break;
     case 'btn-checkplan': checkPlan(); break;
     case 'btn-bookseries': bookSeries(); break;
     case 'btn-exportreg': exportRegister(); break;
@@ -1420,6 +1613,12 @@ document.addEventListener('click', e => {
     case 'btn-typecode': typeCode(); break;
     case 'btn-saveconfig': saveConfig(); break;
     case 'btn-printcodes': printCodes(null); break;
+    case 'btn-keep': saveKeeping({
+        request_keep_days: +($('f-keep-request') || {}).value,
+        register_keep_days: +($('f-keep-register') || {}).value,
+      }, 'Saved. The church keeps an answered request for ' +
+         (+$('f-keep-request').value) + ' days and the register for ' +
+         (+$('f-keep-register').value) + '.'); break;
     case 'btn-addroom': addRoomModal(); break;
     case 'btn-reset':
       openModal('<h2>Start the sample day again?</h2>' +
@@ -1486,6 +1685,13 @@ document.addEventListener('change', e => {
     if (['f-room','f-dept','f-holder'].includes(e.target.id)) return;   // keep the caret where it is
     render(); return;
   }
+  if (['pr-day','pr-from','pr-to','pr-room','pr-name'].includes(e.target.id)){
+    readPray(); S.prayResult = null;
+    // the caret stays where it is in anything somebody is typing into
+    if (e.target.id === 'pr-name') return;
+    render(); return;
+  }
+  if (e.target.id === 'pr-show'){ S.prayShow = e.target.value; S.prayLimit = PAGE; render(); return; }
   if (['p-room','p-weekday','p-from','p-to','p-dept','p-weeks'].includes(e.target.id)){
     readPlan(); S.plan.preview = null;
     if (e.target.id === 'p-room' || e.target.id === 'p-dept') return;
@@ -1510,6 +1716,12 @@ document.addEventListener('change', e => {
     S.logKind = ($('f-logkind') && $('f-logkind').value) || 'all';
     S.logRoom = ($('f-logroom') && $('f-logroom').value) || '';
     refreshLogs().then(render);
+    return;
+  }
+  if (e.target.id === 'f-grace'){
+    // The church's settings live in the church's database, not this browser.
+    saveKeeping({ grace_minutes: +e.target.value },
+      'Grace period set to ' + (+e.target.value) + ' minutes for the whole building.');
     return;
   }
 });
@@ -1541,6 +1753,7 @@ function typeCode(){
 document.addEventListener('input', e => {
   if (e.target.id === 'f-scancode'){ S.scanCode = e.target.value; return; }
   if (e.target.id === 'r-q'){ S.reg.q = e.target.value; S.reg.limit = PAGE; render(); return; }
+  if (e.target.id === 'pr-q'){ S.prayQ = e.target.value; S.prayLimit = PAGE; render(); return; }
   if (/^c[0-5]$/.test(e.target.id || '')){
     // Any change to the code, including rubbing a digit out, ends the last
     // attempt — so the complaint about it goes too.
@@ -1767,7 +1980,7 @@ async function start(){
         'The portal cannot reach the church\u2019s system.') + '</div>');
       return;
     }
-    S.page = S.page || navFor()[0][0];
+    S.page = S.page || homePage();
     show('screen-app');
     render();
     toast(S.problem || 'The portal cannot reach the church\u2019s system just now.', 'bad');
@@ -1776,7 +1989,7 @@ async function start(){
 
   if (back && back.to) S.page = back.to;
   armDeadlines();
-  if (!S.page) S.page = navFor()[0][0];
+  if (!S.page) S.page = homePage();
   route();
 }
 

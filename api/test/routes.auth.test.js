@@ -51,8 +51,10 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       const res = await call('GET', '/health');
       const body = await res.json();
       assert.equal(body.database, 'answering');
-      assert.equal(body.tables, 17,
-        'two fewer for departments, one more for the cards by the doors');
+      assert.equal(body.tables, 19,
+        'two fewer for departments, one more for the cards by the doors, ' +
+        'one more for the devices that have already answered a code, ' +
+        'one more for the people coming in to pray');
       assert.equal(body.email, 'not set up');
       assert.ok(body.warnings.some(w => /SEATS_SHOW_CODES is on/.test(w)),
         'it must say out loud that codes are being handed back');
@@ -75,10 +77,8 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       assert.equal(stranger.next, member.next, 'the two answers must be indistinguishable');
     });
 
-    /* The thing this was reported as: 'email is not working for the rest'.
-       It was never email. A code only went to an address the office had
-       already added, and the portal — which must not say whether an address
-       exists — showed the code box and sent nothing. */
+    /* Reported as 'email is not working for the rest'. It was never email: a
+       code only went to an address the office had already added. */
     await t.test('somebody nobody has added types their address and is signed in', async () => {
       const begun = await (await call('POST', '/auth/begin',
         { email: 'Rose.Smith@gmail.com' })).json();
@@ -173,6 +173,94 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       token = done.token;
     });
 
+    /* A code the first time, and not again on that device. */
+    let remembered;
+    await t.test('answering a code gives this device something to be known by', async () => {
+      const begun = await (await call('POST', '/auth/begin', { email: 'joy@kharis.org' })).json();
+      const done = await (await call('POST', '/auth/verify',
+        { email: 'joy@kharis.org', code: begun.code })).json();
+      assert.equal(done.ok, true);
+      assert.match(done.remember, /^[0-9a-f]{64}$/, 'a token for the browser to keep');
+
+      const [row] = await sql`
+        select looks_like, forgotten_at, expires_at > now() + interval '179 days' as long_enough
+          from public.remembered_devices
+         where person_id = (select id from public.people where email = 'joy@kharis.org')`;
+      assert.equal(row.forgotten_at, null);
+      assert.equal(row.long_enough, true, 'six months, so nobody types a code every morning');
+      remembered = done.remember;
+    });
+
+    await t.test('and that device is not asked for a code again', async () => {
+      const again = await (await call('POST', '/auth/begin',
+        { email: 'joy@kharis.org', remember: remembered })).json();
+      assert.equal(again.next, 'in', 'straight in');
+      assert.match(again.token, /^[0-9a-f]{64}$/, 'with a new pass');
+      assert.equal(again.code, undefined, 'and no code sent at all');
+      assert.equal(again.person.email, 'joy@kharis.org');
+
+      // Twice, three times, every morning — this is the thing that was wrong.
+      for (let i = 0; i < 4; i++) {
+        const more = await (await call('POST', '/auth/begin',
+          { email: 'joy@kharis.org', remember: remembered })).json();
+        assert.equal(more.next, 'in', 'however many times they come back');
+      }
+    });
+
+    await t.test('a device nobody has seen still answers a code', async () => {
+      const cold = await (await call('POST', '/auth/begin', { email: 'joy@kharis.org' })).json();
+      assert.equal(cold.next, 'code');
+      assert.match(cold.code, /^\d{6}$/, 'a new phone proves itself like the first one did');
+    });
+
+    await t.test('somebody else’s remembered device is no use at all', async () => {
+      // The token is proof about one person.
+      const out = await (await call('POST', '/auth/begin',
+        { email: 'mary@kharis.org', remember: remembered })).json();
+      assert.equal(out.next, 'code');
+      assert.match(out.code, /^\d{6}$/);
+    });
+
+    await t.test('a made-up token is no use either', async () => {
+      const out = await (await call('POST', '/auth/begin',
+        { email: 'joy@kharis.org', remember: 'f'.repeat(64) })).json();
+      assert.equal(out.next, 'code');
+      assert.match(out.code, /^\d{6}$/);
+    });
+
+    await t.test('knowing an address is never enough on its own', async () => {
+      // If a known address were enough, an address would be a password.
+      const out = await (await call('POST', '/auth/begin', { email: 'esther@kharis.org' })).json();
+      assert.equal(out.next, 'code');
+      assert.match(out.code, /^\d{6}$/, 'verified before, and still asked');
+    });
+
+    await t.test('signing out everywhere forgets the device, as a lost phone needs', async () => {
+      const inAgain = await (await call('POST', '/auth/begin',
+        { email: 'joy@kharis.org', remember: remembered })).json();
+      assert.equal((await call('POST', '/auth/signout', { everywhere: true }, inAgain.token)).status, 200);
+
+      const after = await (await call('POST', '/auth/begin',
+        { email: 'joy@kharis.org', remember: remembered })).json();
+      assert.equal(after.next, 'code', 'the phone cannot walk back in');
+      const [row] = await sql`
+        select forgotten_reason from public.remembered_devices
+         where person_id = (select id from public.people where email = 'joy@kharis.org')
+         order by made_at limit 1`;
+      assert.equal(row.forgotten_reason, 'signed-out-everywhere');
+    });
+
+    await t.test('an ordinary sign-out leaves it remembered, which is the point', async () => {
+      const first = await (await call('POST', '/auth/begin', { email: 'mary@kharis.org' })).json();
+      const done = await (await call('POST', '/auth/verify',
+        { email: 'mary@kharis.org', code: first.code })).json();
+      assert.equal((await call('POST', '/auth/signout', {}, done.token)).status, 200);
+
+      const back = await (await call('POST', '/auth/begin',
+        { email: 'mary@kharis.org', remember: done.remember })).json();
+      assert.equal(back.next, 'in', 'tomorrow morning is not a code');
+    });
+
     await t.test('the pass works, and says who it is', async () => {
       const body = await (await call('GET', '/auth/me', null, token)).json();
       assert.equal(body.person.email, 'tech@kharis.org');
@@ -210,6 +298,33 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
         { email: 'tech@kharis.org', password: 'the-owners-long-password' })).json();
       assert.equal(right.next, 'code');
       assert.match(right.code, /^\d{6}$/);
+    });
+
+    await t.test('an admin on a known device still gives their password, and no code', async () => {
+      // Takes away the code, not the password.
+      const first = await (await call('POST', '/auth/begin', { email: 'tech@kharis.org' })).json();
+      assert.equal(first.next, 'password');
+      const second = await (await call('POST', '/auth/password',
+        { email: 'tech@kharis.org', password: 'the-owners-long-password' })).json();
+      const done = await (await call('POST', '/auth/verify',
+        { email: 'tech@kharis.org', code: second.code })).json();
+      assert.match(done.remember, /^[0-9a-f]{64}$/);
+
+      const known = await (await call('POST', '/auth/begin',
+        { email: 'tech@kharis.org', remember: done.remember })).json();
+      assert.equal(known.next, 'password', 'the password is still asked for');
+      assert.equal(known.known, true);
+
+      const inNow = await (await call('POST', '/auth/password',
+        { email: 'tech@kharis.org', password: 'the-owners-long-password',
+          remember: done.remember })).json();
+      assert.equal(inNow.next, 'in', 'and that is the second thing, so they are in');
+      assert.match(inNow.token, /^[0-9a-f]{64}$/);
+      assert.equal(inNow.code, undefined, 'no code to go and read');
+
+      const wrong = await call('POST', '/auth/password',
+        { email: 'tech@kharis.org', password: 'nope', remember: done.remember });
+      assert.equal(wrong.status, 401, 'a known device does not excuse a wrong password');
     });
 
     await t.test('a wrong password for an address nobody has says the same thing', async () => {
@@ -288,7 +403,8 @@ test('a database that is not finished being set up says so', { skip: havePostgre
       assert.equal(body.ok, false);
       assert.equal(body.set_up, false);
       assert.deepEqual(body.missing,
-        ['auth_codes', 'sessions', 'sso_handshakes', 'room_photos', 'share_links', 'door_cards']);
+        ['auth_codes', 'sessions', 'sso_handshakes', 'room_photos', 'share_links',
+         'door_cards', 'remembered_devices', 'prayer_signups']);
       assert.ok(body.warnings.some(w => /not finished being set up/.test(w)));
     });
 

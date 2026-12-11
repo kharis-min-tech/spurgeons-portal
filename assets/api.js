@@ -1,19 +1,7 @@
-/* Spurgeons Hub — talking to the Hub API.
- *
- * Everything the portal knows now comes from here. The screens hold no data of
- * their own: they ask for the building, draw it, and ask again after anything
- * changes. Two people on two phones see the same building, which is the whole
- * point of the exercise.
- *
- * The pass lives in this browser and nowhere else. It is sent on every request
- * and is what the API uses to work out who is asking — so the rules about who
- * may do what are kept on the other side of this file, where nobody can edit
- * them by opening the developer tools.
- */
+
 
 const API = (function () {
-  /* Where the API is. Running from a file or from localhost, it is the Worker
-     on this machine; published, it is the Worker beside the portal. */
+  
   const base = (function () {
     const here = (typeof location !== 'undefined' && location.hostname) || '';
     if (here === 'localhost' || here === '127.0.0.1' || here === '') return 'http://localhost:8787';
@@ -22,10 +10,9 @@ const API = (function () {
 
   const PASS = 'kharis-seats-pass';
 
-  /* The pass, kept where a refresh does not lose it. Browsers can refuse
-     storage — a private window, or settings somebody has tightened — and the
-     portal has to carry on working for the length of the visit rather than
-     breaking. */
+  /* The pass this browser is signed in with. Kept in memory as well, so a
+     browser that refuses storage still works for as long as the tab is open
+     — a nuisance between visits, never a lost booking. */
   let inMemory = null;
   function pass(value) {
     if (value !== undefined) {
@@ -38,12 +25,58 @@ const API = (function () {
     try { return (inMemory = localStorage.getItem(PASS)); } catch (e) { return null; }
   }
 
-  /* Ask the API something.
+ 
+  /* The devices this browser has already answered a code on, one per address.
    *
-   * Throws an Error carrying the API's own sentence, because every refusal the
-   * API gives is already written for a person to read. There is nothing to add
-   * here, and anything added would be worse.
+   * It used to be a single token, whoever signed in last. Which meant that
+   * anybody who signs in as more than one person on the same machine — the
+   * office testing what a member sees, most of all — threw away their own
+   * token every time they swapped, and was asked for a code again on the way
+   * back. The token belongs to a person as well as to a device, so it is
+   * kept against the address that earned it.
+   *
+   * The token is no use to anybody else: the API checks it is this person's
+   * and still live before it skips the code.
    */
+  const KNOWN = 'kharis-seats-known-devices';
+  const KNOWN_OLD = 'kharis-seats-known-device';
+
+  const address = e => String(e || '').trim().toLowerCase();
+
+  let knownMap = null;
+  function allKnown() {
+    if (knownMap) return knownMap;
+    knownMap = {};
+    try {
+      const raw = localStorage.getItem(KNOWN);
+      const held = raw ? JSON.parse(raw) : null;
+      if (held && typeof held === 'object' && !Array.isArray(held)) knownMap = held;
+      // the single-token version this replaced; it cannot say whose it was
+      localStorage.removeItem(KNOWN_OLD);
+    } catch (e) { knownMap = {}; }
+    return knownMap;
+  }
+
+  // A browser that refuses storage just gets asked for a code each time.
+  function known(email, value) {
+    const key = address(email);
+    const held = allKnown();
+    if (value === undefined) return (key && held[key]) || null;
+    if (!key) return null;
+    if (value === null) delete held[key]; else held[key] = value;
+    try { localStorage.setItem(KNOWN, JSON.stringify(held)); }
+    catch (e) { /* asked for a code every time, then */ }
+    return value;
+  }
+
+  // For a lost laptop: every address this browser had been trusted for.
+  function forgetKnown() {
+    knownMap = {};
+    try { localStorage.removeItem(KNOWN); localStorage.removeItem(KNOWN_OLD); }
+    catch (e) { /* nothing was kept anyway */ }
+  }
+
+  
   async function call(method, path, body) {
     const token = pass();
     let res;
@@ -68,8 +101,7 @@ const API = (function () {
       const err = new Error(out.message || 'Something went wrong.');
       err.status = res.status;
       err.body = out;
-      // The pass has run out or been cancelled. Whoever is holding the screen
-      // is signed out, which the portal handles rather than hiding.
+     
       if (res.status === 401 && token) { pass(null); err.signedOut = true; }
       throw err;
     }
@@ -79,6 +111,8 @@ const API = (function () {
   return {
     base,
     pass,
+    known,
+    forgetKnown,
     signedIn: () => Boolean(pass()),
     call,
 
@@ -86,10 +120,6 @@ const API = (function () {
     post:  (p, b) => call('POST', p, b || {}),
     patch: (p, b) => call('PATCH', p, b || {}),
 
-    /* ---- signing in with iKharis ----------------------------------------
-       The Hub asks iKharis who somebody is, rather than asking them. The
-       portal's part is small: find out whether it is set up, and send the
-       person there. Everything that matters happens between the two servers. */
     waysIn: () => call('GET', '/auth/ways'),
     kharisSignIn(returnTo) {
       const to = base + '/auth/sso/start' +
@@ -97,25 +127,28 @@ const API = (function () {
       location.assign(to);
     },
 
-    /* ---- signing in ------------------------------------------------------
-       Three steps, and the API decides which comes next rather than the
-       screen guessing from the address. */
-    beginSignIn: email => call('POST', '/auth/begin', { email }),
-    givePassword: (email, password) => call('POST', '/auth/password', { email, password }),
+    beginSignIn: email => call('POST', '/auth/begin', { email, remember: known(email) }),
+    givePassword: (email, password) =>
+      call('POST', '/auth/password', { email, password, remember: known(email) }),
     sendAgain: email => call('POST', '/auth/again', { email }),
     async giveCode(email, code) {
       const out = await call('POST', '/auth/verify', { email, code });
       pass(out.token);
+      // A code answered here is a code not asked for again, on this device,
+      // for this address.
+      if (out.remember) known(email, out.remember);
       return out.person;
     },
     async signOut(everywhere) {
       try { await call('POST', '/auth/signout', { everywhere: everywhere === true }); }
       catch (e) { /* going is going, whether or not the API heard */ }
       pass(null);
+      
+      if (everywhere === true) forgetKnown();
     },
     whoAmI: () => call('GET', '/auth/me'),
 
-    /* ---- the building ---------------------------------------------------- */
+ 
     state: (from, to) => call('GET', '/state' +
       (from && to ? '?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) : '')),
 
@@ -135,6 +168,15 @@ const API = (function () {
     ruleRequest: (id, q) => call('PATCH', '/requests/' + id, q),
     withdraw: (id, q) => call('POST', '/requests/' + id + '/withdraw', q || {}),
 
+    /* ---- coming in to pray ------------------------------------------------
+       Not a booking. Nobody approves it and nothing is held against anybody
+       else — see api/src/routes_prayer.js. */
+    pray: p => call('POST', '/prayer', p),
+    changePrayer: (id, p) => call('PATCH', '/prayer/' + id, p),
+    stopPraying: (id, p) => call('POST', '/prayer/' + id + '/cancel', p || {}),
+    approvePrayer: (id, p) => call('POST', '/prayer/' + id + '/approve', p || {}),
+    declinePrayer: (id, p) => call('POST', '/prayer/' + id + '/decline', p || {}),
+
     /* ---- a term at a time ------------------------------------------------ */
     previewSeries: p => call('POST', '/recurring/preview', p),
     bookSeries: p => call('POST', '/recurring', p),
@@ -153,19 +195,13 @@ const API = (function () {
     logs: (kind, room) => call('GET', '/logs?kind=' + encodeURIComponent(kind || 'all') +
       (room ? '&room=' + encodeURIComponent(room) : '')),
 
-    /* ---- links that carry their own permission ---------------------------
-       The token is made by the API, from real randomness, and kept there.
-       The browser used to work these out for itself from a string printed in
-       the page source, which meant anybody could produce the invite link for
-       any booking, and the whole building's calendar link was a constant. */
+   
     shareCalendar: scope => call('POST', '/share/calendar', scope || {}),
     shareInvite: id => call('POST', '/bookings/' + id + '/invite', {}),
     myLinks: () => call('GET', '/share/links'),
     stopLink: token => call('POST', '/shared/' + token + '/revoke', {}),
 
-    /* ---- the door --------------------------------------------------------
-       The office is told this minute's codes; a member is refused. The code
-       itself is made and checked by the API, never here. */
+  
     doorCodes: () => call('GET', '/door-codes'),
     doorCards: () => call('GET', '/door-cards'),
     printCard: slug => call('POST', '/rooms/' + slug + '/card', {}),

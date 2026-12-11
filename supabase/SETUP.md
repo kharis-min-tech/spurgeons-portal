@@ -285,6 +285,42 @@ most likely to be:
 
 ---
 
+## Prayer — added 10 December 2026
+
+The Prayer section is one more migration and, if you want the Prayer screen to
+have a week on it to look at, the demonstration data.
+
+In **Terminal**:
+
+```
+pbcopy < ~/Documents/Spurgeons\ Portal/supabase/migrations/0020_come_and_pray.sql
+```
+
+Paste into the **SQL Editor** and run. It makes one table, `prayer_signups`,
+and adds a column to the email outbox so a sign-up's confirmation points at
+the sign-up rather than at a booking.
+
+**How you know it worked:** `/health` on the API says `set_up: true` and counts
+19 tables. If it still names `prayer_signups` as missing, the file did not run.
+
+Then deploy the API, because the screens ask it for the prayer list:
+
+```
+cd ~/Documents/Spurgeons\ Portal/api && npx wrangler deploy
+```
+
+For a week of made-up sign-ups to look at — seven of them, built around today,
+including a first-timer and somebody who took their name off again:
+
+```
+pbcopy < ~/Documents/Spurgeons\ Portal/supabase/demo-data.sql
+```
+
+That file is the whole demonstration building, not only the prayer part, and
+the last comment in it is how to take it all away again.
+
+---
+
 ## Afterwards
 
 Two things worth doing in the first week:

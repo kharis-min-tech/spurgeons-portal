@@ -55,6 +55,18 @@ insert into public.people (name, email, role, signs_in, is_demo) values
   ('Esther Nwosu',   'esther@demo.invalid', 'member', false, false)
 on conflict do nothing;
 
+-- No post for any of them, ever.
+--
+-- '.invalid' is a reserved ending that can never receive mail, so every
+-- reminder and every release notice to these five bounced — and a provider
+-- that sees an address bounce stops sending to it and counts it against the
+-- church's name. Six failures a week, all of them invented people, burying
+-- the one failure that would have mattered.
+update public.people set email_prefs = '{"booked":false,"reminder":false,"checkin":false,"request":false,
+                 "warning":false,"released":false,"change":false,"approval":false,
+                 "series":false,"digest":false,"prayer":false,"waiting":false}'::jsonb
+ where email like '%@demo.invalid';
+
 
 -- -------------------------------------------------------------- today
 -- A building in the middle of its day. Times are built around the hour so
@@ -172,6 +184,48 @@ select r.id, current_date + 12, time '14:00', time '16:00', d.id, p.id,
   from public.rooms r, public.departments d, public.people p
  where r.slug = 'main' and d.name = 'Hospitality' and p.email = 'esther@demo.invalid';
 
+-- ------------------------------------------------------------------ prayer
+-- People who have said they are coming in to pray, so the Prayer screen has
+-- a week on it rather than an empty list. Built around today, the same as
+-- everything else here.
+--
+-- Deliberately a mixed week: an early morning with several coming, a lunch
+-- hour on her own, somebody's first time, one who put their name down and
+-- then could not come, and one with nothing written in the prayer box —
+-- which is somebody's right, and the screen has to look right when it is
+-- empty.
+with who as (
+  select email, id from public.people where email like '%@demo.invalid'
+     or email = 'demo@kharis.org'),
+room as (select slug, id from public.rooms)
+insert into public.prayer_signups
+  (on_date, starts_at, ends_at, room_id, person_id, name, contact,
+   how_many, first_time, focus, status)
+select current_date + p.days, p.starts, p.ends,
+       (select id from room where slug = p.room),
+       w.id, p.who_name, p.contact, p.many, p.first, p.focus, p.state
+  from (values
+    (0, time '06:00', time '07:00', 'r5',   'esther@demo.invalid', 'Esther Nwosu',
+     '07700 900118', 3, false,
+     'For my mother, who is having an operation next week.', 'coming'),
+    (0, time '12:30', time '13:30', null,   'mary@demo.invalid',   'Mary Thompson',
+     '', 1, false, 'Quiet half hour before the afternoon.', 'coming'),
+    (0, time '19:00', time '20:30', 'main', 'daniel@demo.invalid', 'Daniel Okoro',
+     'daniel.okoro@example.com', 12, false,
+     'Midweek prayer for the building fund and for the families who have asked.', 'coming'),
+    (1, time '06:30', time '07:30', 'r5',   'joy@demo.invalid',    'Joy Mensah',
+     '07700 900142', 2, true,
+     'First time coming to the early prayer. Is there parking before seven?', 'coming'),
+    (2, time '06:00', time '07:00', 'r5',   'demo@kharis.org',     'Youth leaders',
+     '', 6, false, '', 'coming'),
+    (2, time '21:00', time '22:00', 'r2',   'mary@demo.invalid',   'Mary Thompson',
+     '', 1, false, 'Late one, for the Sunday service.', 'cancelled'),
+    (4, time '06:00', time '07:30', 'main', 'daniel@demo.invalid', 'Daniel Okoro',
+     'daniel.okoro@example.com', 24, false,
+     'Saturday morning prayer. We will need the heating on and the chairs out in a circle.', 'coming')
+  ) as p(days, starts, ends, room, who_email, who_name, contact, many, first, focus, state)
+  join who w on w.email = p.who_email;
+
 -- ------------------------------------------------------------------- a term
 -- Eight Wednesdays of youth group, booked in one go.
 with wed as (
@@ -188,7 +242,8 @@ select 'rooms' as thing, count(*) from public.rooms
 union all select 'people', count(*) from public.people
 union all select 'bookings', count(*) from public.bookings
 union all select 'requests', count(*) from public.requests
-union all select 'terms', count(*) from public.recurring_bookings;
+union all select 'terms', count(*) from public.recurring_bookings
+union all select 'prayer sign-ups', count(*) from public.prayer_signups;
 
 
 -- ---------------------------------------------------------------------------
@@ -203,6 +258,9 @@ union all select 'terms', count(*) from public.recurring_bookings;
 --                                      or email = 'demo@kharis.org');
 --   delete from public.recurring_bookings where created_by in
 --     (select id from public.people where email like '%@demo.invalid');
+--   delete from public.prayer_signups where person_id in
+--     (select id from public.people where email like '%@demo.invalid'
+--                                      or email = 'demo@kharis.org');
 --   delete from public.people where email like '%@demo.invalid';
 --   delete from public.rooms where slug in ('main','r2','r4','hb','r5');
 --   commit;

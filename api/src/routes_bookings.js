@@ -19,6 +19,7 @@ import { timeOf, minutesOf, dayOf, isoDay, minutesNow, namedOn, isAdmin, booking
 import { tell } from './notify.js';
 import { isTheCode, looksLikeCard, cardFor } from './door.js';
 import { releaseUnscanned } from './sweep.js';
+import { LONDON, clockTrouble, clockNote } from './clock.js';
 
 /* How long a walk-up keeps a free room. It stops earlier if somebody else
  * is booked to start, and it never runs past 10 at night. */
@@ -74,7 +75,7 @@ async function readBack(sql, id, who) {
   const [row] = await sql`
     select b.id, b.on_date, b.starts_at, b.ends_at, b.ends_next_day, b.status, b.holder,
            b.booked_by, b.series_id, b.series_week, b.checked_in_at,
-           (b.checked_in_at at time zone 'Europe/London')::time as checked_in_local,
+           (b.checked_in_at at time zone ${LONDON})::time as checked_in_local,
            r.slug as room_slug, d.name as dept_name, br.name as branch_name,
            p.name as booked_by_name,
            coalesce(array_agg(g.person_id) filter (where g.person_id is not null), '{}') as guest_ids
@@ -115,6 +116,11 @@ export async function create(sql, request, who, body, env) {
     return refuse('That finishes the same evening, so it does not run past midnight.');
   }
 
+  // The hour March skips: refused rather than released as absent later.
+  const trouble = clockTrouble(on, minutesOf(from), minutesOf(to), { overnight });
+  if (trouble) return refuse(trouble);
+  const clocks = clockNote(on, minutesOf(from));
+
   const room = await roomBySlug(sql, body.room);
   if (!room || !room.active) return refuse('That is not one of our rooms.');
 
@@ -135,7 +141,8 @@ export async function create(sql, request, who, body, env) {
       returning id`;
 
     await record(sql, { bookingId: row.id, action: 'created', who,
-                        note: office ? 'Booked by the office.' : 'Waiting for the office.' });
+                        note: (office ? 'Booked by the office.' : 'Waiting for the office.') +
+                              (clocks ? ' ' + clocks : '') });
     if (office) await record(sql, { bookingId: row.id, action: 'approved', who,
                                     note: 'Made by the office, so approved as it was made.' });
     return row;
@@ -174,6 +181,12 @@ export async function change(sql, request, who, id, body, env) {
   if (after.ends_at <= after.starts_at) {
     return refuse('The finish time has to be after the start time.');
   }
+
+  // Same for moving one into it.
+  const movedTrouble = clockTrouble(after.on_date,
+    minutesOf(after.starts_at), minutesOf(after.ends_at),
+    { overnight: row.ends_next_day === true });
+  if (movedTrouble) return refuse(movedTrouble);
 
   let roomId = row.room_id;
   if (body.room && String(body.room) !== row.room_slug) {

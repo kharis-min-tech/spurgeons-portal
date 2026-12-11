@@ -1,20 +1,9 @@
--- Spurgeons Hub — the database behind Spurgeons Portal.
---
--- Replaces the mutable arrays in assets/data.js and their localStorage snapshot.
--- Every rule that can be expressed as a constraint is expressed as one here, so
--- a bug in the API cannot put the building into a state the church would not
--- recognise. The rest of the rules live in the Hub API, never in a screen.
---
--- Times: a booking is a DATE plus two local TIMEs, not an instant. Room 2 at
--- 19:00 is 19:00 whether or not the clocks have gone back, and every clash
--- question the portal asks is asked inside one day. Real instants — a scan at
--- the door, an approval — are timestamptz, because those are moments.
 
 begin;
 
-create extension if not exists btree_gist;   -- for the no-double-booking constraint
+create extension if not exists btree_gist;   
 
--- ---------------------------------------------------------------- updated_at
+
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
@@ -26,9 +15,7 @@ begin
 end;
 $$;
 
--- --------------------------------------------------------------- departments
--- Both the church's own list and anything somebody wrote into a booking form.
--- allDepartments() in the prototype merged three sources; here there is one.
+
 create table public.departments (
   id          bigint generated always as identity primary key,
   name        text        not null,
@@ -41,10 +28,7 @@ create table public.departments (
 create unique index departments_name_key on public.departments (lower(name));
 create index departments_active_idx on public.departments (name) where active;
 
--- ------------------------------------------------------------------ branches
--- Ruth, 9 Dec 2026: a branch is a group who travel to Spurgeons Road to meet.
--- It rides on the person and on the booking exactly as a department does.
--- Branches booking rooms in their own buildings is not Version 1.
+
 create table public.branches (
   id          bigint generated always as identity primary key,
   name        text        not null,
@@ -87,14 +71,11 @@ create table public.people (
   email        text        not null,
   role         text        not null default 'member'
                  check (role in ('member', 'leader', 'admin', 'owner')),
-  -- whether this person may sign in at all; real people are added by an Owner
-  -- on the People screen and start unable to
+
   signs_in     boolean     not null default false,
   is_demo      boolean     not null default false,
   branch_id    bigint      references public.branches (id) on delete set null,
-  -- iKharis already exists and is in use. One person, one account, one role
-  -- across both — so Kharis Login will sit on the account iKharis already
-  -- holds. Null until that link is confirmed; nothing here assumes it.
+
   ikharis_id   text,
   email_prefs  jsonb       not null default
                  '{"booked":true,"reminder":true,"checkin":true,"request":true,
@@ -116,10 +97,7 @@ create table public.person_departments (
 create index person_departments_department_idx on public.person_departments (department_id);
 
 -- -------------------------------------------------------- recurring bookings
--- A term booked in one go. The pattern lives here; the weeks it produces are
--- real rows in bookings, so a clash is caught by the same constraint that
--- catches any other clash, and a skipped week is a cancelled occurrence
--- rather than a number in a list that something else has to remember.
+
 create table public.recurring_bookings (
   id            bigint generated always as identity primary key,
   room_id       bigint  not null references public.rooms (id) on delete restrict,
@@ -187,23 +165,13 @@ create table public.bookings (
     check (status <> 'in-use' or checked_in_at is not null),
   constraint bookings_pending_has_no_checkin
     check (status <> 'pending' or checked_in_at is null),
-  -- the span the room is actually occupied for, kept by the database so the
-  -- overlap constraint below has something immutable to index
-  -- least/greatest look pointless beside bookings_ends_after_start, and they
-  -- are for any row that gets stored. They are here for the row that does not:
-  -- a generated column is computed before the check constraints are tested, so
-  -- tsrange() on a backwards booking raised its own 'range lower bound must be
-  -- less than or equal to range upper bound' and the API had no constraint name
-  -- to turn into a sentence. Ordered first, the named check is what reports.
+ 
   period        tsrange generated always as
                   (tsrange(on_date + least(starts_at, ends_at),
                            on_date + greatest(starts_at, ends_at), '[)')) stored
 );
 
--- The one rule the church would never forgive us for breaking: a room cannot
--- be given to two groups at once. Pending asks do not hold a room — two people
--- may ask for Hall B on the same Saturday and the office chooses. Released and
--- cancelled bookings do not hold it either.
+
 alter table public.bookings
   add constraint bookings_no_double_booking
   exclude using gist (room_id with =, period with &&)
@@ -222,8 +190,7 @@ create index bookings_live_idx on public.bookings (on_date, room_id)
   where status in ('pending', 'booked', 'in-use');
 
 -- ------------------------------------------------------------------ requests
--- A member cannot book a room. They ask, in their own words, and an admin
--- answers with a decision and a note.
+
 create table public.requests (
   id            bigint generated always as identity primary key,
   room_id       bigint  references public.rooms (id) on delete set null,
@@ -266,10 +233,7 @@ create index requests_prune_idx on public.requests (ruled_at)
   where status in ('approved', 'declined');
 
 -- ------------------------------------------------------------ booking_guests
--- Anybody who accepted an invite link to a booking. They matter because the
--- house rule on scan state turns on being named on the booking: the booker,
--- the person it is held for, or somebody who accepted. Nobody else sees
--- whether a room was scanned into, invite link or not.
+
 create table public.booking_guests (
   booking_id  bigint not null references public.bookings (id) on delete cascade,
   person_id   bigint not null references public.people (id) on delete cascade,
@@ -279,9 +243,7 @@ create table public.booking_guests (
 create index booking_guests_person_idx on public.booking_guests (person_id);
 
 -- ------------------------------------------------------------ booking_events
--- Who approved, changed or cancelled what, and when. Append-only: nothing in
--- the API updates or deletes a row here. actor_id null means the portal itself
--- acted — a grace period running out releases a room with nobody pressing it.
+
 create table public.booking_events (
   id          bigint generated always as identity primary key,
   booking_id  bigint references public.bookings (id) on delete cascade,
@@ -307,8 +269,7 @@ create index booking_events_actor_idx on public.booking_events (actor_id, at des
 create index booking_events_at_idx on public.booking_events (at desc);
 
 -- ------------------------------------------------------------------- emails
--- The outbox the Email screen reads. The prototype kept it in localStorage,
--- so it vanished with the tab; the church needs to be able to say what it sent.
+
 create table public.emails (
   id          bigint generated always as identity primary key,
   kind        text not null check (kind in (
@@ -331,8 +292,7 @@ create index emails_booking_idx on public.emails (booking_id);
 create index emails_request_idx on public.emails (request_id);
 
 -- ----------------------------------------------------------------- settings
--- The numbers an admin sets on Door codes: the grace period, how early
--- check-in opens, how long before the start the reminder goes out.
+
 create table public.settings (
   key         text primary key,
   value       jsonb       not null,
@@ -357,11 +317,7 @@ create trigger requests_touch before update on public.requests
   for each row execute function public.set_updated_at();
 
 -- ---------------------------------------------------------------------- RLS
--- Nothing reaches this database except the Hub API, which holds the service
--- role key in a Worker secret. RLS is on with no policies at all: the anon and
--- authenticated keys can therefore read nothing and write nothing, even if one
--- leaks into a screen. When Kharis Login lands on iKharis accounts, policies
--- go here — until then the deny-all is the honest state.
+
 alter table public.departments        enable row level security;
 alter table public.branches           enable row level security;
 alter table public.rooms              enable row level security;
@@ -376,9 +332,7 @@ alter table public.booking_guests     enable row level security;
 alter table public.emails             enable row level security;
 alter table public.settings           enable row level security;
 
--- The anon and authenticated roles exist on Supabase but not on a bare
--- Postgres, so this is guarded — the migration has to apply to a scratch
--- database as well, which is how its tests are run.
+
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
