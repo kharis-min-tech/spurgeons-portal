@@ -25,7 +25,8 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
 
   const today = new Date().toISOString().slice(0, 10);
 
-  // Joy's booking, which she has scanned into. Mary's, which she has not.
+  // Joy's booking, which she has scanned into. Mary's, which she has too —
+  // Joy must be told the room is taken, and not that Mary scanned.
   const [joys] = await sql`
     insert into public.bookings (room_id, on_date, starts_at, ends_at, booked_by, status,
                                  checked_in_at, department_id)
@@ -34,8 +35,10 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
             (select id from public.departments where name = 'Music'))
     returning id`;
   await sql`
-    insert into public.bookings (room_id, on_date, starts_at, ends_at, booked_by, status, department_id)
-    values (${rooms.hb}, ${today}, '10:00', '12:00', ${people.other}, 'booked',
+    insert into public.bookings (room_id, on_date, starts_at, ends_at, booked_by, status,
+                                 checked_in_at, department_id)
+    values (${rooms.hb}, ${today}, '10:00', '12:00', ${people.other}, 'in-use',
+            (${today}::date + time '10:05') at time zone 'Europe/London',
             (select id from public.departments where name = 'Drama'))`;
   // And a booking nobody has approved yet.
   await sql`
@@ -86,6 +89,7 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
       const s = await (await ask('/state', owner)).json();
       const b = s.bookings.find(x => x.id === joys.id);
       assert.equal(b.checkInAt, 19 * 60 + 2, 'the office can see who turned up');
+      assert.equal(b.status, 'in-use');
       assert.equal(b.by, 'Joy Mensah');
     });
 
@@ -93,6 +97,7 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
       const s = await (await ask('/state', joy)).json();
       const b = s.bookings.find(x => x.id === joys.id);
       assert.equal(b.mine, true);
+      assert.equal(b.status, 'in-use');
       assert.equal(b.checkInAt, 19 * 60 + 2);
       assert.equal(b.by, 'Joy Mensah');
     });
@@ -104,6 +109,7 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
       assert.equal(hers.from, 10 * 60);
       assert.equal(hers.dept, 'Drama');
       assert.equal('checkInAt' in hers, false, 'WHETHER THEY TURNED UP IS NOT HERS TO KNOW');
+      assert.equal(hers.status, 'booked', 'nor that they scanned');
       assert.equal(hers.by, null, 'nor whose booking it is');
     });
 
@@ -111,8 +117,11 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
       const s = await (await ask('/state', member)).json();
       for (const b of s.bookings) {
         assert.equal('checkInAt' in b, false, 'a member sees no scan at all');
+        assert.notEqual(b.status, 'in-use', 'nor that anybody scanned');
         assert.equal(b.by, null);
       }
+      const joysBooking = s.bookings.find(b => b.id === joys.id);
+      assert.equal(joysBooking.status, 'booked');
     });
 
     await t.test('a booking nobody has approved is nobody else’s business', async () => {
