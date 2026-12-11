@@ -29,6 +29,15 @@ const S = {
           startDay:null, preview:null },
   // the long lists are filtered and paged, because a real building has hundreds
   reg: { q:'', mark:'', room:'', limit:40 },
+  // coming in to pray: the form, which week the office is looking at, and
+  // which sign-up is open
+  pray: { day:'', from:'06:00', to:'07:00', room:'', howMany:1, firstTime:false,
+          focus:'', contact:'', name:'' },
+  prayDay: null,           // which week the prayer list is showing (null = this one)
+  prayOpen: null,          // the sign-up whose details are open
+  prayShow: 'coming',      // 'coming', 'cancelled' or 'all'
+  prayQ: '',
+  prayLimit: 40,
   calDay: null,            // which week the calendar is showing (null = this one)
   regOpen: null,           // the booking whose details are open
   regSel: {},              // the bookings an admin has picked
@@ -321,6 +330,70 @@ function calendarWeek(scope, pub, iso){
 
 /* ---- people directory ---------------------------------------------------- */
 let PEOPLE = [];                            // the directory, from the API (office only)
+
+/* ---------- coming in to pray --------------------------------------------
+   Not bookings, and deliberately kept apart from them. Nobody is approved,
+   nothing is held against anybody else, and two people praying in the same
+   room at the same hour is the point rather than a clash.
+
+   What arrives has already been trimmed by the API: a sign-up that is not
+   yours comes with no name, no contact and no focus — see shape.js. So a
+   screen cannot show what it was never given, which is the way round it has
+   to be.                                                                   */
+let PRAYER = [];                            // the window of sign-ups, from the API
+let PRAYER_EVER = null;                     // the office's running total, all time
+/* Whether the Prayer table is in the database yet. Migration 0020 is run by
+   hand in Supabase, so between deploying and running it there is a window,
+   and the screens say which it is rather than showing an empty week as
+   though nobody had signed up. */
+let PRAYER_READY = true;
+
+const prayerComing = () => PRAYER.filter(s => s.status === 'coming');
+const prayerOn = iso => prayerComing().filter(s => s.on === iso)
+                          .sort((a, b) => a.from - b.from);
+/* Your own, which is not the same as the ones you may read: an admin may
+   read everybody's. See prayerFor in api/src/shape.js. */
+const myPrayer = () => PRAYER.filter(s => s.yours);
+const prayerRoomName = s => s.room && roomById(s.room) ? roomById(s.room).name
+                                                       : 'Wherever there is room';
+
+/* The week, for the prayer calendar. Same seven columns as the room one. */
+function prayerWeek(iso){
+  return weekOf(iso || TODAY_ISO).map(day => {
+    const d = dateOf(day);
+    return {
+      day: { iso:day, key:WDAY[d.getDay()].slice(0,3), num:d.getDate(),
+             mon:MONTHS[d.getMonth()].slice(0,3), label:longDate(day) },
+      items: prayerOn(day),
+    };
+  });
+}
+
+/* The numbers the office wants at the top: how many times, how many people,
+   how many of them have never been before, and what came in today. */
+function prayerTotals(list){
+  const coming = list.filter(s => s.status === 'coming');
+  return {
+    times: coming.length,
+    people: coming.reduce((n, s) => n + (s.howMany || 1), 0),
+    firstTimers: coming.filter(s => s.firstTime).length,
+    // to one decimal: four and a half hours of prayer is not five
+    hours: Math.round(coming.reduce((n, s) => n + (s.to - s.from), 0) / 6) / 10,
+    dropped: list.filter(s => s.status === 'cancelled').length,
+  };
+}
+
+/* Everything the office is looking at, once the filter box has had its say. */
+function prayerFiltered(){
+  const week = weekOf(S.prayDay || TODAY_ISO);
+  const inWeek = PRAYER.filter(s => s.on >= week[0] && s.on <= week[6]);
+  const q = S.prayQ.trim().toLowerCase();
+  return inWeek.filter(s =>
+    (S.prayShow === 'all' || s.status === S.prayShow) &&
+    (!q || [s.name, s.focus, prayerRoomName(s), longDate(s.on)]
+             .some(v => String(v || '').toLowerCase().includes(q)))
+  ).sort((a, b) => (a.on === b.on ? a.from - b.from : a.on < b.on ? -1 : 1));
+}
 
 /* ---- reports -------------------------------------------------------------
    Worked out from the bookings the portal has been given, so a number on the
@@ -781,6 +854,7 @@ function saveView(){
   try {
     localStorage.setItem(VIEW_KEY, JSON.stringify({
       page: S.page || null, reg: S.reg, calDay: S.calDay, mailLimit: S.mailLimit,
+      prayShow: S.prayShow, prayQ: S.prayQ,
     }));
   } catch (e){ /* a private window, or storage turned off */ }
 }
@@ -791,6 +865,8 @@ function loadView(){
     if (v.page) S.page = v.page;
     if (v.reg) S.reg = Object.assign(S.reg, v.reg);
     if (v.calDay) S.calDay = v.calDay;
+    if (v.prayShow) S.prayShow = v.prayShow;
+    if (v.prayQ) S.prayQ = v.prayQ;
     if (v.mailLimit) S.mailLimit = v.mailLimit;
   } catch (e){ /* nothing kept, which is survivable */ }
 }
@@ -825,6 +901,9 @@ function takeBuilding(state){
   REQUESTS    = (state.requests || []).map(q =>
                   Object.assign({}, q, { when: longDate(q.on) }));
   SERIES      = state.recurring || [];
+  PRAYER      = state.prayer || [];
+  PRAYER_EVER = state.prayerEver || null;
+  PRAYER_READY = state.prayerReady !== false;
 
   const all = (state.bookings || []).map(b =>
                 Object.assign({}, b, { when: longDate(b.on) }));
@@ -837,6 +916,10 @@ function takeBuilding(state){
   if (!S.form.room) { S.form.room = firstRoom; S.form.day = S.dayLabel; }
   if (!S.ask.room)  { S.ask.room = firstRoom;  S.ask.day = S.dayLabel; }
   if (!S.plan.room) { S.plan.room = firstRoom; }
+  // Prayer starts on today and on no room at all, which is the honest
+  // default: most people pray wherever there is room. The day is an ISO date
+  // because the box on the screen is a real date picker, not a typed label.
+  if (!S.pray.day) S.pray.day = TODAY_ISO;
 
   S.problem = null;
 }

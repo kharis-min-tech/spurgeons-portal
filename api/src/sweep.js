@@ -46,7 +46,12 @@ async function tidyUp(sql) {
   };
 }
 
-export async function sweep(env, ctx) {
+/* `when` is for the checks only, and defaults to this moment. The sweep works
+ * from where the clock is, so a test that wants a room forty minutes overdue
+ * needs a day with forty minutes behind it — and at twenty past midnight there
+ * is no such day. Rather than have the checks pass or fail by the hour they
+ * are run at, they hand it a time. Nothing in the Worker passes one. */
+export async function sweep(env, ctx, when) {
   return withDb(env, ctx, async sql => {
     const rows = await sql`select key, value from public.settings`;
     const settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
@@ -54,7 +59,7 @@ export async function sweep(env, ctx) {
 
     /* Wall clock against wall clock, so the week the clocks change needs
        nothing done to it. */
-    const at = new Date();
+    const at = when || new Date();
     const today = churchDay(at);
     const now = minutesNow(at);
 

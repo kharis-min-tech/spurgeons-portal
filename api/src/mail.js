@@ -112,7 +112,7 @@ export function explainSendFailure(err) {
  * is not sent it, and the row says so rather than vanishing — 'we did not send
  * it, and here is why' is the answer somebody will want.
  */
-export async function sendAndRecord(sql, env, { kind, person, to, subject, text, bookingId, requestId }) {
+export async function sendAndRecord(sql, env, { kind, person, to, subject, text, bookingId, requestId, prayerId }) {
   const address = to || (person && person.email);
   if (!address) throw new Error('An email needs somebody to go to.');
 
@@ -123,9 +123,9 @@ export async function sendAndRecord(sql, env, { kind, person, to, subject, text,
 
   await sql`
     insert into public.emails (kind, to_person, to_email, subject, body,
-                               booking_id, request_id, sent_at, suppressed_reason)
+                               booking_id, request_id, prayer_id, sent_at, suppressed_reason)
     values (${kind}, ${person?.id ?? null}, ${address}, ${subject}, ${text},
-            ${bookingId ?? null}, ${requestId ?? null},
+            ${bookingId ?? null}, ${requestId ?? null}, ${prayerId ?? null},
             ${out.sent ? new Date() : null},
             ${out.sent ? null : (out.why === 'turned-off'
                ? 'They have turned this kind of email off.'

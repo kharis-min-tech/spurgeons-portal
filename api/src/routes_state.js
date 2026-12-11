@@ -10,7 +10,7 @@
  */
 
 import { json } from './http.js';
-import { bookingFor, requestFor, roomFor, isAdmin, dayOf } from './shape.js';
+import { bookingFor, requestFor, roomFor, prayerFor, isAdmin, dayOf } from './shape.js';
 import { LONDON, today as churchDay, minutesNow, zoneName } from './clock.js';
 import { photoUrl } from './photos.js';
 
@@ -50,6 +50,28 @@ export async function state(sql, request, who, env) {
   }
 
   const admin = isAdmin(who);
+
+  /* Is Prayer switched on yet?
+   *
+   * Its table and columns arrive in migrations run by hand in Supabase, so
+   * between deploying this Worker and running them there is a window — and
+   * without this check every screen in the Hub falls over in it. One missing
+   * column and nobody can see a booking.
+   *
+   * So the columns this file actually reads are asked for by name, not just
+   * the table: a half-run set of migrations is the case that would otherwise
+   * get through. Prayer is then asked for only if it is all there, and the
+   * screens are told which it is rather than being left to show an empty
+   * week as though nobody had asked.
+   *
+   * Nothing is hidden by this: /health still says out loud that a migration
+   * has been skipped. */
+  const [{ ready: prayerReady }] = await sql`
+    select to_regclass('public.prayer_signups') is not null
+       and (select count(*) from information_schema.columns
+             where table_schema = 'public' and table_name = 'prayer_signups'
+               and column_name in ('decision_note', 'ruled_by', 'office_note')) = 3
+      as ready`;
 
   /* One after another, not all at once.
    *
@@ -129,11 +151,41 @@ export async function state(sql, request, who, env) {
             from public.people p
            order by p.name`
       : null,
+
+    /* Coming in to pray. Everybody gets the whole list for the window, and
+       shape.js takes the name, the contact and the focus off the ones that
+       are not theirs — so somebody can see that prayer is happening at six
+       on Saturday and decide to come, without being told who is there or
+       what they are carrying. */
+    !prayerReady ? null : sql`
+      select s.id, s.on_date, s.starts_at, s.ends_at, s.how_many, s.first_time,
+             s.focus, s.status, s.name, s.contact, s.office_note, s.person_id,
+             s.decision_note, s.created_at, r.slug as room_slug,
+             nb.name as noted_by_name, rb.name as ruled_by_name
+        from public.prayer_signups s
+        left join public.rooms r on r.id = s.room_id
+        left join public.people nb on nb.id = s.noted_by
+        left join public.people rb on rb.id = s.ruled_by
+       where s.on_date between ${from}::date and ${to}::date
+         -- one nobody has answered yet is nobody else's business, the same
+         -- rule a booking waiting for the office keeps
+         and (s.status <> 'waiting' or ${admin} or s.person_id = ${who.id})
+       order by s.on_date, s.starts_at, s.id`,
+
+    /* The office's running total, over everything there has ever been —
+       which the window above cannot answer. */
+    admin && prayerReady
+      ? sql`
+          select count(*)::int as signups,
+                 coalesce(sum(how_many), 0)::int as people
+            from public.prayer_signups where status = 'coming'`
+      : null,
   ]);
 
   const answered = [];
   for (const q of queries) answered.push(q ? await q : []);
-  const [rooms, departments, branches, bookings, requests, recurring, people] = answered;
+  const [rooms, departments, branches, bookings, requests, recurring, people,
+         prayer, prayerEver] = answered;
 
   return json({
     ok: true,
@@ -166,5 +218,10 @@ export async function state(sql, request, who, env) {
       id: p.id, name: p.name, email: p.email, role: p.role,
       signsIn: p.signs_in, barred: p.barred_at != null, hasPassword: p.has_password,
     })),
+    prayerReady,
+    prayer: prayer.map(s => prayerFor(s, who)),
+    prayerEver: prayerEver.length
+      ? { signups: prayerEver[0].signups, people: prayerEver[0].people }
+      : null,
   });
 }

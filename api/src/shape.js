@@ -106,3 +106,44 @@ export function roomFor(row) {
     photos: row.photos || [],
   };
 }
+
+/* A prayer sign-up, as a screen expects it — and only as much of it as this
+ * person is allowed to be told.
+ *
+ * The same rule the scan state keeps. The office sees everything, and so does
+ * the person who put their own name down. Everybody else is told that prayer
+ * is happening, when, where, and how many are coming — enough to decide to
+ * come and join — and never a name, never a way to contact anybody, and never
+ * what somebody would like prayer for.
+ */
+export function prayerFor(row, who) {
+  /* Two different questions, and the office makes them different. 'yours' is
+     whose sign-up it is. 'mine' is whether this person may read what is
+     written on it — which an admin may, on everybody's. Running the two
+     together put the whole church's sign-ups under 'You are coming' on an
+     admin's screen. */
+  const yours = !!who && row.person_id === who.id;
+  const mine = isAdmin(who) || yours;
+  return {
+    id: row.id,
+    on: dayOf(row.on_date),
+    from: minutesOf(row.starts_at),
+    to: minutesOf(row.ends_at),
+    room: row.room_slug || null,
+    howMany: row.how_many,
+    status: row.status,
+    firstTime: !!row.first_time,
+    at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    // Only the people entitled to it are told who, how to reach them, or why.
+    name: mine ? row.name : null,
+    contact: mine ? (row.contact || '') : null,
+    focus: mine ? (row.focus || '') : null,
+    note: mine ? (row.office_note || '') : null,
+    notedBy: mine ? (row.noted_by_name || null) : null,
+    // what the office said when it answered, and who answered
+    said: mine ? (row.decision_note || '') : null,
+    ruledBy: mine ? (row.ruled_by_name || null) : null,
+    yours,
+    mine,
+  };
+}

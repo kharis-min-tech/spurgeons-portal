@@ -10,10 +10,9 @@ const API = (function () {
 
   const PASS = 'kharis-seats-pass';
 
- 
-  const KNOWN = 'kharis-seats-known-device';
-
- 
+  /* The pass this browser is signed in with. Kept in memory as well, so a
+     browser that refuses storage still works for as long as the tab is open
+     — a nuisance between visits, never a lost booking. */
   let inMemory = null;
   function pass(value) {
     if (value !== undefined) {
@@ -26,17 +25,55 @@ const API = (function () {
     try { return (inMemory = localStorage.getItem(PASS)); } catch (e) { return null; }
   }
 
+ 
+  /* The devices this browser has already answered a code on, one per address.
+   *
+   * It used to be a single token, whoever signed in last. Which meant that
+   * anybody who signs in as more than one person on the same machine — the
+   * office testing what a member sees, most of all — threw away their own
+   * token every time they swapped, and was asked for a code again on the way
+   * back. The token belongs to a person as well as to a device, so it is
+   * kept against the address that earned it.
+   *
+   * The token is no use to anybody else: the API checks it is this person's
+   * and still live before it skips the code.
+   */
+  const KNOWN = 'kharis-seats-known-devices';
+  const KNOWN_OLD = 'kharis-seats-known-device';
+
+  const address = e => String(e || '').trim().toLowerCase();
+
+  let knownMap = null;
+  function allKnown() {
+    if (knownMap) return knownMap;
+    knownMap = {};
+    try {
+      const raw = localStorage.getItem(KNOWN);
+      const held = raw ? JSON.parse(raw) : null;
+      if (held && typeof held === 'object' && !Array.isArray(held)) knownMap = held;
+      // the single-token version this replaced; it cannot say whose it was
+      localStorage.removeItem(KNOWN_OLD);
+    } catch (e) { knownMap = {}; }
+    return knownMap;
+  }
+
   // A browser that refuses storage just gets asked for a code each time.
-  let knownInMemory = null;
-  function known(value) {
-    if (value !== undefined) {
-      knownInMemory = value;
-      try { value === null ? localStorage.removeItem(KNOWN) : localStorage.setItem(KNOWN, value); }
-      catch (e) { /* asked for a code every time, then */ }
-      return value;
-    }
-    if (knownInMemory !== null) return knownInMemory;
-    try { return (knownInMemory = localStorage.getItem(KNOWN)); } catch (e) { return null; }
+  function known(email, value) {
+    const key = address(email);
+    const held = allKnown();
+    if (value === undefined) return (key && held[key]) || null;
+    if (!key) return null;
+    if (value === null) delete held[key]; else held[key] = value;
+    try { localStorage.setItem(KNOWN, JSON.stringify(held)); }
+    catch (e) { /* asked for a code every time, then */ }
+    return value;
+  }
+
+  // For a lost laptop: every address this browser had been trusted for.
+  function forgetKnown() {
+    knownMap = {};
+    try { localStorage.removeItem(KNOWN); localStorage.removeItem(KNOWN_OLD); }
+    catch (e) { /* nothing was kept anyway */ }
   }
 
   
@@ -74,6 +111,8 @@ const API = (function () {
   return {
     base,
     pass,
+    known,
+    forgetKnown,
     signedIn: () => Boolean(pass()),
     call,
 
@@ -88,15 +127,16 @@ const API = (function () {
       location.assign(to);
     },
 
-    beginSignIn: email => call('POST', '/auth/begin', { email, remember: known() }),
+    beginSignIn: email => call('POST', '/auth/begin', { email, remember: known(email) }),
     givePassword: (email, password) =>
-      call('POST', '/auth/password', { email, password, remember: known() }),
+      call('POST', '/auth/password', { email, password, remember: known(email) }),
     sendAgain: email => call('POST', '/auth/again', { email }),
     async giveCode(email, code) {
       const out = await call('POST', '/auth/verify', { email, code });
       pass(out.token);
-      // A code answered here is a code not asked for again.
-      if (out.remember) known(out.remember);
+      // A code answered here is a code not asked for again, on this device,
+      // for this address.
+      if (out.remember) known(email, out.remember);
       return out.person;
     },
     async signOut(everywhere) {
@@ -104,7 +144,7 @@ const API = (function () {
       catch (e) { /* going is going, whether or not the API heard */ }
       pass(null);
       
-      if (everywhere === true) known(null);
+      if (everywhere === true) forgetKnown();
     },
     whoAmI: () => call('GET', '/auth/me'),
 
@@ -126,6 +166,15 @@ const API = (function () {
     ask: q => call('POST', '/requests', q),
     ruleRequest: (id, q) => call('PATCH', '/requests/' + id, q),
     withdraw: (id, q) => call('POST', '/requests/' + id + '/withdraw', q || {}),
+
+    /* ---- coming in to pray ------------------------------------------------
+       Not a booking. Nobody approves it and nothing is held against anybody
+       else — see api/src/routes_prayer.js. */
+    pray: p => call('POST', '/prayer', p),
+    changePrayer: (id, p) => call('PATCH', '/prayer/' + id, p),
+    stopPraying: (id, p) => call('POST', '/prayer/' + id + '/cancel', p || {}),
+    approvePrayer: (id, p) => call('POST', '/prayer/' + id + '/approve', p || {}),
+    declinePrayer: (id, p) => call('POST', '/prayer/' + id + '/decline', p || {}),
 
     /* ---- a term at a time ------------------------------------------------ */
     previewSeries: p => call('POST', '/recurring/preview', p),

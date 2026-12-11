@@ -18,6 +18,7 @@ import * as auth from './routes_auth.js';
 import { state } from './routes_state.js';
 import * as bookings from './routes_bookings.js';
 import * as requests from './routes_requests.js';
+import * as prayer from './routes_prayer.js';
 import * as series from './routes_recurring.js';
 import * as admin from './routes_admin.js';
 import { sweep } from './sweep.js';
@@ -111,6 +112,8 @@ async function handle(request, env, ctx) {
 
       case 'POST /bookings':        return bookings.create(sql, request, who, await bodyOf(request), env);
       case 'POST /requests':        return requests.create(sql, request, who, await bodyOf(request), env);
+      /* Coming in to pray. Not a booking — see routes_prayer.js. */
+      case 'POST /prayer':          return prayer.create(sql, request, who, await bodyOf(request), env);
       case 'POST /requests/prune':  return requests.prune(sql, request, who);
       case 'POST /sweep': {
         if (who.role !== 'admin' && who.role !== 'owner') {
@@ -153,6 +156,17 @@ async function handle(request, env, ctx) {
       const id = Number(ask[1]), what = ask[2] || '';
       if (method === 'PATCH' && !what) return requests.rule(sql, request, who, id, body, env);
       if (method === 'POST' && what === 'withdraw') return requests.withdraw(sql, request, who, id, body);
+    }
+
+    const pray = /^\/prayer\/(\d+)(?:\/([a-z-]+))?$/.exec(route);
+    if (pray) {
+      const id = Number(pray[1]), what = pray[2] || '';
+      if (method === 'PATCH' && !what) return prayer.change(sql, request, who, id, body);
+      if (method === 'POST') switch (what) {
+        case 'cancel':  return prayer.cancel(sql, request, who, id, body, env);
+        case 'approve': return prayer.rule(sql, request, who, id, 'approve', body, env);
+        case 'decline': return prayer.rule(sql, request, who, id, 'decline', body, env);
+      }
     }
 
     const term = /^\/recurring\/(\d+)(?:\/([a-z-]+))?$/.exec(route);
@@ -206,6 +220,8 @@ async function handle(request, env, ctx) {
 /* Is the portal in a fit state to be used? */
 async function health(env, ctx) {
   const warnings = [];
+  // how the week's post went, filled in once the database has answered
+  let emailWeek = null;
   if (!canStorePhotos(env)) {
     warnings.push('There is nowhere to keep photographs of the rooms, so no room ' +
                   'can be added. The Worker needs the PHOTOS bucket.');
@@ -241,7 +257,8 @@ async function health(env, ctx) {
                     'recurring_bookings', 'requests', 'booking_guests',
                     'booking_events', 'emails', 'settings',
                     'auth_codes', 'sessions', 'sso_handshakes', 'room_photos',
-                    'share_links', 'door_cards', 'remembered_devices'];
+                    'share_links', 'door_cards', 'remembered_devices',
+                    'prayer_signups'];
     const missing = NEEDED.filter(t => !seen.tables.includes(t));
 
     /* Tables are not enough. A migration that adds a column to a table that
@@ -254,6 +271,9 @@ async function health(env, ctx) {
       ['people', 'ikharis_id'], ['people', 'signed_up_at'],
       ['bookings', 'ends_next_day'], ['bookings', 'checked_in_how'],
       ['room_photos', 'key'], ['room_photos', 'content_type'],
+      ['prayer_signups', 'how_many'], ['prayer_signups', 'focus'],
+      ['prayer_signups', 'decision_note'], ['prayer_signups', 'ruled_by'],
+      ['emails', 'prayer_id'],
     ];
     const missingColumns = missing.length ? [] : await withDb(env, ctx, async sql => {
       const have = await sql`
@@ -277,6 +297,38 @@ async function health(env, ctx) {
         warnings.push('The settings table says the timezone is ' + zone.tz +
                       ', and nothing reads it. The Hub keeps one clock, ' +
                       LONDON + ' \u2014 GMT and BST. See api/src/clock.js.');
+      }
+    }
+
+    /* Email that did not go out.
+     *
+     * Every failure is already written down with its reason, but nothing
+     * looked at it, so 'the email is not working' was a thing somebody had
+     * to report rather than something the portal said. The kind and the
+     * reason only — never who it was to, because /health is open. */
+    if (!missing.length) {
+      const [bad] = await withDb(env, ctx, sql => sql`
+        select kind, suppressed_reason, created_at from public.emails
+         where sent_at is null and suppressed_reason is not null
+           and created_at > now() - interval '7 days'
+         order by id desc limit 1`);
+      /* Broken down by kind, because 'email is failing' and 'the prayer
+         confirmations are failing' are different problems with different
+         fixes. The kind only — never who it went to; /health is open. */
+      const counts = await withDb(env, ctx, sql => sql`
+        select kind,
+               count(*) filter (where sent_at is not null)::int as sent,
+               count(*) filter (where sent_at is null)::int as failed
+          from public.emails where created_at > now() - interval '7 days'
+         group by kind order by kind`);
+      if (bad) {
+        warnings.push('Email is failing. The last one that did not go out was a ' +
+                      bad.kind + ' email: ' + bad.suppressed_reason);
+      }
+      // not a warning on its own — a church with no bookings sends no email
+      if (counts.length) {
+        emailWeek = Object.fromEntries(counts.map(r =>
+          [r.kind, r.failed ? `${r.sent} sent, ${r.failed} not` : `${r.sent} sent`]));
       }
     }
 
@@ -309,6 +361,7 @@ async function health(env, ctx) {
       ...(missing.length ? { missing } : {}),
       ...(missingColumns.length ? { missingColumns } : {}),
       email: canSend(env) ? 'ready, from ' + env.SEATS_MAIL_FROM : 'not set up',
+      ...(emailWeek ? { email_this_week: emailWeek } : {}),
       photographs: canStorePhotos(env) ? 'ready' : 'nowhere to keep them',
       ikharis: ssoReady(env) ? 'ready, ' + issuerOf(env) : 'not set up',
       clock: LONDON + ', now on ' + zoneName() + ' \u2014 ' +

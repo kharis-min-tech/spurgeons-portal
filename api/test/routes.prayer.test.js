@@ -1,0 +1,290 @@
+/* Asking to come in and pray, and the office answering.
+ *
+ * Ruth, 10 December 2026: "they will get sent an automatic email saying thank
+ * you for submitting, please wait till we approve it." So this is a request
+ * and an answer, not somebody writing themselves into the diary.
+ *
+ * What is worth testing is what it is NOT. It is not a room booking: nothing
+ * is held against anybody else, and two people praying in the same room at
+ * the same hour is the point rather than a clash. And the house rule on
+ * privacy holds — an ask nobody has answered is nobody else's business, and
+ * the API is what makes that true, not a screen.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import api from '../src/index.js';
+import { startSession } from '../src/auth.js';
+import { isoDay } from '../src/shape.js';
+import { buildChurch, caller, skipWithoutPostgres, dayShift } from './fixture.js';
+
+const DB = 'seats_pray_' + process.pid;
+
+test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
+  const church = await buildChurch(DB);
+  const { sql, people } = church;
+  const c = caller(DB);
+  const read = async (m, p, b, tk) => {
+    const r = await c(api, m, p, b, tk);
+    return { status: r.status, body: await r.json() };
+  };
+
+  const token = {};
+  for (const k of ['owner', 'admin', 'leader', 'member', 'other']) {
+    token[k] = (await startSession(sql, people[k])).token;
+  }
+
+  const today = isoDay(new Date());
+  const sat = dayShift(today, 2);
+
+  try {
+    let mine;
+    await t.test('somebody asks for a time of their own choosing', async () => {
+      const { status, body } = await read('POST', '/prayer', {
+        on: sat, from: 360, to: 420, room: 'r5', contact: '07700 900123',
+      }, token.member);
+      assert.equal(status, 201);
+      assert.equal(body.prayer.status, 'waiting',
+        'nothing is booked until the office answers');
+      assert.equal(body.prayer.room, 'r5');
+      assert.equal(body.prayer.from, 360);
+      mine = body.prayer.id;
+    });
+
+    await t.test('the answer says whether the email actually went', async () => {
+      const { body } = await read('POST', '/prayer',
+        { on: sat, from: 930, to: 990 }, token.member);
+      assert.equal(body.emailed, false,
+        'these checks run with nowhere to send from, and the screen must be told so');
+      assert.match(body.emailProblem, /nowhere to send email from/,
+        'a confirmation nobody got is worse than no confirmation at all');
+    });
+
+    await t.test('and is emailed straight away that it is not confirmed', async () => {
+      const [row] = await sql`select kind, subject, body from public.emails
+                               where prayer_id = ${mine}`;
+      assert.equal(row.kind, 'prayer');
+      assert.match(row.subject, /We have your prayer booking request/);
+      assert.match(row.body, /Nothing is confirmed yet/);
+      assert.match(row.body, /wait for that email before making the journey/,
+        'so nobody stands outside a building nobody has opened');
+    });
+
+    await t.test('somebody else asking for the same hour in the same room is fine', async () => {
+      const { status } = await read('POST', '/prayer',
+        { on: sat, from: 360, to: 420, room: 'r5' }, token.other);
+      assert.equal(status, 201,
+        'two people praying together is the point of the thing, not a clash');
+    });
+
+    await t.test('no room at all is an honest answer', async () => {
+      const { status } = await read('POST', '/prayer',
+        { on: sat, from: 1260, to: 1320 }, token.member);
+      assert.equal(status, 201, 'wherever there is room');
+    });
+
+    await t.test('the office puts down somebody who rang up', async () => {
+      const { status, body } = await read('POST', '/prayer', {
+        on: sat, from: 600, to: 660, name: 'Grace Adeyemi', contact: '07700 900155',
+      }, token.admin);
+      assert.equal(status, 201);
+      assert.equal(body.prayer.name, 'Grace Adeyemi',
+        'it goes down under her name, not under the office’s');
+    });
+
+    await t.test('a day that has gone is refused', async () => {
+      const { status, body } = await read('POST', '/prayer',
+        { on: dayShift(today, -1), from: 360, to: 420 }, token.member);
+      assert.equal(status, 400);
+      assert.match(body.message, /already gone/);
+    });
+
+    await t.test('a mistyped year does not sit in the office list for ever', async () => {
+      const { status, body } = await read('POST', '/prayer',
+        { on: dayShift(today, 500), from: 360, to: 420 }, token.member);
+      assert.equal(status, 400);
+      assert.match(body.message, /more than a year away/);
+    });
+
+    await t.test('a finish before a start is refused', async () => {
+      const { status } = await read('POST', '/prayer',
+        { on: sat, from: 420, to: 360 }, token.member);
+      assert.equal(status, 400);
+    });
+
+    await t.test('a room that is not ours is refused', async () => {
+      const { status, body } = await read('POST', '/prayer',
+        { on: sat, from: 360, to: 420, room: 'the-vestry' }, token.member);
+      assert.equal(status, 400);
+      assert.match(body.message, /not one of our rooms/);
+    });
+
+    /* ------------------------------------------------------------ privacy */
+
+    await t.test('an ask nobody has answered is nobody else’s business', async () => {
+      const { body } = await read('GET', '/state', null, token.leader);
+      assert.equal(body.prayer.find(p => p.id === mine), undefined,
+        'the same rule a booking waiting for the office keeps');
+    });
+
+    await t.test('the person who asked still sees their own', async () => {
+      const { body } = await read('GET', '/state', null, token.member);
+      const theirs = body.prayer.find(p => p.id === mine);
+      assert.equal(theirs.status, 'waiting');
+      assert.equal(theirs.contact, '07700 900123');
+      assert.equal(theirs.yours, true);
+    });
+
+    await t.test('and the office sees it, which is the whole purpose', async () => {
+      const { body } = await read('GET', '/state', null, token.admin);
+      const theirs = body.prayer.find(p => p.id === mine);
+      assert.equal(theirs.name, 'Esther Nwosu');
+      assert.equal(theirs.mine, true, 'the office may read it');
+      assert.equal(theirs.yours, false,
+        'and it is still not the office’s own booking');
+      assert.equal(body.prayerEver.signups, 0,
+        'nothing is counted as coming until somebody says yes');
+    });
+
+    await t.test('a member is not handed the running total', async () => {
+      const { body } = await read('GET', '/state', null, token.member);
+      assert.equal(body.prayerEver, null);
+    });
+
+    /* --------------------------------------------------- the office answers */
+
+    await t.test('only the office answers', async () => {
+      const { status } = await read('POST', `/prayer/${mine}/approve`, {}, token.leader);
+      assert.equal(status, 403);
+    });
+
+    await t.test('saying no without saying why is refused', async () => {
+      const { status, body } = await read('POST', `/prayer/${mine}/decline`, {}, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /Say why, so they know where they stand/);
+    });
+
+    await t.test('saying yes confirms it and tells them', async () => {
+      const { status, body } = await read('POST', `/prayer/${mine}/approve`,
+        { note: 'The hall will be open from a quarter to six.' }, token.admin);
+      assert.equal(status, 200);
+      assert.equal(body.prayer.status, 'coming');
+      assert.equal(body.prayer.ruledBy, 'Samuel Boateng');
+
+      const [sent] = await sql`select subject, body from public.emails
+                                where prayer_id = ${mine} order by id desc limit 1`;
+      assert.match(sent.subject, /Confirmed/);
+      assert.match(sent.body, /quarter to six/);
+      assert.match(sent.body, /building will be open/);
+    });
+
+    await t.test('and now everybody can see that prayer is happening then', async () => {
+      const { body } = await read('GET', '/state', null, token.leader);
+      const theirs = body.prayer.find(p => p.id === mine);
+      assert.ok(theirs, 'so somebody can decide to come and join');
+      assert.equal(theirs.name, null, 'never a name');
+      assert.equal(theirs.contact, null, 'never a way to reach them');
+    });
+
+    await t.test('answering twice is refused rather than done twice', async () => {
+      const { status } = await read('POST', `/prayer/${mine}/approve`, {}, token.admin);
+      assert.equal(status, 409);
+    });
+
+    await t.test('saying no says why, and they are told', async () => {
+      const { body } = await read('POST', '/prayer',
+        { on: sat, from: 840, to: 900 }, token.leader);
+      const no = await read('POST', `/prayer/${body.prayer.id}/decline`,
+        { note: 'The hall is being rewired that afternoon. Try the Monday?' }, token.admin);
+      assert.equal(no.status, 200);
+      assert.equal(no.body.prayer.status, 'declined');
+
+      const [sent] = await sql`select subject, body from public.emails
+                                where prayer_id = ${body.prayer.id} order by id desc limit 1`;
+      assert.match(sent.body, /rewired/);
+      assert.match(sent.body, /Please do ask again/,
+        'a no has to leave the door open');
+    });
+
+    /* ---------------------------------------------- changing what you asked */
+
+    await t.test('only the office writes a note on somebody’s booking', async () => {
+      const { status } = await read('PATCH', `/prayer/${mine}`,
+        { note: 'Rang her.' }, token.member);
+      assert.equal(status, 403);
+    });
+
+    await t.test('the office writes a note and it is signed', async () => {
+      const { status, body } = await read('PATCH', `/prayer/${mine}`,
+        { note: 'Rang her — the heating will be on.' }, token.admin);
+      assert.equal(status, 200);
+      assert.equal(body.prayer.notedBy, 'Samuel Boateng');
+    });
+
+    await t.test('a note rubbed out takes the name off it too', async () => {
+      const { body } = await read('PATCH', `/prayer/${mine}`, { note: '' }, token.admin);
+      assert.equal(body.prayer.notedBy, null,
+        'a name standing over an empty box says somebody wrote nothing');
+    });
+
+    await t.test('somebody may change their own time', async () => {
+      const { status, body } = await read('PATCH', `/prayer/${mine}`,
+        { from: 330, to: 420 }, token.member);
+      assert.equal(status, 200);
+      assert.equal(body.prayer.from, 330);
+    });
+
+    await t.test('and not somebody else’s', async () => {
+      const { status } = await read('PATCH', `/prayer/${mine}`, { to: 999 }, token.leader);
+      assert.equal(status, 403);
+    });
+
+    /* ------------------------------------------------------------ dropping out */
+
+    await t.test('the office cannot cancel a confirmed one without saying why', async () => {
+      const { status, body } = await read('POST', `/prayer/${mine}/cancel`, {}, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /locked building/,
+        'they will have got up at five for it');
+    });
+
+    await t.test('taking your own name off keeps the row', async () => {
+      const { status, body } = await read('POST', `/prayer/${mine}/cancel`, {}, token.member);
+      assert.equal(status, 200);
+      assert.equal(body.prayer.status, 'cancelled');
+      const [row] = await sql`select status from public.prayer_signups where id = ${mine}`;
+      assert.equal(row.status, 'cancelled',
+        'how many said they would come and did not is a question the office will ask');
+    });
+
+    await t.test('taking it off twice is refused rather than done twice', async () => {
+      const { status } = await read('POST', `/prayer/${mine}/cancel`, {}, token.member);
+      assert.equal(status, 409);
+    });
+
+    await t.test('somebody who is not signed in gets nothing', async () => {
+      const { status } = await read('POST', '/prayer', { on: sat, from: 360, to: 420 });
+      assert.equal(status, 401);
+    });
+
+    await t.test('the state answer says Prayer is switched on', async () => {
+      const { body } = await read('GET', '/state', null, token.member);
+      assert.equal(body.prayerReady, true);
+    });
+
+    /* Last, because it takes the table away. The migration is run by hand in
+       Supabase, so there is a window between deploying the Worker and
+       running the file — and in that window the whole Hub used to fall over.
+       One missing table must never take the bookings down with it. */
+    await t.test('and without the table the rest of the Hub still works', async () => {
+      await sql`drop table public.prayer_signups cascade`;
+      const { status, body } = await read('GET', '/state', null, token.member);
+      assert.equal(status, 200, 'a church with no Prayer table can still see its rooms');
+      assert.equal(body.prayerReady, false);
+      assert.deepEqual(body.prayer, []);
+      assert.equal(body.rooms.length, 5, 'the building is still there');
+    });
+  } finally {
+    await church.close();
+  }
+});

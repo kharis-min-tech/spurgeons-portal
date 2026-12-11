@@ -179,6 +179,18 @@ const REFUSALS = {
     'Barring somebody has to say who did it.',
   people_barred_cannot_sign_in:
     'Somebody who has been barred cannot be signed in at the same time.',
+
+  // Coming in to pray.
+  prayer_ends_after_start:
+    'The finish time has to be after the start time.',
+  prayer_note_paired:
+    'A note from the office has to say who wrote it and when.',
+  prayer_status_is_one_of_four:
+    'A prayer booking is waiting, coming, declined or cancelled, and nothing else.',
+  prayer_ruling_paired:
+    'An answer has to say who gave it and when.',
+  prayer_declined_says_why:
+    'Say why, so they know where they stand.',
 };
 
 /* Turn a postgres.js error into something to send back.
