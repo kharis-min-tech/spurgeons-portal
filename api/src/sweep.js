@@ -46,49 +46,59 @@ async function tidyUp(sql) {
   };
 }
 
-/* `when` is for the checks only, and defaults to this moment. The sweep works
+/* Let go of every booking whose grace period has run out with nobody in the
+ * room. The minute timer calls this, and so does a scan, so a door does not
+ * have to wait for the next minute to notice the room is free.
+ *
+ * `when` is for the checks only, and defaults to this moment. The sweep works
  * from where the clock is, so a test that wants a room forty minutes overdue
  * needs a day with forty minutes behind it — and at twenty past midnight there
  * is no such day. Rather than have the checks pass or fail by the hour they
  * are run at, they hand it a time. Nothing in the Worker passes one. */
+export async function releaseUnscanned(sql, env, when) {
+  const rows = await sql`select key, value from public.settings`;
+  const settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
+  const grace = Number(settings.grace_minutes ?? 15);
+
+  /* Wall clock against wall clock, so the week the clocks change needs
+     nothing done to it. */
+  const at = when || new Date();
+  const today = churchDay(at);
+  const now = minutesNow(at);
+
+  /* A booking is let go when the grace period has run out and nobody has
+     scanned — but not once it has finished, because releasing a meeting
+     that is already over helps nobody and clutters the record. */
+  const late = timeOf(Math.max(0, now - grace));
+  const rightNow = timeOf(now);
+
+  const letGo = await sql`
+    update public.bookings
+       set status = 'released', released_at = now()
+     where on_date = ${today}
+       and status = 'booked'
+       and checked_in_at is null
+       and starts_at <= ${late}
+       and ends_at > ${rightNow}
+    returning id`;
+
+  for (const row of letGo) {
+    await record(sql, {
+      bookingId: row.id,
+      action: 'released',
+      who: null,
+      note: `Nobody scanned within ${grace} minutes of the start, ` +
+            `so the room went back to free.`,
+    });
+    await tell(sql, env, 'released', row.id);
+  }
+  return { released: letGo.length, grace, today, now, rightNow };
+}
+
 export async function sweep(env, ctx, when) {
   return withDb(env, ctx, async sql => {
-    const rows = await sql`select key, value from public.settings`;
-    const settings = Object.fromEntries(rows.map(r => [r.key, r.value]));
-    const grace = Number(settings.grace_minutes ?? 15);
-
-    /* Wall clock against wall clock, so the week the clocks change needs
-       nothing done to it. */
-    const at = when || new Date();
-    const today = churchDay(at);
-    const now = minutesNow(at);
-
-    /* A booking is let go when the grace period has run out and nobody has
-       scanned — but not once it has finished, because releasing a meeting
-       that is already over helps nobody and clutters the record. */
-    const late = timeOf(Math.max(0, now - grace));
-    const rightNow = timeOf(now);
-
-    const letGo = await sql`
-      update public.bookings
-         set status = 'released', released_at = now()
-       where on_date = ${today}
-         and status = 'booked'
-         and checked_in_at is null
-         and starts_at <= ${late}
-         and ends_at > ${rightNow}
-      returning id`;
-
-    for (const row of letGo) {
-      await record(sql, {
-        bookingId: row.id,
-        action: 'released',
-        who: null,                                   // the portal itself
-        note: `Nobody scanned within ${grace} minutes of the start, ` +
-              `so the room went back to free.`,
-      });
-      await tell(sql, env, 'released', row.id);
-    }
+    const freed = await releaseUnscanned(sql, env, when);
+    const { grace, today, now, rightNow } = freed;
 
     /* The warning, a few minutes before. Sent once — the record of having
        sent it is what stops it going again, so there is no flag to keep. */
@@ -112,7 +122,7 @@ export async function sweep(env, ctx, when) {
        nothing is sixty times the work for the same answer. */
     const tidied = now % 60 === 7 ? await tidyUp(sql) : null;
 
-    return { released: letGo.length, warned: warn.length,
+    return { released: freed.released, warned: warn.length,
              ...(tidied ? { tidied } : {}), at: `${today} ${rightNow}` };
   });
 }
