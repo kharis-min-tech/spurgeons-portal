@@ -196,6 +196,7 @@ function go(p){
   // looked at rather than carried about.
   if (p === 'mail') refreshEmails().then(render);
   if (p === 'logs') refreshLogs().then(render);
+  if (p === 'schedule') refreshBuilding(scheduleWindow()).then(() => { if (S.page === 'schedule') render(); });
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
   if (p !== 'calendar') S.calDay = null;
   // Both prayer screens look at the same week, so moving between them keeps
@@ -355,12 +356,12 @@ async function reachDay(iso){
 async function thenRefresh(work, said, tone){
   try {
     const out = await work();
-    await refreshBuilding();
+    await refreshBuilding(S.page === 'schedule' ? scheduleWindow() : undefined);
     render();
     if (said) toast(typeof said === 'function' ? said(out) : said, tone || 'good');
     return out || true;
   } catch (e) {
-    await refreshBuilding().catch(() => {});
+    await refreshBuilding(S.page === 'schedule' ? scheduleWindow() : undefined).catch(() => {});
     render();
     return apiProblem(e);
   }
@@ -792,6 +793,12 @@ function readPlan(){
   });
   return S.plan;
 }
+/* A term can run well past the fortnight the rest of the portal asks for.
+   Opening this screen asks for long enough to see every week of it. */
+function scheduleWindow(){
+  return { from: shiftIso(TODAY_ISO, -7), to: shiftIso(TODAY_ISO, 200) };
+}
+
 /* The date week one falls on, as the plan screen has it set. */
 function planStart(){
   const picked = S.plan.startDate || (S.plan.startDay ? null : null);
@@ -854,7 +861,7 @@ async function bookSeries(){
 
   try {
     const out = await API.bookSeries(plan);
-    await refreshBuilding();
+    await refreshBuilding(scheduleWindow());
     S.plan.preview = null;
     armDeadlines(); render();
     const n = out.booked;
@@ -875,7 +882,7 @@ async function bookSeries(){
 }
 
 function endSeries(id){
-  const sr = SERIES.find(x => x.id === id); if (!sr) return;
+  const sr = SERIES.find(x => Number(x.id) === Number(id)); if (!sr) return;
   if (!isAdmin() && sr.by !== S.user.name){
     toast('Only an admin can end somebody else\u2019s plan.', 'bad'); return;
   }
@@ -889,7 +896,7 @@ function endSeries(id){
 /* Dropping one week of a term, or putting it back. A dropped week is a
    cancelled booking, which is why it is still in the record afterwards. */
 function toggleWeek(id, week){
-  const sr = SERIES.find(x => x.id === id); if (!sr) return;
+  const sr = SERIES.find(x => Number(x.id) === Number(id)); if (!sr) return;
   const weeks = seriesOccurrences(sr);
   const it = weeks.find(w => w.week === week);
   if (!it || !it.booking){

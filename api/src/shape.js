@@ -66,7 +66,9 @@ export function bookingFor(row, who) {
     ...(row.ends_next_day ? { endsNextDay: true } : {}),
     dept: row.dept_name || '',
     branch: row.branch_name || null,
-    status: row.status,
+    // "in use" means somebody scanned. That is the office's to know, and the
+    // people named on the booking. Everybody else is told the room is booked.
+    status: !mine && row.status === 'in-use' ? 'booked' : row.status,
     // Only the people entitled to it are told the name or the scan.
     by: mine ? row.booked_by_name : null,
     holder: mine ? (row.holder || null) : null,
