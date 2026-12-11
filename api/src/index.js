@@ -280,6 +280,7 @@ async function health(env, ctx) {
       ['prayer_signups', 'how_many'], ['prayer_signups', 'focus'],
       ['prayer_signups', 'decision_note'], ['prayer_signups', 'ruled_by'],
       ['emails', 'prayer_id'],
+      ['rooms', 'bookable_by'], ['rooms', 'used_for'],
     ];
     const missingColumns = missing.length ? [] : await withDb(env, ctx, async sql => {
       const have = await sql`

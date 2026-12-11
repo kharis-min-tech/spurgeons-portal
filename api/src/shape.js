@@ -106,6 +106,13 @@ export function roomFor(row) {
     seats: row.seats,
     facilities: row.facilities,
     photos: row.photos || [],
+    /* Who may book it, and what the church actually uses it for. Both are the
+       room's own, and both are told to everybody: somebody who can see that
+       the hall is the office's to book stops asking for it, and somebody who
+       can see Room 4 is the toddlers' room on Sunday stops booking over
+       them. Neither is a secret. */
+    bookableBy: row.bookable_by || 'anyone',
+    usedFor: row.used_for || '',
   };
 }
 

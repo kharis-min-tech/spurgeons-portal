@@ -87,6 +87,16 @@ export async function state(sql, request, who, env) {
   const queries = ([
     sql`
       select r.id, r.slug, r.name, r.seats, r.facilities,
+             /* Read out of the row as JSON rather than named as columns.
+                Migration 0022 is run by hand in Supabase like every other, so
+                between deploying this Worker and running it the columns are
+                not there — and naming them would fail this query, which is
+                the one every screen in the Hub is built on. As JSON a missing
+                key is simply null, and roomFor turns that into 'anyone',
+                which is what every room was before 0022 anyway. /health still
+                says out loud that the migration has been skipped. */
+             to_jsonb(r) ->> 'bookable_by' as bookable_by,
+             to_jsonb(r) ->> 'used_for'    as used_for,
              coalesce((select array_agg(ph.key order by ph.position, ph.id)
                          from public.room_photos ph where ph.room_id = r.id), '{}') as photo_keys
         from public.rooms r
@@ -212,10 +222,11 @@ export async function state(sql, request, who, env) {
       remindMin: Number(settings.remind_minutes ?? 60),
       requestKeepDays: Number(settings.request_keep_days ?? 14),
       registerKeepDays: Number(settings.register_keep_days ?? 400),
-      /* The longest one time of prayer may be. The office sets it; a church
-         that has never set it gets four hours. The form uses it to stop
-         offering finish times it would only be refused for — the API refuses
-         them too, because a screen is not where a rule lives. */
+      /* The longest one time of prayer may be. No limit until the office sets
+         one — Ruth, 11 December: "one can pray for more than four hours so
+         dont restrict it." The form uses it to stop offering finish times it
+         would only be refused for; the API refuses them too, because a screen
+         is not where a rule lives. */
       prayerMaxMin: (() => {
         const n = Number(settings.prayer_max_minutes);
         return Number.isInteger(n) && n >= PRAYER_MIN_MINUTES && n <= 24 * 60

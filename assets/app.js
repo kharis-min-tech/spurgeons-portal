@@ -610,7 +610,7 @@ async function sendPray(){
     S.prayResult = 'The finish time has to be after the start time.'; render(); return;
   }
   const span = toMin(f.to) - toMin(f.from);
-  if (span > S.prayMaxMin){
+  if (S.prayMaxMin < 24 * 60 && span > S.prayMaxMin){
     S.prayResult = 'That is ' + spanWords(span) + '. The longest one booking can be is ' +
       spanWords(S.prayMaxMin) + ' \u2014 ask the office if you would like longer.';
     render(); return;
@@ -1002,23 +1002,71 @@ function saveBooking(id){
     hhmm(from) + '\u2013' + hhmm(to) + '. The old slot is free.', 'good');
 }
 
+/* Changing a room's own rules after it exists.
+ *
+ * Ruth, 11 December, wanting the Anyone box to mean something: the box only
+ * ever appeared when a room was being made, so a hall made three weeks ago
+ * could not be given back to the office without being made again.
+ */
+function editRoomModal(id){
+  const r = roomById(id);
+  if (!r) return;
+  openModal('<h2>' + esc(r.name) + '</h2>' +
+    '<label class="field">Who may book' +
+      '<select id="e-may">' +
+        '<option value="anyone"' + (r.bookableBy !== 'admins' ? ' selected' : '') + '>Anyone</option>' +
+        '<option value="admins"' + (r.bookableBy === 'admins' ? ' selected' : '') + '>Admins only</option>' +
+      '</select></label>' +
+    '<p class="dim">Admins only means a group leader cannot book it or even ask for it — ' +
+      'they are told to ring the office, rather than waiting a day to be told no. ' +
+      'Nothing already booked is changed.</p>' +
+    '<label class="field">What the room is used for' +
+      '<textarea id="e-usedfor" rows="3" maxlength="400" placeholder="Kids’ church on ' +
+      'Sunday mornings. Midweek youth.">' + esc(r.usedFor || '') + '</textarea></label>' +
+    '<p class="dim">Everybody can see this, on the room and on Come and pray.</p>' +
+    '<div class="row"><button class="btn" data-saveroom="' + esc(r.id) + '">Save</button>' +
+    '<button class="btn ghost" data-closemodal="1">Keep it as it is</button></div>');
+}
+
+function saveRoomRules(id){
+  const r = roomById(id);
+  if (!r) return;
+  const may = $('e-may').value;
+  const usedFor = (($('e-usedfor') || {}).value || '').trim();
+  closeModal();
+  return thenRefresh(() => API.editRoom(id, { may, usedFor }),
+    may === 'admins'
+      ? r.name + ' is the office’s to book now. Nobody else can ask for it.'
+      : r.name + ' is open to anybody to ask for.', 'good');
+}
+
 function addRoomModal(){
   openModal('<h2>Add a room</h2>' +
     '<div class="grid-form">' +
       '<label class="field">Name<input id="n-name" placeholder="Room 6"></label>' +
       '<label class="field">Seats<input id="n-seats" type="number" value="20" min="1"></label>' +
       '<label class="field">Facilities<input id="n-fac" placeholder="screen"></label>' +
+      /* Two answers, and both of them real. Ruth, 11 December: "put a anyone
+         section and make it work !! dont just write it" — the old box offered
+         three and the API read none of them, so every room was bookable by
+         anybody whatever it said. 'Certain departments' went with the box,
+         because it was the one that was never enforced either. */
       '<label class="field">Who may book<select id="n-may">' +
-        '<option value="any">Any group leader</option><option value="admins">Admins only</option>' +
-        '<option value="depts">Certain departments</option></select></label>' +
-      '<label class="field">Departments<input id="n-depts" placeholder="Kids, Youth"></label>' +
+        '<option value="anyone">Anyone</option>' +
+        '<option value="admins">Admins only</option></select></label>' +
     '</div>' +
+    '<label class="field">What the room is used for' +
+      '<textarea id="n-usedfor" rows="2" maxlength="400" placeholder="Kids\u2019 church on ' +
+      'Sunday mornings. Midweek youth."></textarea></label>' +
+    '<p class="dim">So somebody choosing a room knows what they are booking over. ' +
+      'Everybody can see it.</p>' +
     '<label class="field">Photographs of the room *' +
       '<input id="n-photos" type="file" accept="image/*" multiple>' +
     '</label>' +
     '<p class="dim" id="n-photonote">At least one. Somebody choosing a room is choosing a space \u2014 ' +
       'a name and a seat count do not say whether it has windows or where the chairs are.</p>' +
-    '<p class="dim">Every booking of it will wait for an admin, like every other room.</p>' +
+    '<p class="dim">Whoever may book it, every booking still waits for an admin \u2014 ' +
+      'the same as every other room.</p>' +
     '<div class="row"><button class="btn" id="btn-saveroom">Add it</button>' +
     '<button class="btn ghost" data-closemodal="1">Cancel</button></div>');
 }
@@ -1479,6 +1527,8 @@ document.addEventListener('click', e => {
   if (d.prayno){ rulePrayer(+d.prayno, 'decline'); return; }
   if (d.unpray){ stopPraying(+d.unpray); return; }
   if (d.praynote){ savePrayerNote(+d.praynote); return; }
+  if (d.editroom){ editRoomModal(d.editroom); return; }
+  if (d.saveroom){ saveRoomRules(d.saveroom); return; }
   if (d.regdel){ confirmDelete([+d.regdel]); return; }
   if (d.delroom){ confirmRoomDelete(d.delroom); return; }
   if (d.dodelroom){ doRoomDelete(d.dodelroom); return; }
@@ -1706,7 +1756,6 @@ document.addEventListener('click', e => {
         return;
       }
       const mayKind = $('n-may').value;
-      const depts = ($('n-depts').value || '').split(',').map(x => x.trim()).filter(Boolean);
       /* A room needs a short name of its own — it goes in the door code and in
          every link, so it is made from the name rather than a running number. */
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20)
@@ -1721,9 +1770,12 @@ document.addEventListener('click', e => {
           return thenRefresh(() => API.addRoom({
             id: slug, name, seats: +$('n-seats').value || 10,
             facilities: ($('n-fac').value || '').trim(),
-            may: mayKind === 'depts' ? depts : mayKind,
+            may: mayKind,
+            usedFor: (($('n-usedfor') || {}).value || '').trim(),
             photos,
-          }), name + ' added. It is bookable straight away.', 'good');
+          }), name + (mayKind === 'admins'
+            ? ' added. Only the church office can book it.'
+            : ' added. Anybody can ask for it.'), 'good');
         })
         .catch(e => toast('That photograph ' + (e.message || 'could not be used') + '.', 'bad'));
       break;

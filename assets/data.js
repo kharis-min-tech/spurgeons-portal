@@ -12,7 +12,7 @@ const S = {
   remindMin: 60,           // how long before the start the reminder email goes out
   requestKeepDays: 14,     // how long an answered request is kept
   registerKeepDays: 400,   // how far back the register goes
-  prayMaxMin: 240,         // the longest one time of prayer may be — the office sets it
+  prayMaxMin: 24 * 60,     // the longest one time of prayer may be — no limit until the office sets one
   now: 0,                  // minutes since midnight, where the church is
   todayNum: 0,             // the day of the month, for anything counted in days
   regDay: null,            // which day the register is showing (null = today)
@@ -419,6 +419,16 @@ function prayerRoomMeetings(roomId, iso, from, to){
   return out.sort((a, b) => a.from - b.from);
 }
 
+/* How full is too full.
+   Ruth, 11 December: "if its below 20 make it red, below 30 make it orange."
+   As a share of the room, because 20 spaces left is roomy in the Main Hall and
+   impossible in Room 5 — a rule in plain numbers would call a hall with 280
+   people in it comfortable. */
+const RED_BELOW = 20;      // per cent of the room still free
+const ORANGE_BELOW = 30;
+const shareLeft = load =>
+  !load || !load.spaces ? 100 : Math.round((load.left / load.spaces) * 100);
+
 /* The same thing in words, because a number on its own does not tell
    anybody whether to worry. The room being in use comes first: there is no
    point telling somebody there are two spaces in a room nobody can pray in. */
@@ -429,12 +439,14 @@ function roomSpaceWords(load){
   if (left < 0) return 'Over by ' + (-left) + '. ' + load.room.name + ' holds ' + spaces +
                        ' and ' + taken + ' are coming.';
   if (left === 0) return 'Full. All ' + spaces + ' spaces in ' + load.room.name + ' are taken.';
-  if (left === 1) return 'Nearly full \u2014 1 space left in ' + load.room.name + '.';
-  if (left <= 5)  return 'Nearly full \u2014 only ' + left + ' spaces left in ' + load.room.name + '.';
   if (!load.known) return load.room.name + ' holds ' + spaces + ' \u2014 we will check the ' +
                           'diary for that day when you send this.';
-  if (taken === 0) return load.room.name + ' is free then \u2014 all ' + spaces + ' spaces.';
-  return left + ' of ' + spaces + ' spaces left in ' + load.room.name + '.';
+  /* Ruth, 11 December: "instead of the term 'empty' put theres still space".
+     Nobody wants to be told the room they are about to pray in is empty. */
+  if (taken === 0) return 'There is still space in ' + load.room.name +
+                          ' \u2014 all ' + spaces + '.';
+  return left + ' more space' + (left === 1 ? '' : 's') + ' left in ' +
+         load.room.name + '.';
 }
 
 /* 'Room 2 is in use then — there is a meeting for Youth from 10:00 to 12:00.' */
@@ -451,13 +463,32 @@ function roomInUseWords(load){
    degree — the API refuses it, so the button should not pretend otherwise. */
 const roomTakesPrayer = load => !!load && !load.meetings.length && load.left > 0;
 
-/* free / nearly / full / over / in use — for which colour to use */
+/* Which colour. 'none' is Ruth's blank: a room nobody can have at all, either
+   because the church is using it or because every space has gone. There is
+   nothing to hurry for, so it is not red. */
 function roomSpaceTone(load){
   if (!load) return '';
-  if (load.meetings.length) return 'bad';
-  if (load.left <= 0) return 'bad';
-  if (load.left <= 5) return 'warn';
+  if (load.meetings.length) return 'none';
+  if (load.left <= 0) return 'none';
+  if (shareLeft(load) < RED_BELOW) return 'bad';
+  if (shareLeft(load) < ORANGE_BELOW) return 'warn';
   return 'good';
+}
+
+/* What to say when somebody picks a day. Ruth: red says come quickly, orange
+   says it is filling, green says nothing at all — a screen that comments on
+   everything is a screen nobody reads. */
+function prayDayNote(load){
+  const tone = roomSpaceTone(load);
+  if (tone === 'none') {
+    return load && load.meetings.length
+      ? roomInUseWords(load)
+      : (load ? load.room.name + ' is fully booked at that time. Try another time, ' +
+                'or another room.' : '');
+  }
+  if (tone === 'bad') return 'Almost full \u2014 book your space now, before it goes.';
+  if (tone === 'warn') return 'Filling up. There is still space, but not a lot of it.';
+  return '';
 }
 
 /* The week, for the prayer calendar. Same seven columns as the room one. */
@@ -1031,7 +1062,7 @@ function takeBuilding(state){
   S.registerKeepDays = state.settings.registerKeepDays;
   // The longest one time of prayer may be. The office sets it; four hours
   // until it has.
-  S.prayMaxMin = Number(state.settings.prayerMaxMin) || 240;
+  S.prayMaxMin = Number(state.settings.prayerMaxMin) || 24 * 60;
 
   ROOMS       = state.rooms || [];
   DEPARTMENTS = state.departments || [];

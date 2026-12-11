@@ -55,8 +55,11 @@ const ICONS = {
   calendar:'M8 3v3M16 3v3M3 10h18M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 14h2M14 14h2M8 17h2M14 17h2',
   config:'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 15a1.7 1.7 0 0 0 .34 1.84l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.84.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.84l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 .4 1.1 1.7 1.7 0 0 0 1 .6 1.7 1.7 0 0 0 1.84-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.26.6.78 1.02 1.4 1.1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.9z',
   logs:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
-  /* two hands together */
-  pray:'M12 21c-2.2-1.2-4-3.1-4-5.6V9.2a1.2 1.2 0 0 1 2.4 0V12M12 21c2.2-1.2 4-3.1 4-5.6V9.2a1.2 1.2 0 0 0-2.4 0V12M10.4 12V4.2a1.6 1.6 0 0 1 3.2 0V12',
+  /* A candle. The two-hands shape it had read as a lightbulb at 18 pixels —
+     Ruth, 11 December: "i dont like the icon of come and pray, change that."
+     A lit candle is the one thing in a church nobody has to be told the
+     meaning of, and a flame and a stem survive being drawn this small. */
+  pray:'M12 3c2.2 2.6 3.3 4.3 3.3 5.8a3.3 3.3 0 0 1-6.6 0C8.7 7.3 9.8 5.6 12 3zM12 12v4M8 21h8M9.5 16h5a1 1 0 0 1 1 1v4h-7v-4a1 1 0 0 1 1-1z',
   /* a list of people with a tick */
   prayer:'M4 6h10M4 12h10M4 18h7M16.5 17.5l1.6 1.6 3.4-3.4'
 };
@@ -142,6 +145,7 @@ function dayViewHTML(roomId){
       '<p class="dim">' + esc(S.dayLabel) + ' · ' + r.seats + ' seats · ' + esc(r.facilities) +
       '</p></div>' +
       '<button class="btn ghost" data-close="1">Back</button></div>' +
+    roomRulesHTML(r) +
     '<div class="day">' + slots.map(s =>
       '<div class="slot"><span class="t">' + hhmm(s.from) + '–' + hhmm(s.to) + '</span>' +
       (s.free ? '<span class="b free">Free</span>'
@@ -170,6 +174,27 @@ function roomShotHTML(r, cls){
   '</button>';
 }
 
+/* What the church uses a room for, and who may book it.
+ *
+ * Ruth, 11 December: "add a use cases section too but on the room section."
+ * Both are the room's own and neither is a secret — somebody who can see that
+ * Room 4 is the toddlers' room on a Sunday stops booking over them, and
+ * somebody who can see the hall is the office's to book stops asking for it
+ * and rings instead.
+ */
+function roomRulesHTML(r){
+  if (!r) return '';
+  const office = r.bookableBy === 'admins';
+  if (!r.usedFor && !office) return '';
+  return '<div class="roomrules">' +
+    (r.usedFor
+      ? '<p><b>What it is used for</b><br>' + esc(r.usedFor) + '</p>' : '') +
+    (office
+      ? '<p class="onlyoffice"><b>The church office books this one.</b> ' +
+        'Ring or email the office and they will put it in for you.</p>' : '') +
+  '</div>';
+}
+
 /* The pictures, full size, with the room's own facts under them. */
 function roomPhotosHTML(r){
   const shots = roomPhotos(r);
@@ -177,6 +202,7 @@ function roomPhotosHTML(r){
   return '<h2>' + esc(r.name) + '</h2>' +
     '<p class="muted">Up to ' + r.seats + ' people' +
       (r.facilities && r.facilities !== '\u2014' ? ' \u00b7 ' + esc(r.facilities) : '') + '</p>' +
+    roomRulesHTML(r) +
     (shots.length
       ? '<div class="shotbig"><img src="' + shots[at] + '" alt="' + esc(r.name) + '">' +
         (shots.length > 1
@@ -240,7 +266,10 @@ function viewRooms(){
       return '<div class="availrow">' +
         roomShotHTML(r) +
         '<span class="an"><b>' + esc(r.name) + '</b>' +
-        '<span class="cap">Up to ' + r.seats + ' people</span></span>' +
+        '<span class="cap">Up to ' + r.seats + ' people' +
+          // the office's own, so nobody asks for it and waits to be told no
+          (r.bookableBy === 'admins' ? ' \u00b7 the office books this one' : '') +
+        '</span></span>' +
         '<span class="when ' + (isFree ? 'isfree' : 'isheld') + '">' + when + '</span>' +
         '<button class="btn' + (isFree ? '' : ' ghost sm') + '" data-askroom="' + r.id + '">' +
           (isFree ? (needsApproval() ? 'Request' : 'Book') : 'Another time') + '</button>' +
@@ -456,7 +485,10 @@ function viewAdminRooms(){
       const st = roomState(r.id);
       return '<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">' +
           roomShotHTML(r, 'tiny') +
-          '<button class="linkbtn name" data-open="' + r.id + '">' + esc(r.name) + '</button></span></td>' +
+          '<button class="linkbtn name" data-open="' + r.id + '">' + esc(r.name) + '</button>' +
+          (r.bookableBy === 'admins'
+            ? '<span class="pill held" title="Only the church office may book it">office</span>'
+            : '') + '</span></td>' +
         '<td class="tnum" style="text-align:right">' + r.seats + '</td><td class="muted">' + esc(r.facilities) + '</td>' +
         '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill free">free</span>'
           : st.kind === 'inuse' ? '<span class="pill free">in use</span>' : '<span class="pill held">booked</span>') +
@@ -465,6 +497,10 @@ function viewAdminRooms(){
         '<button class="btn ghost sm" data-photos="' + r.id + '">' +
         (hasPhotos(r) ? roomPhotos(r).length + ' photo' + (roomPhotos(r).length === 1 ? '' : 's') : 'Photographs') +
         '</button> ' +
+        /* Who may book it, and what it is for, after the room exists. A rule
+           that can only be set on the day a room is made is a rule nobody can
+           change their mind about — and the Main Hall was made weeks ago. */
+        '<button class="btn ghost sm" data-editroom="' + r.id + '">Who may book</button> ' +
         '<button class="btn danger sm" data-delroom="' + r.id + '">Remove</button></td></tr>';
     }).join('') + '</tbody></table></div>' +
     '<p class="dim">Anybody may ask for any room. Every booking in the building waits ' +
@@ -1489,14 +1525,27 @@ function prayDatePickerHTML(selected){
   const days = new Date(y, m + 1, 0).getDate();
   const latest = shiftIso(TODAY_ISO, 365);
 
+  /* Every day is coloured for the room and the time already chosen, because
+     that is what decides whether they can actually have it. Ruth, 11 December:
+     "blank should be for sections that are fully booked or when theres service,
+     red should be when the space is almost full, orange nearly full and green
+     still good and available." Faded, so the grid still reads as a calendar
+     rather than a traffic light. */
+  const f = S.pray;
+  const at = toMin(f.from), till = Math.max(toMin(f.to), at + 1);
+
   let cells = '';
   for (let i = 0; i < lead; i++) cells += '<span class="pday blank"></span>';
   for (let d = 1; d <= days; d++){
     const iso = y + '-' + pad2(m + 1) + '-' + pad2(d);
     const off = iso < TODAY_ISO || iso > latest;
     const has = !off && prayerOn(iso).length > 0;
+    const load = off ? null : prayerRoomLoad(f.room, iso, at, till);
+    const tone = load && load.known ? roomSpaceTone(load) : '';
     cells += '<button class="pday' + (iso === selected ? ' sel' : '') +
-      (iso === TODAY_ISO ? ' today' : '') + (has ? ' has' : '') + '"' +
+      (iso === TODAY_ISO ? ' today' : '') + (has ? ' has' : '') +
+      (tone ? ' is-' + tone : '') + '"' +
+      (tone ? ' title="' + esc(roomSpaceWords(load)) + '"' : '') +
       (off ? ' disabled' : ' data-praydate="' + iso + '"') + '>' + d + '</button>';
   }
   const prev = isoOf(new Date(y, m - 1, 1)), next = isoOf(new Date(y, m + 1, 1));
@@ -1512,7 +1561,12 @@ function prayDatePickerHTML(selected){
     '</div>' +
     '<div class="pgrid">' + ['M','T','W','T','F','S','S'].map(d =>
       '<span class="pdow">' + d + '</span>').join('') + cells + '</div>' +
-    '<p class="dim">A dot means somebody is already praying that day.</p></div>';
+    '<p class="dim">Coloured for ' + esc(roomById(f.room) ? roomById(f.room).name : 'the room') +
+      ' at ' + esc(f.from) + '. ' +
+      '<span class="key good">green</span> plenty of space, ' +
+      '<span class="key warn">orange</span> filling up, ' +
+      '<span class="key bad">red</span> almost full. ' +
+      'A plain day is one the church is using, or one that is full.</p></div>';
 }
 
 /* Quarter hours, all the way round the clock. A church prays at six in the
@@ -1579,6 +1633,12 @@ function viewPray(){
           '<span>' + (f.day === TODAY_ISO ? 'today' : 'change') + '</span></button>' +
       '</div>' +
       (S.prayPick ? '<div class="pickwrap">' + prayDatePickerHTML(f.day) + '</div>' : '') +
+      /* What that day is like, said once they have chosen it. Green says
+         nothing — a screen that comments on everything is a screen nobody
+         reads. */
+      (!S.prayPick && prayDayNote(load)
+        ? '<p class="daynote ' + roomSpaceTone(load) + '">' +
+          esc(prayDayNote(load)) + '</p>' : '') +
 
       '<div class="prayrow2">' +
         '<div class="prayfield"><span class="plabel">From</span>' +
@@ -1589,10 +1649,15 @@ function viewPray(){
           /* Only finishes that make a booking the office would accept: a
              quarter of an hour at the least, and no longer than the office
              allows. Ruth: the slots have to be managed. */
+          /* Ruth, 11 December: "one can pray for more than four hours so
+             dont restrict it." So the day runs to the end unless the office
+             has deliberately set a shorter one, and the line only appears
+             when there is something to say. */
           timeOptionsHTML('pr-to', f.to,
             { low: from + 15, high: from + S.prayMaxMin, since: from }) +
-          '<span class="dim">Up to ' + esc(spanWords(S.prayMaxMin)) +
-          ' at a time. Ask the office for longer.</span></div>' +
+          (S.prayMaxMin < 24 * 60
+            ? '<span class="dim">Up to ' + esc(spanWords(S.prayMaxMin)) +
+              ' at a time. Ask the office for longer.</span>' : '') + '</div>' +
       '</div>' +
 
       '<div class="prayfield"><span class="plabel">Which room</span>' +
@@ -1612,6 +1677,20 @@ function viewPray(){
         }).join('') + '</select>' +
         (load ? '<span class="pspace ' + roomSpaceTone(load) + '">' +
           esc(roomSpaceWords(load)) + '</span>' : '') +
+        /* Ruth, 11 December: the picture of the room somebody picks belongs on
+           this page. Choosing a room is choosing a space, and a name and a
+           number do not say whether it has windows. */
+        (load && ((load.room.photos && load.room.photos.length) || load.room.usedFor)
+          ? '<figure class="prayshot">' +
+            (load.room.photos && load.room.photos.length
+              ? '<img src="' + esc(load.room.photos[0]) + '" alt="' +
+                esc(load.room.name) + '" loading="lazy">'
+              : '') +
+            (load.room.usedFor
+              ? '<figcaption><b>What it is used for</b>' + esc(load.room.usedFor) +
+                '</figcaption>'
+              : '') + '</figure>'
+          : '') +
       '</div>' +
 
       /* The office putting down somebody who rang up. Their address, not
@@ -1652,8 +1731,14 @@ function viewPray(){
             : '') +
           '</span>' +
           '<span class="pill ' + tone + '">' + word + '</span>' +
+          /* Ruth, 11 December: "give people the ability to also cancel a
+             booking so space can be freed up for other people." It was always
+             there; now it says what it is for, which is the half that makes
+             somebody actually press it. */
           (s.status === 'declined' ? ''
-            : '<button class="btn ghost sm" data-unpray="' + s.id + '">Cancel</button>') +
+            : '<button class="btn ghost sm" data-unpray="' + s.id + '" ' +
+              'title="Takes your name off and gives the space back">' +
+              'Cancel, free the space</button>') +
           '</div>';
         }).join('') + '</div></div>'
       : '') +
@@ -1823,16 +1908,17 @@ function viewPrayer(){
        them, so the number is here and not in anybody's code. */
     '<div class="card stack"><span class="eyebrow">How long one booking may be</span>' +
       '<p class="muted">The longest anybody may put themselves down for in one go. ' +
-      'Without a limit, one person asking for 06:00 until 23:45 holds a room all day. ' +
-      'Somebody who wants longer can ring the office, and the office can put them down ' +
-      'for as long as it likes.</p>' +
+      'It starts at no limit, because people do pray for longer than an afternoon. ' +
+      'Set one only if you find a room being held all day \u2014 and whoever wants longer ' +
+      'can still ring, and you can put them down for as long as you like.</p>' +
       '<div class="row"><select id="f-praymax" style="max-width:260px">' +
-        [30, 60, 90, 120, 180, 240, 360, 480, 720].concat(
-          [30, 60, 90, 120, 180, 240, 360, 480, 720].indexOf(S.prayMaxMin) < 0
+        [60, 120, 180, 240, 360, 480, 720, 24 * 60].concat(
+          [60, 120, 180, 240, 360, 480, 720, 24 * 60].indexOf(S.prayMaxMin) < 0
             ? [S.prayMaxMin] : [])
           .sort((a, b) => a - b)
           .map(m => '<option value="' + m + '"' + (m === S.prayMaxMin ? ' selected' : '') +
-            '>' + esc(spanWords(m)) + '</option>').join('') + '</select>' +
+            '>' + (m >= 24 * 60 ? 'No limit \u2014 as long as they like'
+                                : esc(spanWords(m))) + '</option>').join('') + '</select>' +
         '<button class="btn" id="btn-praymax">Save</button></div>' +
       '<p class="dim">It applies to what anybody asks for from now on. Nothing already ' +
       'down is changed.</p>' +

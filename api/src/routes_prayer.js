@@ -78,7 +78,12 @@ const dayOn = (iso, n) => {
  * mistyped finish time does not hold a room until midnight.
  */
 export const PRAYER_MIN_MINUTES = 15;
-export const PRAYER_MAX_DEFAULT = 240;
+/* Ruth, 11 December: "for the times up to 4 hours, one can pray for more than
+   four hours so dont restrict it." So out of the box there is no limit — the
+   day itself is the limit. The setting stays, because a church that one day
+   finds somebody has booked a hall from six until midnight should be able to
+   put a stop to it without waiting for anybody to deploy anything. */
+export const PRAYER_MAX_DEFAULT = 24 * 60;
 
 export async function longestPrayer(sql) {
   const [row] = await sql`
@@ -188,7 +193,7 @@ async function mayPray(sql, { roomId, on, from, to, howMany, ignoreId, cap }) {
     return { refusal: 'A time of prayer has to be at least ' +
       spanWords(PRAYER_MIN_MINUTES) + ' long.' };
   }
-  if (span > cap) {
+  if (cap < 24 * 60 && span > cap) {
     return { refusal: 'That is ' + spanWords(span) + '. The longest one booking can be is ' +
       spanWords(cap) + ' — ask the office if you would like longer than that.' };
   }

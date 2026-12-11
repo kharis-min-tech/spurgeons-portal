@@ -53,9 +53,30 @@ export function mayBook() { return true; }
 
 async function roomBySlug(sql, slug) {
   const [room] = await sql`
-    select id, slug, name, active from public.rooms
-     where lower(slug) = lower(${String(slug || '')})`;
+    select r.id, r.slug, r.name, r.active,
+           -- as JSON, so a church that has not run migration 0022 yet can
+           -- still book a room rather than being told it has no rooms
+           to_jsonb(r) ->> 'bookable_by' as bookable_by
+      from public.rooms r
+     where lower(r.slug) = lower(${String(slug || '')})`;
   return room || null;
+}
+
+/* A room the office keeps for itself.
+ *
+ * Ruth, 11 December: "put a anyone section and make it work !! dont just write
+ * it." The Add a room form had asked this question since the beginning and
+ * nothing had ever read the answer — every room was bookable by anybody who
+ * could sign in, whatever the box said.
+ *
+ * Refused here rather than left to the office to decline later: a group leader
+ * who is told now can ring the office this morning. One who finds out on
+ * Thursday has already told everybody where to meet.
+ */
+export function roomRefusal(room, who) {
+  if (!room || room.bookable_by !== 'admins' || isAdmin(who)) return null;
+  return room.name + ' is one the church office books itself. ' +
+    'Ring or email the office and they will put it in for you.';
 }
 
 /* A department, whether or not the church already had it on its list.
@@ -124,6 +145,8 @@ export async function create(sql, request, who, body, env) {
 
   const room = await roomBySlug(sql, body.room);
   if (!room || !room.active) return refuse('That is not one of our rooms.');
+  const kept = roomRefusal(room, who);
+  if (kept) return refuse(kept, 403);
 
   // An admin is the office, so their own booking is approved as it is made —
   // and their name goes on the decision.
@@ -202,6 +225,9 @@ export async function change(sql, request, who, id, body, env) {
   if (body.room && String(body.room) !== row.room_slug) {
     const room = await roomBySlug(sql, body.room);
     if (!room || !room.active) return refuse('That is not one of our rooms.');
+    // Moving into a room the office keeps is the same as booking it.
+    const keptRoom = roomRefusal(room, who);
+    if (keptRoom) return refuse(keptRoom, 403);
     roomId = room.id;
     after.room = room.slug;
   }

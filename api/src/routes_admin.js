@@ -75,11 +75,23 @@ export async function addRoom(sql, request, who, body, env) {
     kept.push(out);
   }
 
+  /* Who may book it. Ruth, 11 December: "put a anyone section and make it
+     work !! dont just write it." The form had always asked and the answer had
+     always been thrown away here. Two answers, because that is what she
+     asked for — anybody signed in, or the church office only. */
+  const may = String(body.may || 'anyone').trim().toLowerCase();
+  if (may !== 'anyone' && may !== 'admins') {
+    return refuse('Say whether anyone may book it, or the office only.');
+  }
+  // What the church actually uses it for, in its own words.
+  const usedFor = String(body.usedFor || '').trim().slice(0, 400);
+
   const made = await sql.begin(async sql => {
     const [room] = await sql`
-      insert into public.rooms (slug, name, seats, facilities)
+      insert into public.rooms (slug, name, seats, facilities, bookable_by, used_for)
       values (${slug}, ${name}, ${seats},
-              ${String(body.facilities || '').trim() || '—'})
+              ${String(body.facilities || '').trim() || '—'},
+              ${may}, ${usedFor})
       returning id`;
     for (const [at, pic] of kept.entries()) {
       await sql`insert into public.room_photos
@@ -103,12 +115,25 @@ export async function editRoom(sql, request, who, slug, body, env) {
   if (!name) return refuse('What is the room called?');
   if (!Number.isInteger(seats) || seats < 1) return refuse('How many people does it seat?');
 
+  /* Who may book it, and what it is for, are changeable like everything else
+     about a room — a hall the office decides to keep should not need a new
+     room making. */
+  const may = body.may === undefined ? (room.bookable_by || 'anyone')
+            : String(body.may).trim().toLowerCase();
+  if (may !== 'anyone' && may !== 'admins') {
+    return refuse('Say whether anyone may book it, or the office only.');
+  }
+  const usedFor = body.usedFor === undefined ? (room.used_for || '')
+                : String(body.usedFor).trim().slice(0, 400);
+
   await sql.begin(async sql => {
     await sql`
       update public.rooms
          set name = ${name}, seats = ${seats},
              facilities = ${body.facilities === undefined ? room.facilities
                             : (String(body.facilities).trim() || '—')},
+             bookable_by = ${may},
+             used_for = ${usedFor},
              active = ${body.active === undefined ? room.active : body.active !== false}
        where id = ${room.id}`;
   });

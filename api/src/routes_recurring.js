@@ -15,6 +15,7 @@ import { json, refuse } from './http.js';
 import { record } from './record.js';
 import { timeOf, minutesOf, dayOf, isAdmin } from './shape.js';
 import { clockTrouble, ukLongDay, addDays } from './clock.js';
+import { roomRefusal } from './routes_bookings.js';
 
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -62,8 +63,10 @@ async function readPlan(sql, body, who) {
   }
 
   const [room] = await sql`
-    select id, slug, name, active from public.rooms
-     where lower(slug) = lower(${String(body.room || '')})`;
+    select r.id, r.slug, r.name, r.active,
+           to_jsonb(r) ->> 'bookable_by' as bookable_by
+      from public.rooms r
+     where lower(r.slug) = lower(${String(body.room || '')})`;
   if (!room || !room.active) return { bad: 'That is not one of our rooms.' };
 
   const days = [];
@@ -111,6 +114,11 @@ export async function preview(sql, request, who, body) {
 export async function create(sql, request, who, body, env) {
   const plan = await readPlan(sql, body, who);
   if (plan.bad) return refuse(plan.bad, plan.status || 400);
+
+  /* A room the office keeps for itself, for a whole term at a time, is the
+     case where getting it wrong costs the most. */
+  const kept = roomRefusal(plan.room, who);
+  if (kept) return refuse(kept, 403);
 
   const clashes = await clashesIn(sql, plan.room.id, plan.days, plan.from, plan.to);
   const skipping = body.skipClashes === true;

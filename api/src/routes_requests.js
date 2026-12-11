@@ -16,6 +16,7 @@ import { timeOf, minutesOf, dayOf, isAdmin, requestFor } from './shape.js';
 import { tell, tellDeclined } from './notify.js';
 import { clockTrouble } from './clock.js';
 import { prayerInTheWay } from './routes_prayer.js';
+import { roomRefusal } from './routes_bookings.js';
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
@@ -68,8 +69,15 @@ export async function create(sql, request, who, body, env) {
   const typed = String(body.typedRoom || '').trim();
   let roomId = null;
   if (body.room) {
-    const [room] = await sql`select id from public.rooms
-                              where lower(slug) = lower(${String(body.room)}) and active`;
+    const [room] = await sql`
+      select r.id, r.name, to_jsonb(r) ->> 'bookable_by' as bookable_by
+        from public.rooms r
+       where lower(r.slug) = lower(${String(body.room)}) and r.active`;
+    /* A room the office keeps for itself is not one to ask for either. Better
+       told now than declined on Thursday, when they have already said where
+       to meet. */
+    const kept = roomRefusal(room, who);
+    if (kept) return refuse(kept, 403);
     if (room) roomId = room.id;
   }
   if (!roomId && !typed) return refuse('Which room are you asking for?');

@@ -352,6 +352,35 @@ dealt with them.
 
 ---
 
+## A room has its own rules — 11 December 2026
+
+**One migration, and it needs running**, because this one adds columns:
+
+```
+pbcopy < ~/Documents/Spurgeons\ Portal/supabase/migrations/0022_a_room_has_its_own_rules.sql
+```
+
+Paste into the **SQL Editor** and run. It adds two columns to `rooms`:
+
+- `bookable_by` — `anyone` or `admins`. The Add a room form had asked *Who may
+  book* since the beginning and the API had thrown the answer away, so every
+  room was bookable by anybody who could sign in, whatever the box said. Now
+  it is kept, and refused on all four ways into a room: booking, asking,
+  moving a booking in, and planning a term.
+- `used_for` — what the church actually uses the room for, in its own words.
+  Shown on the room and on Come and pray.
+
+Every existing room comes out as `anyone`, which is what they all were in
+practice. **Nothing is locked by running it.**
+
+**Until it is run** the Hub keeps working: the rooms are read out of the row as
+JSON, so a missing column reads as null and every room behaves as `anyone` —
+exactly as before. `/health` names the missing columns so it is not silent.
+
+To set a room to the office's own afterwards: **Rooms → Who may book**.
+
+---
+
 ## Afterwards
 
 Two things worth doing in the first week:

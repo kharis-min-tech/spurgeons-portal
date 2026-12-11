@@ -60,6 +60,11 @@ try {
 }
 const run = src => vm.runInContext(src, ctx);
 
+/* The stylesheet, as text. Some of what Ruth asks for is a colour and lives
+   nowhere else — 'faded, seethrough-ish, still showing the colours' is a
+   promise about app.css, so the checks read app.css. */
+const CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+
 /* ------------------------------------------------- a building to check against
    Shaped exactly as the API's /state answer, so these checks are a contract on
    that shape too: change what the API sends and these stop passing.        */
@@ -74,15 +79,23 @@ const BUILDING = {
   today: TODAY,
   now: 11 * 60 + 5,                      // 11:05, as the prototype's sample day was
   settings: { graceMin: 15, openEarlyMin: 5, remindMin: 60, requestKeepDays: 14,
-              prayerMaxMin: 240, timezone: 'Europe/London' },
+              prayerMaxMin: 24 * 60, timezone: 'Europe/London' },
   window: { from: day(-7), to: day(28) },
   me: { id: 2, name: 'Joy Mensah', email: 'joy@kharis.org', role: 'leader' },
+  /* Every room says who may book it and what it is for, as roomFor hands it
+     over. The Main Hall is the office's own, which is the rule that was
+     written on the form for a fortnight and never once enforced. */
   rooms: [
-    { id: 'main', name: 'Main Hall', seats: 300, facilities: 'sound, screen', photos: [] },
-    { id: 'r2',   name: 'Room 2',    seats: 40,  facilities: 'screen', photos: [] },
-    { id: 'r4',   name: 'Room 4',    seats: 30,  facilities: '—', photos: [] },
-    { id: 'hb',   name: 'Hall B',    seats: 120, facilities: 'sound', photos: [] },
-    { id: 'r5',   name: 'Room 5',    seats: 15,  facilities: '—', photos: [] },
+    { id: 'main', name: 'Main Hall', seats: 300, facilities: 'sound, screen', photos: [],
+      bookableBy: 'admins', usedFor: 'Sunday services. Weddings and funerals.' },
+    { id: 'r2',   name: 'Room 2',    seats: 40,  facilities: 'screen', photos: [],
+      bookableBy: 'anyone', usedFor: '' },
+    { id: 'r4',   name: 'Room 4',    seats: 30,  facilities: '—', photos: [],
+      bookableBy: 'anyone', usedFor: 'Kids\u2019 church on Sunday mornings.' },
+    { id: 'hb',   name: 'Hall B',    seats: 120, facilities: 'sound', photos: [],
+      bookableBy: 'anyone', usedFor: '' },
+    { id: 'r5',   name: 'Room 5',    seats: 15,  facilities: '—',
+      photos: ['https://api.test/photos/aa11'], bookableBy: 'anyone', usedFor: '' },
   ],
   departments: ['Administration', "Children's Department", 'Drama', 'Music', 'Prayer', 'Youth'],
   branches: [],
@@ -519,6 +532,8 @@ ok('the week is seven days',                run('prayerWeek(TODAY_ISO).length') 
    'spaces'". A room still has seats; prayer counts spaces, because people
    stand to pray. */
 const free = extra => '({ room:{name:"Main Hall"}, spaces:300, meetings:[], ' + extra + ' })';
+/* The Saturday the Main Hall has the children's work in it. See booking 8. */
+const SAT = JSON.stringify(day(3));
 ok('a room knows how full it is',
    run('prayerRoomLoad("r5", TODAY_ISO, 360, 420).taken') === 3);
 ok('and how many spaces that leaves',
@@ -528,8 +543,18 @@ ok('somebody waiting still takes a space',
    'the office has not answered that one, and the room does not care');
 ok('a time nobody has asked for is empty',
    run('prayerRoomLoad("r5", TODAY_ISO, 1380, 1440).taken') === 0);
-ok('nearly full says so in words',
-   /Nearly full/.test(run('roomSpaceWords({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:13, left:2 })')));
+ok('how many are left is said plainly',
+   /^2 more spaces left in Room 5\.$/.test(
+     run('roomSpaceWords({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:13, left:2, known:true })')));
+ok('and one is one, not 1 spaces',
+   /^1 more space left in Room 5\.$/.test(
+     run('roomSpaceWords({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:14, left:1, known:true })')));
+/* Ruth, 11 December: "instead of the term 'empty' put theres still space." */
+ok('a room nobody has asked for is not called empty',
+   !/empty/.test(run('roomSpaceWords(' + free('taken:0, left:300, known:true') + ')')));
+ok('it says there is still space',
+   /^There is still space in Main Hall \u2014 all 300\.$/.test(
+     run('roomSpaceWords(' + free('taken:0, left:300, known:true') + ')')));
 ok('full says so',
    /^Full\. All 300 spaces in Main Hall are taken\./.test(
      run('roomSpaceWords(' + free('taken:300, left:0') + ')')));
@@ -540,8 +565,46 @@ ok('nothing says seats on the prayer screens any more',
    !/ seats/.test(run('roomSpaceWords(' + free('taken:0, left:300, known:true') + ')')) &&
    !/ seats/.test(run('roomSpaceWords({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:13, left:2 })')),
    'Ruth asked for the word to go');
-ok('an over-full room is coloured as trouble',
-   run('roomSpaceTone(' + free('taken:400, left:-100') + ')') === 'bad');
+/* Ruth, 11 December: "if its below 20 make it red, below 30 make it orange."
+   As a share of the room — twenty spaces left is roomy in the Main Hall and
+   impossible in Room 5, and a rule in plain numbers would call a hall with
+   280 people in it comfortable. */
+ok('a room with half of it left is green',
+   run('roomSpaceTone(' + free('taken:150, left:150, known:true') + ')') === 'good');
+ok('under a third left turns it orange',
+   run('roomSpaceTone(' + free('taken:220, left:80, known:true') + ')') === 'warn',
+   '80 of 300 is 27 per cent');
+ok('under a fifth left turns it red',
+   run('roomSpaceTone(' + free('taken:250, left:50, known:true') + ')') === 'bad',
+   '50 of 300 is 17 per cent');
+ok('and the same rule holds in a small room',
+   run('roomSpaceTone({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:13, left:2, known:true })') === 'bad' &&
+   run('roomSpaceTone({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:11, left:4, known:true })') === 'warn',
+   '2 of 15 is 13 per cent, 4 of 15 is 27');
+/* Blank, not red. There is nothing to hurry for in a room nobody can have. */
+ok('a full room has no colour at all',
+   run('roomSpaceTone(' + free('taken:300, left:0, known:true') + ')') === 'none');
+ok('and nor has one the church is using',
+   run('roomSpaceTone(prayerRoomLoad("main", ' + SAT + ', 360, 450))') === 'none');
+ok('an over-full room has none either',
+   run('roomSpaceTone(' + free('taken:400, left:-100, known:true') + ')') === 'none');
+
+/* What it says when somebody picks that day. Green says nothing. */
+ok('a red day says come quickly, professionally',
+   /Almost full \u2014 book your space now, before it goes\./.test(
+     run('prayDayNote(' + free('taken:250, left:50, known:true') + ')')));
+ok('an orange day says it is filling up',
+   /Filling up\. There is still space, but not a lot of it\./.test(
+     run('prayDayNote(' + free('taken:220, left:80, known:true') + ')')));
+ok('a green day says nothing at all',
+   run('prayDayNote(' + free('taken:10, left:290, known:true') + ')') === '',
+   'a screen that comments on everything is a screen nobody reads');
+ok('a full day says it is full',
+   /fully booked at that time/.test(
+     run('prayDayNote(' + free('taken:300, left:0, known:true') + ')')));
+ok('and a day the church is using says which meeting',
+   /meeting for Children/.test(
+     run('prayDayNote(prayerRoomLoad("main", ' + SAT + ', 360, 450))')));
 ok('a day the portal has not been told about does not claim the room is free',
    /check the diary for that day/.test(
      run('roomSpaceWords(' + free('taken:0, left:300, known:false') + ')')),
@@ -550,7 +613,6 @@ ok('a day the portal has not been told about does not claim the room is free',
 /* Ruth, 11 December: "people shouldn't come if the rooms are in use, so the
    system should work together and not separate." A church meeting in the room
    beats prayer, and the form says which meeting rather than just no. */
-const SAT = JSON.stringify(day(3));
 ok('a room the church is using is found',
    run('prayerRoomMeetings("main", ' + SAT + ', 360, 450).length') === 1);
 ok('and it is the meeting that is actually in it',
@@ -568,8 +630,6 @@ ok('and says which meeting, and when',
    /meeting for Children.s Department from 06:00 to 07:30/.test(
      run('roomInUseWords(prayerRoomLoad("main", ' + SAT + ', 360, 450))')),
    'so they can pick round it rather than guess');
-ok('a room in use is coloured as trouble',
-   run('roomSpaceTone(prayerRoomLoad("main", ' + SAT + ', 360, 450))') === 'bad');
 ok('nobody may be sent into a room that is in use',
    run('roomTakesPrayer(prayerRoomLoad("main", ' + SAT + ', 360, 450))') === false);
 ok('nor into a full one',
@@ -640,15 +700,20 @@ const untilList = h => {
 const until = untilList(prayHTML);
 ok('the finish list starts a quarter of an hour after the start',
    /^<option value="06:15"/.test(until), 'and not at the start itself');
-ok('and stops where the office says',
-   /value="10:00"/.test(until) && !/value="10:15"/.test(until),
-   'four hours from six in the morning');
+ok('and runs to the end of the day',
+   /value="23:45"/.test(until),
+   'Ruth, 11 December: one can pray for longer than four hours, so do not restrict it');
 ok('each finish says how long that makes it',
    /07:00 \u00b7 an hour/.test(until) && /10:00 \u00b7 4 hours/.test(until));
-ok('the form says what the longest is',
-   /Up to 4 hours at a time/.test(prayHTML));
+ok('and the form does not nag about a limit there is not one of',
+   !/Up to .* at a time/.test(prayHTML));
+const startList = (() => {
+  const m = /<select id="pr-from">([\s\S]*?)<\/select>/.exec(prayHTML);
+  return m ? m[1] : '';
+})();
 ok('a start so late there is no finish left is not offered',
-   /<option value="23:30"/.test(prayHTML) && !/<option value="23:45"/.test(prayHTML));
+   /value="23:30"/.test(startList) && !/value="23:45"/.test(startList),
+   '23:45 has nowhere to finish before midnight');
 
 /* A room the church is using. Ruth: the system must make that clear. */
 run('S.pray = Object.assign({}, S.pray, { day:' + JSON.stringify(day(3)) +
@@ -666,6 +731,48 @@ ok('with a line saying what to do about it',
 /* And a free room sends. */
 run('S.pray = Object.assign({}, S.pray, { day:TODAY_ISO, from:"06:00", to:"07:00", room:"r5" })');
 ok('a free room sends',                     !/id="btn-pray" disabled/.test(run('viewPray()')));
+
+/* The picture of the room they are choosing. Ruth, 11 December: "image of the
+   room user picks to pray should also be in the come and pray section."
+   Choosing a room is choosing a space, and a name and a number do not say
+   whether it has windows. */
+run('S.pray = Object.assign({}, S.pray, { room:"r5" })');
+const r5HTML = run('viewPray()');
+ok('the room they picked shows its picture',
+   /class="prayshot"/.test(r5HTML) && /api\.test\/photos\/aa11/.test(r5HTML));
+run('S.pray = Object.assign({}, S.pray, { room:"r2" })');
+ok('and a room with no picture simply has none',
+   !/class="prayshot"/.test(run('viewPray()')), 'rather than a broken frame');
+run('S.pray = Object.assign({}, S.pray, { room:"r4" })');
+const r4HTML = run('viewPray()');
+ok('a room with a use but no picture still says what it is for',
+   /What it is used for/.test(r4HTML) && /Kids/.test(r4HTML),
+   'so nobody books over the toddlers');
+run('S.pray = Object.assign({}, S.pray, { room:"r5" })');
+
+/* The month grid, coloured for the room and time already chosen. Ruth:
+   "blank should be for sections that are fully booked or when theres service,
+   red almost full, orange nearly full, green still good." */
+run('S.prayPick = true');
+const pickHTML = run('viewPray()');
+ok('the calendar colours its days',          /class="pday[^"]*is-good/.test(pickHTML));
+ok('and says what the colours mean',         /class="key good"/.test(pickHTML) &&
+                                             /class="key warn"/.test(pickHTML) &&
+                                             /class="key bad"/.test(pickHTML));
+ok('each day carries how full it is',        /title="There is still space in Room 5/.test(pickHTML));
+ok('and the colours are a wash, not a block',
+   /\.pday\.is-good\{background:rgba\(/.test(CSS) &&
+   /\.pday\.is-warn\{background:rgba\(/.test(CSS) &&
+   /\.pday\.is-bad \{background:rgba\(/.test(CSS),
+   'Ruth: seethrough-ish, still showing the colours');
+ok('the day somebody picked still reads as picked',
+   /\.pday\.sel, \.pday\.sel\.is-good/.test(CSS));
+run('S.prayPick = false');
+
+/* Ruth: "give people the ability to also cancel a booking so space can be
+   freed up for other people." It was always there; now it says so. */
+ok('cancelling says it frees the space',
+   /Cancel, free the space/.test(prayHTML));
 
 /* Ruth: "every time a person books 'room 2' the system should say for example
    2 more spaces left." The API works the number out, counting the new one. */
@@ -716,8 +823,57 @@ ok('and only the one it happened to is in the card',
 /* Ruth: the slots have to be managed — so the office manages them. */
 ok('the office sets how long one booking may be',
    /id="f-praymax"/.test(officeHTML) && /id="btn-praymax"/.test(officeHTML));
-ok('and the list is in words, not minutes',
-   /<option value="240" selected>4 hours<\/option>/.test(officeHTML));
+ok('and it starts at no limit',
+   /<option value="1440" selected>No limit/.test(officeHTML),
+   'a church that wants one can set it; nobody is restricted until they do');
+
+/* A room has its own rules now, and they show.
+   Ruth, 11 December: "put a anyone section and make it work !! dont just
+   write it." The form that asked and threw the answer away is gone. */
+/* The modal writes itself into the page, which the fake browser throws away.
+   So openModal is stood in for long enough to read what it was handed. */
+const MODAL_HTML = run(
+  'var __seen = ""; var __was = openModal; openModal = h => { __seen = h; };' +
+  'addRoomModal(); openModal = __was; __seen');
+ok('the room form offers anyone or the office, and nothing else',
+   /<option value="anyone">Anyone<\/option>/.test(MODAL_HTML) &&
+   /<option value="admins">Admins only<\/option>/.test(MODAL_HTML) &&
+   !/Any group leader/.test(MODAL_HTML) && !/Certain departments/.test(MODAL_HTML));
+ok('and the departments box went with the option that needed it',
+   !/id="n-depts"/.test(MODAL_HTML));
+ok('it asks what the room is used for',     /id="n-usedfor"/.test(MODAL_HTML));
+
+/* And the answer is shown wherever the room is. */
+ok('a room the office keeps says so',
+   /The church office books this one/.test(run('roomRulesHTML(roomById("main"))')));
+ok('with what to do instead',
+   /Ring or email the office/.test(run('roomRulesHTML(roomById("main"))')));
+ok('a room anybody may book says nothing about it',
+   !/church office books/.test(run('roomRulesHTML(roomById("r2"))')));
+ok('a room with a use says what it is',
+   /What it is used for/.test(run('roomRulesHTML(roomById("r4"))')) &&
+   /Kids/.test(run('roomRulesHTML(roomById("r4"))')));
+ok('and a room with neither says nothing at all',
+   run('roomRulesHTML(roomById("r2"))') === '');
+/* And it can be changed after the room exists — the Main Hall was made weeks
+   before anybody decided it was the office's. */
+const editHTML = run(
+  'var __s2 = ""; var __w2 = openModal; openModal = h => { __s2 = h; };' +
+  'editRoomModal("main"); openModal = __w2; __s2');
+ok('a room\u2019s rule can be changed after it is made',
+   /id="e-may"/.test(editHTML) && /<option value="admins" selected>/.test(editHTML));
+ok('and what it is used for with it',
+   /id="e-usedfor"/.test(editHTML) && /Sunday services/.test(editHTML));
+ok('the rooms screen offers it',
+   /data-editroom="main"/.test(run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()")));
+
+ok('the office\u2019s own room is marked where rooms are listed',
+   /Main Hall<\/button><span class="pill held"[^>]*>office<\/span>/.test(
+     run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()")));
+ok('and where people go to book one',
+   /Main Hall<\/b><span class="cap">Up to 300 people \u00b7 the office books this one/.test(
+     run("S.page='rooms'; viewRooms()")),
+   'so nobody asks for it and waits a day to be told no');
 
 /* Prayer sits at the top of the menu. The screen somebody lands on did not
    move with it, which is the thing that would have been easy to get wrong. */
