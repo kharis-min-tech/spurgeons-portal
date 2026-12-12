@@ -1131,28 +1131,39 @@ as('Joy Mensah', 'leader', 2);
    warning colour. */
 
 section('A room says what it is, in a colour');
-ok('free is the brand purple',
+ok('anyone can use it \u2014 the brand purple',
    /\.pill\.roomfree\{color:var\(--brand\)/.test(CSS) &&
    /\.availrow \.when\.isfree\{color:var\(--brand\)\}/.test(CSS));
 ok('waiting for the office is amber',
    /\.dot\.held\{background:var\(--held\)/.test(CSS) &&
    /\.availrow \.when\.isasked\{color:var\(--held\)\}/.test(CSS));
-ok('booked is red',
+ok('taken is red, booked and in use alike',
    /\.dot\.booked\{background:var\(--gone\)/.test(CSS) &&
+   /\.dot\.inuse\{background:var\(--gone\)/.test(CSS) &&
    /\.pill\.booked\{color:var\(--gone\)/.test(CSS) &&
-   /\.availrow \.when\.isbooked\{color:var\(--gone\)\}/.test(CSS));
-ok('in use now is green',
-   /\.dot\.inuse\{background:var\(--free\)/.test(CSS) &&
-   /\.pill\.inuse\{color:var\(--free\)/.test(CSS) &&
-   /\.availrow \.when\.isinuse\{color:var\(--free\)\}/.test(CSS));
+   /\.pill\.inuse\{color:var\(--gone\)/.test(CSS) &&
+   /\.availrow \.when\.isbooked\{color:var\(--gone\)\}/.test(CSS) &&
+   /\.availrow \.when\.isinuse\{color:var\(--gone\)\}/.test(CSS));
+ok('booked and in use are never told apart by colour',
+   !/\.(pill|dot)\.inuse\{[^}]*var\(--free\)/.test(CSS) &&
+   !/\.availrow \.when\.isinuse\{color:var\(--free\)\}/.test(CSS),
+   'Ruth: booked and in use shouldnt be seperate');
+ok('three colours and no fourth',
+   !/--inuse:/.test(CSS) && !/\.cev\.inuse\{[^}]*var\(--free\)/.test(CSS));
 ok('a room\u2019s own day agrees, slot by slot',
    /\.slot \.b\.free\{[^}]*var\(--brand\)/.test(CSS) &&
    /\.slot \.b\.held\{[^}]*204,41,54/.test(CSS) &&
-   /\.slot \.b\.inuse\{[^}]*15,138,79/.test(CSS));
+   /\.slot \.b\.inuse\{[^}]*204,41,54/.test(CSS));
 ok('and so does the calendar',
    /\.cev\.wait\{box-shadow:inset 2px 0 0 var\(--held\)/.test(CSS) &&
    /\.cev\.held\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS) &&
-   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--free\)/.test(CSS));
+   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
+as('Samuel Boateng', 'admin', 9);
+const keyHTML = run("S.page='calendar'; viewCalendar()");
+ok('the key says booked and in use as one thing',
+   /booked or in use<\/span>/.test(keyHTML) && !/in use now<\/span>/.test(keyHTML),
+   'one colour, so one line');
+as('Joy Mensah', 'leader', 2);
 ok('a room given back stays grey',
    /\.cev\.gone\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
 ok('the register\u2019s own marks are left alone',
@@ -1164,8 +1175,9 @@ ok('the rooms table says free in purple',
    /<span class="pill roomfree">free<\/span>/.test(
      run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()")));
 as('Joy Mensah', 'leader', 2);
-ok('her own room running now says in use',
-   /<span class="pill inuse">in use<\/span>/.test(run("S.page='mine'; viewMine()")));
+ok('her own room running now still says in use in words',
+   /<span class="pill inuse">in use<\/span>/.test(run("S.page='mine'; viewMine()")),
+   'the word stays \u2014 only the colour is shared');
 
 /* The toast. Ruth: "less vibe coded, looks too much like AI." */
 section('The toast is a line of text, not a lozenge');
@@ -1192,6 +1204,16 @@ ok('and says plainly that the room has gone',
    /no longer one of our rooms/.test(detail));
 ok('the rest of the details are all there',
    /What it is for/.test(detail) && /Booked by/.test(detail) && /Checked in/.test(detail));
+/* The other way the panel threw: a booker whose role is not one of the four
+   the portal knows. ROLE_LABEL[role] came back undefined and .toLowerCase()
+   finished the job. */
+let oddRole = '';
+try {
+  run("PEOPLE.push({ id:99, name:'Ada Nwosu', email:'ada@kharis.org', role:'volunteer' })");
+  run("BOOKINGS[0].by = 'Ada Nwosu'");
+  oddRole = run("bookingDetailHTML(BOOKINGS[0], true)");
+} catch (e) { oddRole = ''; threw = e.message; }
+ok('nor on a role the portal has never heard of', /Booked by/.test(oddRole), threw);
 run("takeBuilding(__fixture)");                        // put Hall B back
 as('Samuel Boateng', 'admin', 9);
 ok('the note about Mark attended is gone from the register',

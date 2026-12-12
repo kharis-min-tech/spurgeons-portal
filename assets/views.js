@@ -545,7 +545,8 @@ function viewRequests(){
         '<span class="chip">' + esc(q.when) + '</span>' +
         '<span class="chip">' + hhmm(q.from) + '–' + hhmm(q.to) + '</span>' +
         '<span class="spacer"></span><span class="dim">asked by ' + esc(q.by) +
-        (personByName(q.by) ? ' · ' + ROLE_LABEL[personByName(q.by).role].toLowerCase() : '') +
+        (personByName(q.by) && ROLE_LABEL[personByName(q.by).role]
+          ? ' · ' + ROLE_LABEL[personByName(q.by).role].toLowerCase() : '') +
         '</span></div>' +
       (q.detail ? '<p class="reqdetail">“' + esc(q.detail) + '”</p>' : '') +
       (q.holder ? '<p class="dim">Running it: ' + esc(q.holder) + '</p>' : '') +
@@ -914,9 +915,8 @@ function viewCalendar(){
       ? calendarGridHTML(scope, false, day) +
         '<div class="row" style="gap:16px">' +
           '<span class="row" style="gap:6px"><i class="dot booked"></i>' +
-            '<span class="dim">booked</span></span>' +
+            '<span class="dim">booked or in use</span></span>' +
           '<span class="row" style="gap:6px"><i class="dot held"></i><span class="dim">waiting for the office</span></span>' +
-          '<span class="row" style="gap:6px"><i class="dot inuse"></i><span class="dim">in use now</span></span>' +
         '</div>'
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
         '<p class="muted">Rooms you are given, and meetings somebody invites you to, show up here. ' +
@@ -1011,7 +1011,7 @@ function bookingDetailHTML(b, isToday){
       row('Day', esc(b.when || longDate(S.regDay || TODAY_ISO))) +
       row('Time', hhmm(b.from) + ' – ' + hhmm(b.to) + ' <span class="dim">' +
           (Math.round((b.to - b.from) / 6) / 10) + ' hours</span>') +
-      row('Booked by', esc(bookerName(b)) + (who ? ' <span class="dim">' + esc(ROLE_LABEL[who.role].toLowerCase()) + '</span>' : '')) +
+      row('Booked by', esc(bookerName(b)) + (who && ROLE_LABEL[who.role] ? ' <span class="dim">' + esc(ROLE_LABEL[who.role].toLowerCase()) + '</span>' : '')) +
       row('Holder of the meeting', b.holder ? esc(b.holder) : '') +
       row('Also named on it', (b.guests || []).length ? (b.guests || []).map(esc).join(', ') : '') +
       row('Mark', markPill(k)) +
