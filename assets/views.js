@@ -744,7 +744,7 @@ function viewLogs(){
   const kind = S.logKind || 'all';
   const room = S.logRoom || '';
   const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
-  const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'held' : s === 'freed' ? 'gone' : 'flat';
+  const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'held' : 'flat';
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Logs</h1>' +
     '<p class="sub">Who did what, and what the room was doing. For when something has to be traced back — ' +
     'a missing item, a room that should have been empty, a check-in that did not match the booking.</p></div>' +

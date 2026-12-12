@@ -1125,24 +1125,33 @@ ok('and nothing anywhere promises an empty room',
 
 as('Joy Mensah', 'leader', 2);
 
-/* A room with people in it is not a free room, and must not be coloured like
-   one. Ruth, 12 December: "in use shouldnt be green, it is a bit decieving as
-   it seems like it says available or free." */
+/* Three colours and no more.
+   Ruth, 12 December: "in use shouldnt be green, it is a bit decieving as it
+   seems like it says available or free." A blue was added for it, and she
+   came straight back: "there should only be three colours."
 
-section('In use is not free');
-ok('in use has a colour of its own',        /--inuse:/.test(CSS));
-ok('and it is not the free green',
-   !/\.pill\.inuse\{[^}]*var\(--free\)/.test(CSS) &&
-   !/\.dot\.inuse\{[^}]*var\(--free\)/.test(CSS));
-ok('nothing in use is painted with the free green',
-   !/\.(pill|dot|cev|slot .b)\.inuse\{[^}]*(15,138,79|var\(--free\))/.test(CSS));
+   So: green go, amber held but nobody has turned up, red stop \u2014 somebody is
+   in there. A room given back is grey, which is not one of the three. */
+
+section('Three colours, and in use is not one of the green ones');
+ok('there are three status colours and no fourth',
+   /--free:#0F8A4F; --held:#D4920A; --gone:#CC2936;/.test(CSS) && !/--inuse:/.test(CSS));
+ok('in use is the red one',
+   /\.pill\.inuse\{color:var\(--gone\)/.test(CSS) &&
+   /\.dot\.inuse\{background:var\(--gone\)/.test(CSS));
+ok('and never the free green',
+   !/\.(pill|dot|cev)\.inuse\{[^}]*(15,138,79|var\(--free\))/.test(CSS));
+ok('a room given back is grey, not red',
+   /\.cev\.gone\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
+ok('nothing on a schedule is painted in a fourth colour',
+   !/\.slot \.b\.(held|inuse)\{[^}]*var\(--brand\)/.test(CSS),
+   'held used to be the brand purple');
 as('Joy Mensah', 'leader', 2);
-ok('her own room running now says in use, not free',
+ok('her own room running now says in use',
    /<span class="pill inuse">in use<\/span>/.test(run("S.page='mine'; viewMine()")));
-ok('and no in-use pill is green anywhere',
-   !/pill free">in use/.test(fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
-ok('the key on the schedule agrees',
-   !/dot free"><\/i><span class="dim">in use/.test(fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
+ok('and no in-use marker is green anywhere',
+   !/pill free">in use|dot free"><\/i><span class="dim">in use/.test(
+     fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
 
 /* ------------------------------------------------------- and the API's own */
 
