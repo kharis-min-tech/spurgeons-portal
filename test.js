@@ -1125,6 +1125,25 @@ ok('and nothing anywhere promises an empty room',
 
 as('Joy Mensah', 'leader', 2);
 
+/* A room with people in it is not a free room, and must not be coloured like
+   one. Ruth, 12 December: "in use shouldnt be green, it is a bit decieving as
+   it seems like it says available or free." */
+
+section('In use is not free');
+ok('in use has a colour of its own',        /--inuse:/.test(CSS));
+ok('and it is not the free green',
+   !/\.pill\.inuse\{[^}]*var\(--free\)/.test(CSS) &&
+   !/\.dot\.inuse\{[^}]*var\(--free\)/.test(CSS));
+ok('nothing in use is painted with the free green',
+   !/\.(pill|dot|cev|slot .b)\.inuse\{[^}]*(15,138,79|var\(--free\))/.test(CSS));
+as('Joy Mensah', 'leader', 2);
+ok('her own room running now says in use, not free',
+   /<span class="pill inuse">in use<\/span>/.test(run("S.page='mine'; viewMine()")));
+ok('and no in-use pill is green anywhere',
+   !/pill free">in use/.test(fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
+ok('the key on the schedule agrees',
+   !/dot free"><\/i><span class="dim">in use/.test(fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

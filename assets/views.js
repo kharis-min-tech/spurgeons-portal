@@ -324,7 +324,7 @@ function viewMine(){
 
   if (nowB && nowB.status === 'in-use'){
     html += '<div class="card stack" style="border-color:rgba(52,211,153,.45)">' +
-      '<div class="row"><span class="pill free">in use</span><span class="spacer"></span>' +
+      '<div class="row"><span class="pill inuse">in use</span><span class="spacer"></span>' +
       '<span class="dim">everybody can see this</span></div>' +
       '<h2>' + esc(roomName(nowB.room)) + ' is in use</h2>' +
       '<p class="muted tnum">yours until ' + hhmm(nowB.to) + ' · ' + esc(nowB.dept) + '</p>' +
@@ -499,7 +499,7 @@ function viewAdminRooms(){
             : '') + '</span></td>' +
         '<td class="tnum" style="text-align:right">' + r.seats + '</td><td class="muted">' + esc(r.facilities) + '</td>' +
         '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill free">free</span>'
-          : st.kind === 'inuse' ? '<span class="pill free">in use</span>' : '<span class="pill held">booked</span>') +
+          : st.kind === 'inuse' ? '<span class="pill inuse">in use</span>' : '<span class="pill held">booked</span>') +
         '</td>' +
         '<td style="text-align:right;white-space:nowrap">' +
         '<button class="btn ghost sm" data-photos="' + r.id + '">' +
@@ -744,7 +744,7 @@ function viewLogs(){
   const kind = S.logKind || 'all';
   const room = S.logRoom || '';
   const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
-  const pill = s => s === 'in use' ? 'free' : s === 'booked' ? 'held' : s === 'freed' ? 'gone' : 'flat';
+  const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'held' : s === 'freed' ? 'gone' : 'flat';
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Logs</h1>' +
     '<p class="sub">Who did what, and what the room was doing. For when something has to be traced back — ' +
     'a missing item, a room that should have been empty, a check-in that did not match the booking.</p></div>' +
@@ -911,7 +911,7 @@ function viewCalendar(){
           '<span class="row" style="gap:6px"><i class="dot booked"></i>' +
             '<span class="dim">booked</span></span>' +
           '<span class="row" style="gap:6px"><i class="dot held"></i><span class="dim">waiting for the office</span></span>' +
-          '<span class="row" style="gap:6px"><i class="dot free"></i><span class="dim">in use now</span></span>' +
+          '<span class="row" style="gap:6px"><i class="dot inuse"></i><span class="dim">in use now</span></span>' +
         '</div>'
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
         '<p class="muted">Rooms you are given, and meetings somebody invites you to, show up here. ' +
