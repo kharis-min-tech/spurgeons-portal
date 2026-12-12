@@ -1125,33 +1125,49 @@ ok('and nothing anywhere promises an empty room',
 
 as('Joy Mensah', 'leader', 2);
 
-/* Three colours and no more.
-   Ruth, 12 December: "in use shouldnt be green, it is a bit decieving as it
-   seems like it says available or free." A blue was added for it, and she
-   came straight back: "there should only be three colours."
+/* Three colours, and the key under the calendar says which three.
+   Ruth, 12 December, pointing at it: "make sure all the colours are like
+   this." Purple booked, amber waiting for the office, red in use now. */
 
-   So: green go, amber held but nobody has turned up, red stop \u2014 somebody is
-   in there. A room given back is grey, which is not one of the three. */
-
-section('Three colours, and in use is not one of the green ones');
-ok('there are three status colours and no fourth',
-   /--free:#0F8A4F; --held:#D4920A; --gone:#CC2936;/.test(CSS) && !/--inuse:/.test(CSS));
-ok('in use is the red one',
-   /\.pill\.inuse\{color:var\(--gone\)/.test(CSS) &&
+section('Every colour agrees with the key');
+ok('the key itself is purple, amber, red',
+   /\.dot\.booked\{background:var\(--brand\)/.test(CSS) &&
+   /\.dot\.held\{background:var\(--held\)/.test(CSS) &&
    /\.dot\.inuse\{background:var\(--gone\)/.test(CSS));
-ok('and never the free green',
-   !/\.(pill|dot|cev)\.inuse\{[^}]*(15,138,79|var\(--free\))/.test(CSS));
-ok('a room given back is grey, not red',
+ok('and there is no fourth status colour',    !/--inuse:/.test(CSS));
+ok('a pill saying booked is the key\u2019s purple',
+   /\.pill\.booked\{color:var\(--brand\)/.test(CSS));
+ok('a pill saying in use is the key\u2019s red',
+   /\.pill\.inuse\{color:var\(--gone\)/.test(CSS));
+ok('a booked slot on a room\u2019s day is purple too',
+   /\.slot \.b\.held\{[^}]*var\(--brand\)/.test(CSS),
+   'it was amber for an hour, which made booked look like waiting');
+ok('a booked meeting on the calendar is purple',
+   /\.cev\.held\{box-shadow:inset 2px 0 0 var\(--brand\)/.test(CSS));
+ok('one waiting for the office is amber',
+   /\.cev\.wait\{box-shadow:inset 2px 0 0 var\(--held\)/.test(CSS));
+ok('one in use is red',
+   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
+ok('a room given back is grey, which is not one of the three',
    /\.cev\.gone\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
-ok('nothing on a schedule is painted in a fourth colour',
-   !/\.slot \.b\.(held|inuse)\{[^}]*var\(--brand\)/.test(CSS),
-   'held used to be the brand purple');
+ok('nothing in use is painted with the free green',
+   !/\.(pill|dot|cev)\.inuse\{[^}]*(15,138,79|var\(--free\))/.test(CSS));
+
+as('Samuel Boateng', 'admin', 9);
+const roomsTable = run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()");
+ok('the rooms table says booked in purple',   /<span class="pill booked">booked<\/span>/.test(roomsTable));
 as('Joy Mensah', 'leader', 2);
 ok('her own room running now says in use',
    /<span class="pill inuse">in use<\/span>/.test(run("S.page='mine'; viewMine()")));
-ok('and no in-use marker is green anywhere',
-   !/pill free">in use|dot free"><\/i><span class="dim">in use/.test(
-     fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
+const roomsList = run("S.openRoom=null; S.page='rooms'; viewRooms()");
+ok('the rooms list colours a room asked for as waiting',
+   /class="when isasked"/.test(roomsList));
+ok('and a taken one as booked, not as waiting',
+   /class="when isbooked"/.test(roomsList) && !/class="when isheld"/.test(roomsList));
+ok('and the three live in the stylesheet, one each',
+   /\.availrow \.when\.isasked\{color:var\(--held\)\}/.test(CSS) &&
+   /\.availrow \.when\.isbooked\{color:var\(--brand\)\}/.test(CSS) &&
+   /\.availrow \.when\.isinuse\{color:var\(--gone\)\}/.test(CSS));
 
 /* ------------------------------------------------------- and the API's own */
 

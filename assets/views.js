@@ -274,7 +274,12 @@ function viewRooms(){
           // the office's own, so nobody asks for it and waits to be told no
           (r.bookableBy === 'admins' ? ' \u00b7 the office books this one' : '') +
         '</span></span>' +
-        '<span class="when ' + (isFree ? 'isfree' : 'isheld') + '">' + when +
+        /* The same three the key under the calendar gives: purple booked,
+           amber waiting on the office, red in use. Free has no colour of the
+           three because it is not a booking. */
+        '<span class="when ' + (vs.kind === 'free' ? 'isfree'
+                              : vs.kind === 'asked' ? 'isasked'
+                              : vs.kind === 'inuse' ? 'isinuse' : 'isbooked') + '">' + when +
           (vs.kind === 'asked' ? '<br><span class="dim">waiting on the office</span>' : '') +
         '</span>' +
         '<button class="btn' + (isFree ? '' : ' ghost sm') + '" data-askroom="' + r.id + '">' +
@@ -499,7 +504,7 @@ function viewAdminRooms(){
             : '') + '</span></td>' +
         '<td class="tnum" style="text-align:right">' + r.seats + '</td><td class="muted">' + esc(r.facilities) + '</td>' +
         '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill free">free</span>'
-          : st.kind === 'inuse' ? '<span class="pill inuse">in use</span>' : '<span class="pill held">booked</span>') +
+          : st.kind === 'inuse' ? '<span class="pill inuse">in use</span>' : '<span class="pill booked">booked</span>') +
         '</td>' +
         '<td style="text-align:right;white-space:nowrap">' +
         '<button class="btn ghost sm" data-photos="' + r.id + '">' +
@@ -744,7 +749,7 @@ function viewLogs(){
   const kind = S.logKind || 'all';
   const room = S.logRoom || '';
   const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
-  const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'held' : 'flat';
+  const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'booked' : 'flat';
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Logs</h1>' +
     '<p class="sub">Who did what, and what the room was doing. For when something has to be traced back — ' +
     'a missing item, a room that should have been empty, a check-in that did not match the booking.</p></div>' +
