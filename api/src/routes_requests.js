@@ -16,7 +16,7 @@ import { timeOf, minutesOf, dayOf, isAdmin, requestFor } from './shape.js';
 import { tell, tellDeclined } from './notify.js';
 import { clockTrouble } from './clock.js';
 import { prayerInTheWay } from './routes_prayer.js';
-import { roomRefusal } from './routes_bookings.js';
+import { roomRefusal, alreadyTheirs } from './routes_bookings.js';
 
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
@@ -140,6 +140,19 @@ export async function rule(sql, request, who, id, body, env) {
 
   if (decision === 'approved' && !roomId) {
     return refuse('Say which room they are getting before saying yes.');
+  }
+
+  /* The office saying yes to a request is the fourth way a booking is made,
+     and the rule about one room holding one group has to hold here too.
+     The exclusion constraint already stopped two confirmed bookings landing
+     on each other; it says nothing about an hour somebody has asked for and
+     not been answered on, and laying a booking over one of those left an ask
+     that could never afterwards be approved. */
+  if (decision === 'approved') {
+    const [room] = await sql`select id, name from public.rooms where id = ${roomId}`;
+    const theirs = room &&
+      await alreadyTheirs(sql, room, on, from, to, false, null);
+    if (theirs) return refuse(theirs, 409);
   }
 
   const out = await sql.begin(async sql => {

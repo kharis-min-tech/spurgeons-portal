@@ -78,11 +78,14 @@ async function readPlan(sql, body, who) {
 /* Which of these weeks is already somebody else's? */
 async function clashesIn(sql, roomId, days, from, to) {
   const rows = await sql`
-    select b.on_date, b.starts_at, b.ends_at, d.name as dept_name
+    select b.on_date, b.starts_at, b.ends_at, b.status, d.name as dept_name
       from public.bookings b
       left join public.departments d on d.id = b.department_id
      where b.room_id = ${roomId}
-       and b.status in ('booked', 'in-use')
+       -- 'pending' belongs here as of 12 December. A term of Tuesdays used to
+       -- be laid straight over hours somebody had asked for and not been
+       -- answered on, and the ask then could never be approved.
+       and b.status in ('pending', 'booked', 'in-use')
        and b.on_date = any(${days}::date[])
        and b.starts_at < ${to} and b.ends_at > ${from}
      order by b.on_date`;
@@ -90,7 +93,12 @@ async function clashesIn(sql, roomId, days, from, to) {
     on: dayOf(r.on_date),
     from: r.starts_at.slice(0, 5),
     to: r.ends_at.slice(0, 5),
-    dept: r.dept_name || '',
+    /* A booked room says what it is for, as it does on every other screen.
+       A room somebody has merely asked for says nothing: an ask reaches the
+       office and the person who made it, and this preview is read by whoever
+       is planning the term. */
+    dept: r.status === 'pending' ? '' : (r.dept_name || ''),
+    asked: r.status === 'pending',
   }));
 }
 
@@ -123,10 +131,13 @@ export async function create(sql, request, who, body, env) {
   const clashes = await clashesIn(sql, plan.room.id, plan.days, plan.from, plan.to);
   const skipping = body.skipClashes === true;
   if (clashes.length && !skipping) {
+    // 'asked for' when every week in the way is an unanswered ask, because
+    // 'taken' would say the office had decided something it has not.
+    const how = clashes.every(c => c.asked) ? 'already asked for' : 'already taken';
     return refuse(
       clashes.length === 1
-        ? `${plan.room.name} is already taken on ${ukLongDay(clashes[0].on)}.`
-        : `${plan.room.name} is already taken on ${clashes.length} of those weeks.`,
+        ? `${plan.room.name} is ${how} on ${ukLongDay(clashes[0].on)}.`
+        : `${plan.room.name} is ${how} on ${clashes.length} of those weeks.`,
       409, { clashes, hint: 'Send it again with skipClashes to book the rest.' });
   }
 

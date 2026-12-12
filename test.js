@@ -125,6 +125,13 @@ const BUILDING = {
     // Hers, waiting for the office.
     { id: 6, on: day(4), room: 'r2', from: 600, to: 660, dept: 'Youth', status: 'pending',
       by: 'Joy Mensah', holder: null, mine: true },
+    /* Somebody else's, asked for this morning and still waiting on the office
+       — Room 4 from eleven. The office is sent a pending booking and so is
+       whoever made it; nobody else is sent it at all. It is here because
+       until 12 December an ask for *today* appeared on no screen anywhere:
+       the Approvals list read LATER, and LATER means 'not today'. */
+    { id: 10, on: TODAY, room: 'r4', from: 660, to: 780, dept: 'Drama', status: 'pending',
+      by: 'Daniel Okoro', holder: null, mine: false },
     // A day behind us, so the register has something to look back at.
     { id: 7, on: day(-2), room: 'main', from: 540, to: 660, dept: 'Administration',
       status: 'released', by: null, holder: null, mine: false },
@@ -188,7 +195,7 @@ ok('today is the day the API said',        run('TODAY_ISO') === TODAY);
 ok('the clock is the church’s',        run('S.now') === 11 * 60 + 5);
 ok('the grace period comes from settings',  run('S.graceMin') === 15);
 ok('five rooms',                            run('ROOMS.length') === 5);
-ok('today’s bookings are separated',   run('BOOKINGS.length') === 5);
+ok('today’s bookings are separated',   run('BOOKINGS.length') === 6);
 ok('the other days are kept apart',         run('LATER.length') === 4);
 ok('a room speaks its short name',          run('roomById("r2").name') === 'Room 2');
 ok('and is kept for nobody in particular',   run('roomById("r4").may') === undefined);
@@ -264,7 +271,8 @@ as('Joy Mensah', 'leader', 2);
 ok('a leader sees her own meetings',        run('calendarDay(TODAY_ISO, calendarScope()).length') === 3,
    'two of her own, and one she has been invited onto');
 as('Samuel Boateng', 'admin', 9);
-ok('the office sees the whole building',    run('calendarDay(TODAY_ISO, calendarScope()).length') === 5);
+ok('the office sees the whole building',    run('calendarDay(TODAY_ISO, calendarScope()).length') === 6,
+   'five that are settled and one still waiting on it');
 ok('a shared link never shows a pending ask',
    run('calendarDay(LATER.find(b=>b.id===6).on, {kind:"building"}, true).length') === 0);
 ok('a week is seven days',                  run('calendarWeek({kind:"building"}, false, TODAY_ISO).length') === 7);
@@ -1029,6 +1037,93 @@ ok('before the migration, Prayer says it is not switched on',
    /Not switched on yet/.test(run("viewPray()")) &&
    /0021_the_office_says_yes/.test(run("viewPrayer()")));
 run('PRAYER_READY = true');
+
+/* ---------------------------------------------------------------------------
+   One room, one group. What Ruth found on 12 December, in her own words:
+
+     "i did a demo example, i didnt book a room nor was invited to a room, yet
+      i scanned a barcode and it worked saying attended, also i didnt see
+      anything on admins section, i also made more than 2 people book a room,
+      and it worked unfortunately, they booked the same room, also the room is
+      still saying free or available despite someone using that room."
+
+   Four complaints with one cause behind them: an ask that nobody had answered
+   was invisible and held nothing.
+   ------------------------------------------------------------------------- */
+
+section('An ask nobody has answered');
+
+as('Samuel Boateng', 'admin', 9);
+const approvals = run("S.page='requests'; viewRequests()");
+ok('the office can see an ask made for today',
+   /data-approvelater="10"/.test(approvals),
+   'it read LATER, and LATER is every day but today');
+ok('and the ones for other days as well',       /data-approvelater="6"/.test(approvals));
+ok('today\u2019s is marked as today',               /class="pill held">today<\/span>/.test(approvals));
+ok('it says who asked',                         /asked by Daniel Okoro/.test(approvals));
+ok('and there is somewhere to write back',      /data-bookingnote="10"/.test(approvals));
+
+/* The answer has to leave the building. These two buttons used to set
+   b.status on the array in memory and show a toast — nothing was sent, so the
+   next refresh brought the ask back still waiting, and the person who asked
+   was never told, because a browser cannot send an email. */
+const APP_SRC = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+ok('answering an ask goes to the API',
+   /API\.approve\(id/.test(APP_SRC) && /API\.decline\(id/.test(APP_SRC));
+ok('and nothing answers one in the browser instead',
+   !/approvelater.*status = 'booked'/.test(APP_SRC) &&
+   !/declinelater[\s\S]{0,120}splice/.test(APP_SRC));
+ok('the office is told who was emailed',
+   /has been emailed/.test(run("answerBooking.toString()")));
+
+/* A room with an unanswered ask on it is not a free room: the API refuses a
+   second ask for the same hour. Room 4 is asked for from eleven till one. */
+ok('a room asked for now does not read as free',
+   run('roomState("r4").kind') === 'asked');
+ok('and says what it is waiting on',
+   /waiting on the office/.test(run('stateLine(roomState("r4"))')));
+ok('it is not counted among the free rooms',
+   run('freeRoomsNow().some(r => r.id === "r4")') === false);
+ok('and the rooms screen says so in words',
+   /Asked for till 13:00/.test(run("S.page='rooms'; viewRooms()")));
+ok('a room nobody has asked for is still free',
+   run('roomState("r5").kind') === 'free',
+   'Room 5 is booked at 19:00, which is not now');
+
+/* The form said nothing about a clash on any day but today, because the one
+   place that asked threw the answer away unless the day was today. */
+ok('a clash next week is a clash',
+   run('!!clashFor("hb", 1100, 1200, null, "' + day(3) + '")'),
+   'Hall B is booked 18:00\u201320:00 that day');
+ok('and the same hour in another room is not',
+   run('!clashFor("r2", 1100, 1200, null, "' + day(3) + '")'));
+ok('an ask is found as an ask, not as a booking',
+   run('!!askedFor("r4", 700, 760, null, TODAY_ISO)') &&
+   run('!clashFor("r4", 700, 760, null, TODAY_ISO)'));
+ok('the book form asks about both',
+   /clashFor\(room\.id, from, to, null, on\)/.test(APP_SRC) &&
+   /askedFor\(room\.id, from, to, null, on\)/.test(APP_SRC));
+ok('and points them at the waiting list',
+   /waiting list/.test(APP_SRC));
+
+/* And a scan does not make a booking. Ruth, 12 December, once she heard what
+   the walk-up rule actually was: "they need to book it before they can, even
+   if its empty." */
+as('Esther Nwosu', 'member', 8);
+const scanHTML = run("S.page='scan'; viewScan()");
+ok('the scan screen does not offer a free room',
+   !/free room becomes yours|free room is yours|takes a free room/.test(scanHTML));
+ok('and says a room has to be booked first',
+   /has to be booked before the code will open it/.test(scanHTML) ||
+   /booked first, even an empty one/.test(scanHTML));
+as('Samuel Boateng', 'admin', 9);
+ok('the door codes screen says the same',
+   /does not make a booking/.test(run("S.openCode=null; S.page='codes'; viewCodes()")));
+ok('and nothing anywhere promises an empty room',
+   !/free room becomes yours|free room is yours|takes a free room/.test(
+     fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
+
+as('Joy Mensah', 'leader', 2);
 
 /* ------------------------------------------------------- and the API's own */
 

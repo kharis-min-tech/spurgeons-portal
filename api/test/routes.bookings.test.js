@@ -78,12 +78,21 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       assert.equal(h[1].actor_role, 'admin', 'with the name of whoever in the office did it');
     });
 
-    await t.test('an unapproved ask does not hold the room', async () => {
-      // Two groups may ask for the same hall on the same Saturday. The office
-      // chooses. Neither ask blocks the other.
-      const { status } = await read('POST', '/bookings',
+    await t.test('an unanswered ask does hold the room', async () => {
+      /* It used to not. This test asserted the opposite until 12 December:
+         two groups could ask for the same hall on the same Saturday and the
+         office chose between them. Ruth ran a demonstration and found what
+         that meant in practice — "i made more than 2 people book a room, and
+         it worked unfortunately, they booked the same room" — so the second
+         person is now told while they are still looking at the screen. The
+         office can still choose; that is what the waiting list is for, and
+         the refusal says so. */
+      const { status, body } = await read('POST', '/bookings',
         { room: 'r2', on: soon, from: 1140, to: 1260, dept: 'Choir' }, token.other);
-      assert.equal(status, 201, 'a second ask for the same slot must be allowed');
+      assert.equal(status, 409, 'a second ask for the same slot is refused');
+      assert.match(body.message, /already asked/);
+      assert.match(body.message, /waiting list/i, 'and says where a queue is kept');
+      assert.doesNotMatch(body.message, /Joy|Mensah/, 'and never says whose it is');
     });
 
     await t.test('two groups cannot be given the same room at once', async () => {
@@ -91,7 +100,11 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       const { status, body } = await read('POST', '/bookings',
         { room: 'r2', on: soon, from: 1200, to: 1320, dept: 'Drama' }, token.admin);
       assert.equal(status, 409);
-      assert.match(body.message, /already taken for part of that time/);
+      /* The API says it now, in a sentence with the hour in it. The database's
+         exclusion constraint is still there behind it and still refuses the
+         same thing — see routes.oneroom.test.js — but a person asking
+         for a room should not have to reach it to be told no. */
+      assert.match(body.message, /already booked from 19:00 to 21:00/);
     });
 
     await t.test('approving is recorded with who did it', async () => {

@@ -262,7 +262,11 @@ function viewRooms(){
       const isFree = vs.kind === 'free';
       const when = isFree
         ? (vs.until ? 'Free until ' + hhmm(vs.until) : 'Free all day')
-        : 'Booked till ' + hhmm(vs.until);
+        /* An ask is not a booking and must not be read as one, but it is not
+           free either — asking for it again is refused. */
+        : vs.kind === 'asked'
+          ? 'Asked for till ' + hhmm(vs.until)
+          : 'Booked till ' + hhmm(vs.until);
       return '<div class="availrow">' +
         roomShotHTML(r) +
         '<span class="an"><b>' + esc(r.name) + '</b>' +
@@ -270,7 +274,9 @@ function viewRooms(){
           // the office's own, so nobody asks for it and waits to be told no
           (r.bookableBy === 'admins' ? ' \u00b7 the office books this one' : '') +
         '</span></span>' +
-        '<span class="when ' + (isFree ? 'isfree' : 'isheld') + '">' + when + '</span>' +
+        '<span class="when ' + (isFree ? 'isfree' : 'isheld') + '">' + when +
+          (vs.kind === 'asked' ? '<br><span class="dim">waiting on the office</span>' : '') +
+        '</span>' +
         '<button class="btn' + (isFree ? '' : ' ghost sm') + '" data-askroom="' + r.id + '">' +
           (isFree ? (needsApproval() ? 'Request' : 'Book') : 'Another time') + '</button>' +
       '</div>';
@@ -432,9 +438,10 @@ function viewScan(){
   const soon = waiting.filter(b => checkInState(b) === 'early').sort((a,b) => a.from - b.from)[0];
 
   return '<div class="stack"><div class="band"><h1>Check in</h1>' +
-    '<p class="sub">Use the camera, or type the six letters under the square. A booking of yours is checked in. ' +
-    'A free room becomes yours for an hour, or until the next booking. If the grace period ran out ' +
-    'and nobody else has taken it, the code gives it back.</p></div>' +
+    '<p class="sub">Use the camera, or type the six letters under the square. It opens a booking of ' +
+    'yours — your own, one held in your name, or one you were invited onto. A room has to be ' +
+    'booked first, even an empty one. If the grace period ran out and nobody else has taken it, ' +
+    'the code gives it back.</p></div>' +
     (lost
       ? '<div class="note warn"><strong>' + esc(roomName(lost.room)) + ' went back to free.</strong> ' +
         'Nobody scanned in time. A scan at the door still takes it back, as long as nobody else has it.</div>'
@@ -446,7 +453,8 @@ function viewScan(){
         ? '<div class="note warn"><strong>Not yet.</strong> Check-in for ' + esc(roomName(soon.room)) +
           ' opens at ' + hhmm(checkInOpensAt(soon)) + ', five minutes before it starts. ' +
           'You will get an email when it does.</div>'
-        : '<div class="note">No booking of yours is open. A free room is yours once the code is right.</div>') +
+        : '<div class="note">No booking of yours is open. A room has to be booked before the ' +
+          'code will open it, even an empty one.</div>') +
     '<div class="checkin">' +
     '<div class="card stack">' +
       '<div class="scanwrap" id="scanwrap"><video id="scanvideo" playsinline muted></video>' +
@@ -512,7 +520,16 @@ function viewRequests(){
   const open = openRequests();
   const waitlist = REQUESTS.filter(q => q.status === 'waiting');
   const done = REQUESTS.filter(q => q.status === 'approved' || q.status === 'declined');
-  const pendingLater = LATER.filter(b => b.status === 'pending');
+  /* Every ask waiting on the office, including the ones for today.
+     It read LATER alone until 12 December, and LATER is 'not today' — so a
+     room asked for this morning never appeared on this screen at all. Ruth:
+     "i also didnt see anything on admins section." Soonest first, because
+     today's is the one somebody is waiting on. */
+  const pendingAll = allKnownBookings()
+    .filter(b => b.status === 'pending')
+    .sort((a, b) => (bookingIso(a) === bookingIso(b)
+      ? a.from - b.from
+      : (bookingIso(a) < bookingIso(b) ? -1 : 1)));
 
   const card = q => {
     const clash = REQUESTS.find(o => o.id !== q.id && o.status === 'processing' && o.room === q.room &&
@@ -545,12 +562,23 @@ function viewRequests(){
         open.map(card).join('') + '</div>'
       : '<div class="note good">Nothing is waiting. Every request has been answered.</div>') +
 
-    (pendingLater.length ? '<div class="card stack"><span class="eyebrow">Rooms that need approval</span>' +
-      pendingLater.map(b => '<div class="row"><span class="dot held"></span><b style="flex:1 1 auto;min-width:0">' +
-        esc(roomName(b.room)) + ' · ' + esc(b.dept) + '</b><span class="tnum muted">' + esc(b.when) + ', ' +
-        hhmm(b.from) + '–' + hhmm(b.to) + '</span>' +
-        '<button class="btn" data-approvelater="' + b.id + '">Approve</button>' +
-        '<button class="btn danger sm" data-declinelater="' + b.id + '">Decline</button></div>').join('') + '</div>' : '') +
+    (pendingAll.length ? '<div class="card stack"><span class="eyebrow">Rooms that need approval · ' +
+      pendingAll.length + '</span>' +
+      pendingAll.map(b => '<div class="reqcard">' +
+        '<div class="reqhead"><b>' + esc(roomName(b.room)) + '</b>' +
+          '<span class="chip">' + esc(b.dept) + '</span>' +
+          '<span class="chip">' + esc(b.when) + '</span>' +
+          '<span class="chip">' + hhmm(b.from) + '–' + hhmm(b.to) + '</span>' +
+          (bookingIso(b) === TODAY_ISO ? '<span class="pill held">today</span>' : '') +
+          '<span class="spacer"></span><span class="dim">asked by ' +
+          esc(b.by || 'somebody') + '</span></div>' +
+        (b.holder ? '<p class="dim">Running it: ' + esc(b.holder) + '</p>' : '') +
+        '<label class="field">A note back to them, if you want one' +
+          '<input class="reqnote" data-bookingnote="' + b.id + '" maxlength="200" ' +
+          'autocomplete="off" placeholder="Yes, that is fine — the key is in the office."></label>' +
+        '<div class="row"><button class="btn" data-approvelater="' + b.id + '">Approve</button>' +
+          '<button class="btn danger sm" data-declinelater="' + b.id + '">Decline</button></div>' +
+      '</div>').join('') + '</div>' : '') +
 
     (waitlist.length ? '<div class="card stack"><div class="row"><span class="eyebrow">Waiting list</span>' +
       '<span class="spacer"></span><span class="pill held">' + waitlist.length + '</span></div>' +
@@ -611,7 +639,8 @@ function viewCodes(){
   if (S.openCode) return viewOneCode();
   return '<div class="stack"><div class="dashhead"><div class="band"><h1>Door codes</h1>' +
     '<p class="muted">One code per room, on the screen by that door. A scan checks a booking in, ' +
-    'takes a free room, or gives a released room back if it is still free.</p></div>' +
+    'or gives a released room back if it is still free. It does not make a booking: an empty ' +
+    'room still has to be booked first.</p></div>' +
     '<span class="spacer"></span>' +
     '<button class="btn" id="btn-printcodes">Print all room codes</button></div>' +
     '<div class="codegrid">' + ROOMS.map(r =>

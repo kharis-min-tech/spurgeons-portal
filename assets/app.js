@@ -392,11 +392,16 @@ async function scanConfirm(roomId, code, byAdmin){
         : 'Nothing is booked in ' + room.name + ' right now.', 'bad');
       return false;
     }
+    /* The API is asked anyway, because it knows things this screen does not:
+       a booking of theirs that was released and can still be taken back, and
+       one they were invited onto. What it will not do, since 12 December, is
+       make a booking out of a scan — Ruth: "they need to book it before they
+       can, even if its empty." */
     const out = await thenRefresh(
       () => API.openRoom(roomId, { code: code || '' }),
       taken => taken && taken.already
         ? room.name + ' is already in use.'
-        : room.name + ' is yours' +
+        : room.name + ' is open' +
           (taken && taken.booking ? ' until ' + hhmm(taken.booking.to) + '.' : '.'),
       'good');
     return out !== false;
@@ -487,6 +492,32 @@ async function answerWhoArrived(arrivedAs){
   return sendCheckIn(b, room, a.code, a.byAdmin, a.wasLate, arrivedAs);
 }
 
+/* The office answering a booking that is waiting on it.
+ *
+ * This used to be two lines that set b.status = 'booked' on the array in
+ * memory and said so in a toast. Nothing was sent anywhere. The office
+ * approved a room, saw 'Room 2 approved for Youth', and the next refresh
+ * brought it back still waiting — and the person who asked was never told,
+ * because no email can be sent by a browser changing its own mind.
+ *
+ * Ruth found it on 12 December, from the other end: she could not see what
+ * was waiting, and what she answered did not stay answered.
+ */
+function answerBooking(id, decision){
+  const b = allKnownBookings().find(x => x.id === id);
+  if (!b) return;
+  const where = roomName(b.room);
+  const note = (typeof document !== 'undefined' && document.querySelector)
+    ? (document.querySelector('[data-bookingnote="' + id + '"]') || {}).value || ''
+    : '';
+  return thenRefresh(
+    () => decision === 'approve' ? API.approve(id, { note }) : API.decline(id, { note }),
+    decision === 'approve'
+      ? where + ' is theirs. ' + (b.by || 'Whoever asked') + ' has been emailed.'
+      : where + ' \u2014 told no. ' + (b.by || 'Whoever asked') + ' has been emailed your reason.',
+    decision === 'approve' ? 'good' : 'bad');
+}
+
 function releaseNow(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
   return thenRefresh(() => API.release(id),
@@ -568,10 +599,19 @@ async function tryBook(){
   // Said here so the answer is instant for the usual case. The API checks it
   // again, and the database refuses it outright, so this is a courtesy and
   // never the thing that actually keeps two groups out of one room.
-  const c = clashFor(room.id, from, to);
-  if (c && on === TODAY_ISO){
+  /* Said here so the answer is instant. It used to be asked only about today
+     — `on === TODAY_ISO` — which meant two groups could fill in the same hour
+     next Saturday and neither was told anything until long afterwards. */
+  const c = clashFor(room.id, from, to, null, on);
+  if (c){
     S.bookResult = { clash:c }; render();
     toast('Refused \u2014 ' + c.dept + ' already has ' + room.name + '.', 'bad'); return;
+  }
+  const q = askedFor(room.id, from, to, null, on);
+  if (q){
+    S.bookResult = { clash:q }; render();
+    toast('Somebody has already asked for ' + room.name + ' at that time, and the office ' +
+          'has not answered them yet. Ask the office about the waiting list.', 'bad'); return;
   }
 
   noteHolder(S.user.name, f.holder);
@@ -1601,10 +1641,8 @@ document.addEventListener('click', e => {
   if (d.release){ releaseNow(+d.release); return; }
   if (d.adminscan){ const b = BOOKINGS.find(x => x.id === +d.adminscan); if (b) scanConfirm(b.room, null, true); return; }
   if (d.rule){ const parts = d.rule.split(':'); ruleRequest(+parts[1], parts[0]); return; }
-  if (d.approvelater){ const b = LATER.find(x => x.id === +d.approvelater); if (b){ b.status = 'booked';
-      toast(roomName(b.room) + ' approved for ' + b.dept + '.', 'good'); render(); } return; }
-  if (d.declinelater){ const i = LATER.findIndex(x => x.id === +d.declinelater);
-      if (i >= 0){ const b = LATER.splice(i,1)[0]; toast(b.dept + ' told their request was declined.', 'bad'); render(); } return; }
+  if (d.approvelater){ answerBooking(+d.approvelater, 'approve'); return; }
+  if (d.declinelater){ answerBooking(+d.declinelater, 'decline'); return; }
   if (d.regopen){ S.regOpen = (S.regOpen === +d.regopen) ? null : +d.regopen; render(); return; }
   if (d.prayopen){ S.prayOpen = (S.prayOpen === +d.prayopen) ? null : +d.prayopen; render(); return; }
   if (d.praypick){ S.prayPick = !S.prayPick; render(); return; }

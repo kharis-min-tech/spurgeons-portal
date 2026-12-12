@@ -22,12 +22,6 @@ import { releaseUnscanned } from './sweep.js';
 import { LONDON, clockTrouble, clockNote } from './clock.js';
 import { prayerInTheWay } from './routes_prayer.js';
 
-/* How long a walk-up keeps a free room. It stops earlier if somebody else
- * is booked to start, and it never runs past 10 at night. */
-const OPEN_PLAN_MINUTES = 60;
-const DAY_OPENS = 8 * 60;
-const DAY_CLOSES = 22 * 60;
-
 const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
 /* A time from the screen, which counts in minutes since midnight. */
@@ -73,6 +67,59 @@ async function roomBySlug(sql, slug) {
  * who is told now can ring the office this morning. One who finds out on
  * Thursday has already told everybody where to meet.
  */
+/* Is that hour already somebody's?
+ *
+ * Ruth, 12 December: "i also made more than 2 people book a room, and it
+ * worked unfortunately, they booked the same room."
+ *
+ * Until now the only thing standing between two groups and one room was the
+ * database's exclusion constraint, and that constraint deliberately ignores an
+ * ask nobody has answered — so a pending ask held nothing. Three people could
+ * ask for Room 2 at seven on the Saturday and all three were told their ask
+ * had gone to the office. Worse, somebody could ask for an hour the office had
+ * already given away and hear nothing about it until the refusal came back
+ * days later.
+ *
+ * So an unanswered ask now holds the hour too. The office can still choose
+ * between two groups — that is what the waiting list is for, and the refusal
+ * says so — but the second person finds out while they are still looking at
+ * the screen, rather than waiting a week to be told no.
+ *
+ * The range is built the same way the generated `period` column builds it, so
+ * this question and the constraint can never disagree. Both ends are already
+ * known good: create refuses to <= from unless the meeting runs past midnight,
+ * and refuses to > from when it does.
+ */
+export async function alreadyTheirs(sql, room, on, from, to, overnight, ignoreId) {
+  const [taken] = await sql`
+    select b.status, b.starts_at, b.ends_at
+      from public.bookings b
+     where b.room_id = ${room.id}
+       and b.status in ('pending', 'booked', 'in-use')
+       and b.id <> ${ignoreId || 0}
+       and b.period && tsrange(
+             ${on}::date + ${from}::time,
+             ${on}::date + ${to}::time
+               + (case when ${overnight === true} then interval '1 day'
+                       else interval '0 day' end),
+             '[)')
+     -- a room somebody has been given is reported before a room somebody has
+     -- merely asked for, because it is the firmer answer of the two
+     order by (b.status = 'pending'), b.starts_at
+     limit 1`;
+  if (!taken) return null;
+
+  const span = String(taken.starts_at).slice(0, 5) + ' to ' + String(taken.ends_at).slice(0, 5);
+  /* Never whose it is. Who meets where is between them and the office, and a
+     refusal is not the place that gets told. */
+  return taken.status === 'pending'
+    ? 'Somebody has already asked for ' + room.name + ' from ' + span + ', and the ' +
+      'office has not answered them yet. Ask the office to put you on the waiting ' +
+      'list for it, or pick another time.'
+    : room.name + ' is already booked from ' + span + '. Pick another time, ' +
+      'or another room.';
+}
+
 export function roomRefusal(room, who) {
   if (!room || room.bookable_by !== 'admins' || isAdmin(who)) return null;
   return room.name + ' is one the church office books itself. ' +
@@ -148,6 +195,11 @@ export async function create(sql, request, who, body, env) {
   const kept = roomRefusal(room, who);
   if (kept) return refuse(kept, 403);
 
+  /* One room, one group. An ask nobody has answered counts, which it did not
+     until 12 December — see alreadyTheirs. */
+  const theirs = await alreadyTheirs(sql, room, on, from, to, overnight, null);
+  if (theirs) return refuse(theirs, 409);
+
   // An admin is the office, so their own booking is approved as it is made —
   // and their name goes on the decision.
   const office = isAdmin(who);
@@ -222,6 +274,9 @@ export async function change(sql, request, who, id, body, env) {
   if (movedTrouble) return refuse(movedTrouble);
 
   let roomId = row.room_id;
+  /* The room it is in, by the name a person would say out loud, so a refusal
+     reads 'Room 2 is already booked' rather than 'r2 is already booked'. */
+  let where = { id: row.room_id, name: row.room_slug };
   if (body.room && String(body.room) !== row.room_slug) {
     const room = await roomBySlug(sql, body.room);
     if (!room || !room.active) return refuse('That is not one of our rooms.');
@@ -229,8 +284,18 @@ export async function change(sql, request, who, id, body, env) {
     const keptRoom = roomRefusal(room, who);
     if (keptRoom) return refuse(keptRoom, 403);
     roomId = room.id;
+    where = { id: room.id, name: room.name || room.slug };
     after.room = room.slug;
+  } else {
+    const [here] = await sql`select name from public.rooms where id = ${row.room_id}`;
+    if (here) where.name = here.name;
   }
+
+  /* Moving a booking into a taken hour is the same thing as booking one, and
+     was the way round the rule for as long as the rule only lived in create. */
+  const moveClash = await alreadyTheirs(sql, where, after.on_date, after.starts_at,
+                                        after.ends_at, row.ends_next_day === true, id);
+  if (moveClash) return refuse(moveClash, 409);
 
   const before = {
     on_date: dayOf(row.on_date), starts_at: row.starts_at.slice(0, 5),
@@ -517,7 +582,7 @@ export async function acceptInvite(sql, request, who, id) {
   return json({ ok: true, booking: await readBack(sql, id, who) });
 }
 
-/* ------------------------------------------------------------- open plan */
+/* ------------------------------------------------- scanning at the door */
 
 /* Walk up to a free room and scan the square on the door.
  *
@@ -525,6 +590,18 @@ export async function acceptInvite(sql, request, who, id) {
  * period released, as long as nobody else has taken the room since. A room
  * nobody holds becomes yours from this minute, for an hour or until the next
  * booking, whichever is sooner. The code is the proof you are at the door.
+ */
+/* Scanning the square by the door.
+ *
+ * This used to be the 'open plan' rule: a free room became yours for an hour
+ * simply because you stood at its door and scanned. Ruth, 12 December, having
+ * found that a person who had booked nothing was recorded as attending:
+ * "they need to book it before they can, even if its empty."
+ *
+ * So a scan no longer makes a booking. It opens one you already have — your
+ * own, one held in your name, or one you were invited onto — and refuses
+ * everything else, an empty room included. An empty room is still the
+ * church's room.
  */
 export async function openPlan(sql, request, who, slug, body, env) {
   await releaseUnscanned(sql, env);
@@ -537,25 +614,21 @@ export async function openPlan(sql, request, who, slug, body, env) {
   const given = String(body.code || '').trim();
   if (!given) {
     return refuse('Point the camera at the square by the door. ' +
-                  'That is how a free room is taken.', 400);
+                  'That is how a booking of yours is opened.', 400);
   }
-  let how = 'code';
   if (looksLikeCard(given)) {
     const card = await cardFor(sql, room.id, given);
     if (!card) {
       return refuse('That card is not in use any more. Ask the office to print another one.', 403);
     }
-    how = 'card';
   } else if (!(await isTheCode(env, room.slug, given))) {
-    return refuse('That code has expired — the screen by the door shows a new one ' +
+    return refuse('That code has expired \u2014 the screen by the door shows a new one ' +
                   'every minute. Point the camera at it again.', 403);
   }
 
   const today = isoDay(new Date());
   const now = minutesNow();
   const nowTime = timeOf(now);
-  if (now < DAY_OPENS) return refuse('The building opens at 8:00.', 409);
-  if (now >= DAY_CLOSES) return refuse('The building is closed for the day.', 409);
 
   const [{ open_early_minutes }] = await sql`
     select coalesce((select value from public.settings where key = 'open_early_minutes'), '5')::int
@@ -568,55 +641,47 @@ export async function openPlan(sql, request, who, slug, body, env) {
       left join public.booking_guests g on g.booking_id = b.id
      where b.room_id = ${room.id}
        and b.on_date = ${today}
-       and b.status in ('booked', 'in-use', 'released')
+       and b.status in ('pending', 'booked', 'in-use', 'released')
        and b.ends_at > ${nowTime}
      group by b.id`;
 
+  const covering = r => minutesOf(r.starts_at) <= now && minutesOf(r.ends_at) > now;
   const mine = rows.filter(r => namedOn(r, who));
+
+  /* Already open, and theirs. Nothing to do but say so. */
   const already = mine.find(r => r.status === 'in-use' && minutesOf(r.starts_at) <= now);
   if (already) return json({ ok: true, booking: await readBack(sql, already.id, who), already: true });
 
+  /* Theirs, answered, and due. This is what a scan is for. */
   const waiting = mine.find(r =>
     (r.status === 'booked' || r.status === 'released') &&
     now >= minutesOf(r.starts_at) - open_early_minutes);
   if (waiting) return checkIn(sql, request, who, waiting.id, body, env);
 
+  /* Theirs, but the office has not answered it. */
+  const myAsk = mine.find(r => r.status === 'pending' && covering(r));
+  if (myAsk) {
+    return refuse('The office has not answered your booking for ' + room.name +
+                  ' yet, so there is nothing to scan into.', 409);
+  }
+
+  /* Somebody else's. Said in the words the Rooms screen already uses, and
+     without saying whose it is. */
+  const asked = rows.find(r => r.status === 'pending' && covering(r));
+  if (asked) {
+    return refuse('Somebody has asked for ' + room.name + ' at this time and the office ' +
+                  'has not answered them yet, so it is not a free room to walk into.', 409);
+  }
   const held = rows.find(r =>
-    (r.status === 'booked' || r.status === 'in-use') &&
-    minutesOf(r.starts_at) <= now && minutesOf(r.ends_at) > now);
+    (r.status === 'booked' || r.status === 'in-use') && covering(r));
   if (held) {
     return refuse(room.name + ' is in use. The square by the door is for the people who have it.', 409);
   }
 
-  const next = rows
-    .filter(r => (r.status === 'booked' || r.status === 'in-use') && minutesOf(r.starts_at) > now)
-    .map(r => minutesOf(r.starts_at))
-    .sort((a, b) => a - b)[0];
-  const endMin = Math.min(now + OPEN_PLAN_MINUTES, next ?? DAY_CLOSES, DAY_CLOSES);
-  if (endMin < now + 15) {
-    return refuse(room.name + ' is booked in a few minutes, so there is not a useful gap.', 409);
-  }
-
-  const made = await sql.begin(async sql => {
-    const [row] = await sql`
-      insert into public.bookings
-        (room_id, on_date, starts_at, ends_at, booked_by, holder, status,
-         approved_by, approved_at, checked_in_at, checked_in_how)
-      values (${room.id}, ${today}, ${nowTime}, ${timeOf(endMin)}, ${who.id},
-              ${who.name}, 'in-use', ${who.id}, now(), now(), ${how})
-      returning id`;
-    await record(sql, {
-      bookingId: row.id, action: 'created', who,
-      note: 'Open plan. The room was free and they scanned the door.',
-    });
-    await record(sql, {
-      bookingId: row.id, action: 'checked-in', who,
-      note: how === 'card' ? 'Printed card.' : 'Scanned the square by the door.',
-    });
-    return row;
-  });
-
-  return json({ ok: true, booking: await readBack(sql, made.id, who), openPlan: true }, 201);
+  /* Nobody's \u2014 and still not yours. */
+  return refuse('Nothing of yours is booked in ' + room.name + ' now. A room has to be booked ' +
+                'before the door will open it, even an empty one. Book it on the Hub and the ' +
+                'code will work.', 409);
 }
 
 /* ----------------------------------------------------------------- history */

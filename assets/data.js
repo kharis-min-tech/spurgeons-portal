@@ -624,15 +624,29 @@ const mine = () => S.user ? BOOKINGS.filter(b => b.by === S.user.name) : [];
 
 function roomState(roomId){
   const b = live().find(x => x.room === roomId && x.from <= S.now && endOf(x) > S.now);
-  if (!b){
-    const next = live().filter(x => x.room === roomId && x.from > S.now).sort((a,c) => a.from - c.from)[0];
-    return { kind:'free', until: next ? next.from : null, next };
-  }
-  return { kind: b.status === 'in-use' ? 'inuse' : 'held', booking:b, until: endOf(b) };
+  if (b) return { kind: b.status === 'in-use' ? 'inuse' : 'held', booking:b, until: endOf(b) };
+
+  /* An hour somebody has asked for and nobody has answered. It is not a free
+     hour — the API refuses a second ask for it — so the room must not say
+     'Free'. Ruth, 12 December: "the room is still saying free or available
+     despite someone using that room."
+
+     Only the office and the person who asked are sent a pending booking at
+     all, so this is the only place it can be seen, and it names no dept to
+     anybody it was not already shown to. */
+  const ask = BOOKINGS.find(x => x.status === 'pending' && x.room === roomId &&
+                                 x.from <= S.now && endOf(x) > S.now);
+  if (ask) return { kind:'asked', booking:ask, until: endOf(ask) };
+
+  const soon = BOOKINGS.filter(x => x.room === roomId && x.from > S.now &&
+      (x.status === 'booked' || x.status === 'in-use' || x.status === 'pending'))
+    .sort((a,c) => a.from - c.from)[0];
+  return { kind:'free', until: soon ? soon.from : null, next: soon };
 }
 function stateLine(st){
   if (st.kind === 'free')  return st.until ? 'Free until ' + hhmm(st.until) : 'Free all day';
   if (st.kind === 'inuse') return 'In use till ' + hhmm(st.until) + ' · ' + st.booking.dept;
+  if (st.kind === 'asked') return 'Asked for till ' + hhmm(st.until) + ' · waiting on the office';
   return 'Busy till ' + hhmm(st.until) + ' · ' + st.booking.dept;
 }
 /* Who a room is normally run by. An admin is the office, so the question does
@@ -645,9 +659,35 @@ function stateLine(st){
    did was turn somebody away before the office had seen the ask. */
 function mayBook(){ return true; }
 
-const clashFor = (roomId, from, to, ignoreId) =>
-  live().find(b => b.room === roomId && b.id !== ignoreId &&
-                   from < endOf(b) && to > b.from);
+/* Is that room already somebody's at that hour, on that day?
+ *
+ * It read `live()` — today's booked and in-use rooms — so it could not see
+ * next Saturday at all, and the one place that called it then threw the answer
+ * away for any day but today. Two people could fill in the same future hour
+ * and neither screen said a word.
+ */
+const clashFor = (roomId, from, to, ignoreId, iso) =>
+  allKnownBookings().find(b =>
+    b.room === roomId && b.id !== ignoreId &&
+    bookingIso(b) === (iso || TODAY_ISO) &&
+    (b.status === 'booked' || b.status === 'in-use') &&
+    from < endOf(b) && to > b.from);
+
+/* And has somebody asked for it and not been answered?
+ *
+ * Kept apart from clashFor, because an ask is not the same as a room somebody
+ * has: the office can still say no to it. But the API refuses a second ask for
+ * the same hour, so the form should say so before the round trip.
+ *
+ * A pending booking only ever reaches the office and the person who made it,
+ * so for everybody else this cannot fire. The API is what actually refuses,
+ * and it always can.
+ */
+const askedFor = (roomId, from, to, ignoreId, iso) =>
+  allKnownBookings().find(b =>
+    b.room === roomId && b.id !== ignoreId && b.status === 'pending' &&
+    bookingIso(b) === (iso || TODAY_ISO) &&
+    from < endOf(b) && to > b.from);
 
 /* ---- who may see whether a room has been scanned ------------------------- */
 /* House rule: whether somebody turned up is between them and the admins. A
@@ -759,6 +799,11 @@ function visibleState(roomId){
   const st = roomState(roomId);
   if (st.kind === 'free') return { kind:'free', until:st.until };
   const detail = canSeeScan(st.booking);
+  /* An ask is only ever sent to the office and to whoever made it, so there
+     is nobody to hide it from here. */
+  if (st.kind === 'asked') {
+    return { kind:'asked', booking: st.booking, until: st.until, mine: detail };
+  }
   return {
     kind: detail ? (st.kind === 'inuse' ? 'inuse' : 'held') : 'taken',
     booking: st.booking, until: st.until, mine: detail
@@ -767,6 +812,7 @@ function visibleState(roomId){
 function visibleLine(vs){
   if (vs.kind === 'free')  return vs.until ? 'Free until ' + hhmm(vs.until) : 'Free all day';
   if (vs.kind === 'inuse') return 'In use till ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
+  if (vs.kind === 'asked') return 'Asked for till ' + hhmm(vs.until) + ' · waiting on the office';
   if (vs.kind === 'held')  return 'Booked till ' + hhmm(vs.until) + ' · ' + vs.booking.dept + ' · not scanned';
   return 'Busy till ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
 }
