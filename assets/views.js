@@ -503,7 +503,7 @@ function viewAdminRooms(){
             ? '<span class="pill held" title="Only the church office may book it">office</span>'
             : '') + '</span></td>' +
         '<td class="tnum" style="text-align:right">' + r.seats + '</td><td class="muted">' + esc(r.facilities) + '</td>' +
-        '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill free">free</span>'
+        '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill roomfree">free</span>'
           : st.kind === 'inuse' ? '<span class="pill inuse">in use</span>' : '<span class="pill booked">booked</span>') +
         '</td>' +
         '<td style="text-align:right;white-space:nowrap">' +
@@ -987,6 +987,13 @@ function filterBarHTML(f, total, shown){
 /* Everything the portal knows about one booking. Any row opens, whatever its
    mark — a scheduled one has as much to say as an absent one. */
 function bookingDetailHTML(b, isToday){
+  /* The room may not be in the building any more. A retired room keeps its
+     bookings — that is the whole reason a room is retired rather than
+     deleted — so this has to open for one, and it used to throw on r.name and
+     take the whole screen down with it. Ruth, 12 December: "when i press the
+     booking im meant to see the details thats why this is there."
+     Her first row read 'hb' rather than 'Hall B', which is roomName falling
+     back to the slug, which is what a missing room looks like. */
   const r = roomById(b.room), k = markFor(b);
   const mins = b.checkInAt != null ? b.checkInAt - b.from : null;
   const who = personByName(b.by);
@@ -996,8 +1003,10 @@ function bookingDetailHTML(b, isToday){
   const req = b.fromRequest ? REQUESTS.find(x => x.id === b.fromRequest) : null;
   return '<div class="regdetail">' +
     '<div class="dtgrid">' +
-      row('Room', esc(r.name) + ' <span class="dim">' + r.seats + ' seats' +
-          (r.facilities && r.facilities !== '—' ? ' · ' + esc(r.facilities) : '') + '</span>') +
+      row('Room', esc(roomName(b.room)) +
+          (r ? ' <span class="dim">' + r.seats + ' seats' +
+               (r.facilities && r.facilities !== '—' ? ' · ' + esc(r.facilities) : '') + '</span>'
+             : ' <span class="dim">no longer one of our rooms</span>')) +
       row('What it is for', esc(b.dept)) +
       row('Day', esc(b.when || longDate(S.regDay || TODAY_ISO))) +
       row('Time', hhmm(b.from) + ' – ' + hhmm(b.to) + ' <span class="dim">' +
@@ -1186,8 +1195,6 @@ function viewRegister(){
       (matched.length > shown.length
         ? '<div class="morebar"><button class="btn ghost sm" id="btn-morereg">Show ' +
           Math.min(PAGE, matched.length - shown.length) + ' more</button></div>' : '') +
-      '<p class="dim">If a group was in the room and the code would not scan, <strong>Mark attended</strong> ' +
-      'puts it right, and the record keeps your name against the decision.</p>' +
     '</div>' +
   '</div>';
 }
@@ -1264,7 +1271,7 @@ function viewSchedule(){
     preview = '<div class="card stack"><div class="serieshead"><span class="eyebrow">Preview</span>' +
       '<span class="spacer"></span>' +
       (clashes ? '<span class="pill gone">' + clashes + ' week' + (clashes === 1 ? '' : 's') + ' clash</span>'
-               : '<span class="pill free">every week is free</span>') + '</div>' +
+               : '<span class="pill roomfree">every week is free</span>') + '</div>' +
       '<div class="plan">' + occ.map(o =>
         '<div class="occ ' + (o.clash ? 'clash' : 'ok') + '"><span class="wk">Week ' + o.week + '</span>' +
         '<b>' + esc(o.date) + '</b><span>' + (o.clash ? esc(o.clash) + ' has it' : hhmm(toMin(f.from)) + '–' + hhmm(toMin(f.to))) +

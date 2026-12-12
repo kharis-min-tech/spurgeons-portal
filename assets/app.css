@@ -91,25 +91,31 @@ a.btn,a.btn:hover{text-decoration:none}
 .pill.held{color:var(--held); border-color:rgba(212,146,10,.35); background:rgba(212,146,10,.1)}
 .pill.gone{color:var(--gone); border-color:rgba(204,41,54,.35); background:rgba(204,41,54,.1)}
 .pill.info{color:var(--brand); border-color:rgba(99,14,212,.3); background:rgba(99,14,212,.08)}
-/* Three colours and no more, and the key under the calendar is the one that
-   says which three. Ruth, 12 December, pointing at it: "make sure all the
-   colours are like this."
+/* What a room is, in a colour. Ruth settled it on 12 December:
 
-       purple  booked — the office has said yes
+       purple  free — you can have it
        amber   waiting for the office — nobody has answered it
-       red     in use now — somebody has scanned in
+       red     booked — the office said yes, and nobody has scanned in
+       green   in use now — somebody is in there
 
-   A free room has no marker at all, and a room given back is grey. Neither is
-   a booking, so neither is one of the three. */
-.pill.booked{color:var(--brand); border-color:rgba(99,14,212,.3); background:rgba(99,14,212,.08)}
-.pill.inuse{color:var(--gone); border-color:rgba(204,41,54,.35); background:rgba(204,41,54,.1)}
+   Green means the room is being used as it should be, which is why it is not
+   the warning colour. A room given back is grey, because it is not a state
+   anybody needs to act on.
+
+   These are room states and nothing else. A register mark — Attended, Late,
+   Absent — is a different question with its own green, amber and red, and is
+   deliberately left alone. */
+.pill.booked{color:var(--gone); border-color:rgba(204,41,54,.35); background:rgba(204,41,54,.1)}
+/* a free room, which is the brand's own purple — the one thing you came to find */
+.pill.roomfree{color:var(--brand); border-color:rgba(99,14,212,.3); background:rgba(99,14,212,.08)}
+.pill.inuse{color:var(--free); border-color:rgba(15,138,79,.35); background:rgba(15,138,79,.1)}
 .pill.flat{color:var(--muted); border-color:var(--line); background:var(--surface-2)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
 .dot.free{background:var(--free); box-shadow:0 0 0 3px rgba(15,138,79,.17)}
-.dot.inuse{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.28)}
+.dot.inuse{background:var(--free); box-shadow:0 0 0 3px rgba(15,138,79,.25)}
 .dot.held{background:var(--held); box-shadow:0 0 0 3px rgba(212,146,10,.17)}
 .dot.gone{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.17)}
-.dot.booked{background:var(--brand); box-shadow:0 0 0 3px rgba(99,14,212,.25)}
+.dot.booked{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.22)}
 label.field{display:flex; flex-direction:column; gap:6px; font-size:.74rem; letter-spacing:0;
   text-transform:none; color:var(--muted); font-weight:500}
 input,select,textarea{font:inherit; font-size:.9rem; font-weight:500; color:var(--text);
@@ -226,9 +232,9 @@ main{min-width:0}
 .slot{display:grid; grid-template-columns:96px minmax(0,1fr); gap:12px; align-items:center}
 .slot .t{font-family:var(--mono); font-size:.8rem; color:var(--dim); font-variant-numeric:tabular-nums}
 .slot .b{border-radius:3px; padding:10px 13px; font-size:.88rem; font-weight:600}
-.slot .b.free{background:var(--surface); border:1px dashed var(--line); color:var(--dim); font-weight:500}
-.slot .b.held{background:rgba(99,14,212,.22); border:1px solid var(--brand); color:var(--text)}
-.slot .b.inuse{background:rgba(204,41,54,.14); border:1px solid rgba(204,41,54,.45); color:var(--gone)}
+.slot .b.free{background:var(--surface); border:1px dashed rgba(99,14,212,.45); color:var(--brand); font-weight:500}
+.slot .b.held{background:rgba(204,41,54,.13); border:1px solid rgba(204,41,54,.45); color:var(--text)}
+.slot .b.inuse{background:rgba(15,138,79,.14); border:1px solid rgba(15,138,79,.45); color:var(--free)}
 
 /* ---------- week ---------- */
 
@@ -308,12 +314,18 @@ main{min-width:0}
   display:grid; place-items:center; padding:20px}
 .modal{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:22px;
   width:100%; max-width:520px; max-height:88vh; overflow:auto; display:flex; flex-direction:column; gap:16px}
-.toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 22px);
-  z-index:60; background:var(--dark); color:#F3EFFA; border:1px solid #ffffff24; border-radius:999px;
-  padding:12px 22px; font-size:.88rem; font-weight:600; box-shadow:var(--shadow-lift);
-  max-width:min(92vw,460px)}
-.toast.bad{border-color:#E8706F; color:#FFC9C7}
-.toast.good{border-color:#5BB98B; color:#B6EBD0}
+/* A line of text telling you what just happened, and nothing more.
+   It was a fat rounded lozenge in bold, with a glowing coloured outline and
+   tinted text — Ruth, 12 December: "less vibe coded, looks too much like AI".
+   Now it is the same small square-ish card as everything else in the Hub,
+   with a bar down one side in the colour of what happened, which is the way
+   a meeting is marked on the calendar. */
+.toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 18px);
+  z-index:60; background:var(--dark); color:#EFEAF7; border:1px solid #ffffff1a; border-radius:4px;
+  padding:9px 14px; font-size:.82rem; font-weight:450; line-height:1.45;
+  box-shadow:var(--shadow); max-width:min(92vw,440px)}
+.toast.bad{box-shadow:inset 3px 0 0 var(--gone), var(--shadow)}
+.toast.good{box-shadow:inset 3px 0 0 var(--free), var(--shadow)}
 
 /* ---- which departments run a room -------------------------------------- */
 .deptpicked{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px}
@@ -422,16 +434,16 @@ main{min-width:0}
   color:var(--brand)}
 .calnone{color:var(--dim); font-size:.8rem; padding:5px 3px}
 .cev{display:flex; flex-direction:column; gap:0; padding:4px 7px; border-radius:3px; min-width:0;
-  background:var(--surface-2); box-shadow:inset 2px 0 0 var(--brand); border:1px solid var(--line-soft)}
+  background:var(--surface-2); box-shadow:inset 2px 0 0 var(--gone); border:1px solid var(--line-soft)}
 .cev.wait{box-shadow:inset 2px 0 0 var(--held); background:rgba(212,146,10,.08)}
-.cev.inuse{box-shadow:inset 2px 0 0 var(--gone); background:rgba(204,41,54,.07)}
-.cev.held{box-shadow:inset 2px 0 0 var(--brand)}
+.cev.inuse{box-shadow:inset 2px 0 0 var(--free); background:rgba(15,138,79,.07)}
+.cev.held{box-shadow:inset 2px 0 0 var(--gone)}
 .cev.gone{box-shadow:inset 2px 0 0 var(--dim); opacity:.72}
 .cev .cvt{display:flex; align-items:baseline; gap:7px; flex-wrap:wrap; white-space:nowrap;
   font-family:var(--mono); font-size:.72rem; font-weight:400; color:var(--dim)}
 .cev .cvt i{font-style:normal; font-size:.68rem; font-weight:500; letter-spacing:0; color:var(--held);
   font-family:var(--body)}
-.cev.inuse .cvt i{color:var(--gone)} .cev.gone .cvt i{color:var(--dim)}
+.cev.inuse .cvt i{color:var(--free)} .cev.gone .cvt i{color:var(--dim)}
 .cev .cvr{display:flex; align-items:baseline; gap:5px; min-width:0}
 .cev b{font-size:.84rem; font-weight:600; white-space:nowrap}
 .cev .cvw{font-size:.8rem; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -707,10 +719,10 @@ main{min-width:0}
 .seg button[aria-pressed="true"]{background:var(--brand); color:#fff; border-radius:999px}
 button.availrow{width:100%; text-align:left; font:inherit; color:var(--text); border:0; cursor:pointer}
 .availrow .when{font-size:.82rem; font-weight:600; white-space:nowrap}
-.availrow .when.isfree{color:var(--free)}
+.availrow .when.isfree{color:var(--brand)}
 .availrow .when.isasked{color:var(--held)}
-.availrow .when.isbooked{color:var(--brand)}
-.availrow .when.isinuse{color:var(--gone)}
+.availrow .when.isbooked{color:var(--gone)}
+.availrow .when.isinuse{color:var(--free)}
 .availrow .go{color:var(--dim); font-size:1.05rem}
 .availrow .btn{pointer-events:auto}
 

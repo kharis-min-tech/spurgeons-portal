@@ -1125,49 +1125,77 @@ ok('and nothing anywhere promises an empty room',
 
 as('Joy Mensah', 'leader', 2);
 
-/* Three colours, and the key under the calendar says which three.
-   Ruth, 12 December, pointing at it: "make sure all the colours are like
-   this." Purple booked, amber waiting for the office, red in use now. */
+/* What a room is, in a colour. Ruth settled it on 12 December:
+   purple free, amber waiting for the office, red booked, green in use now.
+   Green is the room being used as it should be, which is why it is not the
+   warning colour. */
 
-section('Every colour agrees with the key');
-ok('the key itself is purple, amber, red',
-   /\.dot\.booked\{background:var\(--brand\)/.test(CSS) &&
+section('A room says what it is, in a colour');
+ok('free is the brand purple',
+   /\.pill\.roomfree\{color:var\(--brand\)/.test(CSS) &&
+   /\.availrow \.when\.isfree\{color:var\(--brand\)\}/.test(CSS));
+ok('waiting for the office is amber',
    /\.dot\.held\{background:var\(--held\)/.test(CSS) &&
-   /\.dot\.inuse\{background:var\(--gone\)/.test(CSS));
-ok('and there is no fourth status colour',    !/--inuse:/.test(CSS));
-ok('a pill saying booked is the key\u2019s purple',
-   /\.pill\.booked\{color:var\(--brand\)/.test(CSS));
-ok('a pill saying in use is the key\u2019s red',
-   /\.pill\.inuse\{color:var\(--gone\)/.test(CSS));
-ok('a booked slot on a room\u2019s day is purple too',
-   /\.slot \.b\.held\{[^}]*var\(--brand\)/.test(CSS),
-   'it was amber for an hour, which made booked look like waiting');
-ok('a booked meeting on the calendar is purple',
-   /\.cev\.held\{box-shadow:inset 2px 0 0 var\(--brand\)/.test(CSS));
-ok('one waiting for the office is amber',
-   /\.cev\.wait\{box-shadow:inset 2px 0 0 var\(--held\)/.test(CSS));
-ok('one in use is red',
-   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
-ok('a room given back is grey, which is not one of the three',
+   /\.availrow \.when\.isasked\{color:var\(--held\)\}/.test(CSS));
+ok('booked is red',
+   /\.dot\.booked\{background:var\(--gone\)/.test(CSS) &&
+   /\.pill\.booked\{color:var\(--gone\)/.test(CSS) &&
+   /\.availrow \.when\.isbooked\{color:var\(--gone\)\}/.test(CSS));
+ok('in use now is green',
+   /\.dot\.inuse\{background:var\(--free\)/.test(CSS) &&
+   /\.pill\.inuse\{color:var\(--free\)/.test(CSS) &&
+   /\.availrow \.when\.isinuse\{color:var\(--free\)\}/.test(CSS));
+ok('a room\u2019s own day agrees, slot by slot',
+   /\.slot \.b\.free\{[^}]*var\(--brand\)/.test(CSS) &&
+   /\.slot \.b\.held\{[^}]*204,41,54/.test(CSS) &&
+   /\.slot \.b\.inuse\{[^}]*15,138,79/.test(CSS));
+ok('and so does the calendar',
+   /\.cev\.wait\{box-shadow:inset 2px 0 0 var\(--held\)/.test(CSS) &&
+   /\.cev\.held\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS) &&
+   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--free\)/.test(CSS));
+ok('a room given back stays grey',
    /\.cev\.gone\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
-ok('nothing in use is painted with the free green',
-   !/\.(pill|dot|cev)\.inuse\{[^}]*(15,138,79|var\(--free\))/.test(CSS));
+ok('the register\u2019s own marks are left alone',
+   /\.pill\.free\{color:var\(--free\)/.test(CSS),
+   'Attended is still green, which is a different question');
 
 as('Samuel Boateng', 'admin', 9);
-const roomsTable = run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()");
-ok('the rooms table says booked in purple',   /<span class="pill booked">booked<\/span>/.test(roomsTable));
+ok('the rooms table says free in purple',
+   /<span class="pill roomfree">free<\/span>/.test(
+     run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()")));
 as('Joy Mensah', 'leader', 2);
 ok('her own room running now says in use',
    /<span class="pill inuse">in use<\/span>/.test(run("S.page='mine'; viewMine()")));
-const roomsList = run("S.openRoom=null; S.page='rooms'; viewRooms()");
-ok('the rooms list colours a room asked for as waiting',
-   /class="when isasked"/.test(roomsList));
-ok('and a taken one as booked, not as waiting',
-   /class="when isbooked"/.test(roomsList) && !/class="when isheld"/.test(roomsList));
-ok('and the three live in the stylesheet, one each',
-   /\.availrow \.when\.isasked\{color:var\(--held\)\}/.test(CSS) &&
-   /\.availrow \.when\.isbooked\{color:var\(--brand\)\}/.test(CSS) &&
-   /\.availrow \.when\.isinuse\{color:var\(--gone\)\}/.test(CSS));
+
+/* The toast. Ruth: "less vibe coded, looks too much like AI." */
+section('The toast is a line of text, not a lozenge');
+ok('it is not a pill any more',          !/\.toast\{[^}]*border-radius:999px/.test(CSS));
+ok('and it is not shouting',             !/\.toast\{[^}]*font-weight:600/.test(CSS));
+ok('what happened is a bar down one side, as on the calendar',
+   /\.toast\.good\{box-shadow:inset 3px 0 0 var\(--free\)/.test(CSS) &&
+   /\.toast\.bad\{box-shadow:inset 3px 0 0 var\(--gone\)/.test(CSS));
+ok('and the text is no longer tinted',   !/\.toast\.good\{[^}]*color:#B6EBD0/.test(CSS));
+
+/* Opening a booking in the Register. Ruth: "when i press the booking im meant
+   to see the details thats why this is there." It threw on a booking whose
+   room had been retired, and a thrown render changes nothing on the screen. */
+section('A register row opens, even for a room that has gone');
+as('Samuel Boateng', 'admin', 9);
+run("ROOMS = ROOMS.filter(r => r.id !== 'hb')");       // Hall B retired, bookings kept
+let detail = '';
+let threw = '';
+try { detail = run("bookingDetailHTML(BOOKINGS.find(b => b.room === 'hb'), true)"); }
+catch (e) { threw = e.message; }
+ok('it does not throw on a room that is no longer ours', !threw, threw);
+ok('and it still says which room it was',   /hb/.test(detail));
+ok('and says plainly that the room has gone',
+   /no longer one of our rooms/.test(detail));
+ok('the rest of the details are all there',
+   /What it is for/.test(detail) && /Booked by/.test(detail) && /Checked in/.test(detail));
+run("takeBuilding(__fixture)");                        // put Hall B back
+as('Samuel Boateng', 'admin', 9);
+ok('the note about Mark attended is gone from the register',
+   !/puts it right, and the record keeps your name/.test(run("S.page='register'; viewRegister()")));
 
 /* ------------------------------------------------------- and the API's own */
 
