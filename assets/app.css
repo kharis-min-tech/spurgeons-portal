@@ -534,7 +534,8 @@ main{min-width:0}
 .reg{display:flex; flex-direction:column; gap:1px; background:var(--line-soft);
   border:1px solid var(--line-soft); border-radius:var(--r); overflow:hidden}
 .regrow{display:flex; flex-wrap:wrap; gap:11px; align-items:center;
-  background:var(--surface); padding:var(--rowpad) 12px}
+  background:var(--surface); padding:var(--rowpad) 12px; cursor:pointer}
+.regrow .rpick,.regrow .ra .btn{cursor:auto}
 .regrow:hover{background:var(--surface-2)}
 .regrow .rbody>.rt{width:54px; flex:none}
 .regrow .rbody>.rr{flex:1 1 auto; min-width:0}

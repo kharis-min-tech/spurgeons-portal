@@ -1127,8 +1127,15 @@ function viewRegister(){
         const k = markFor(b), running = isToday && b.from <= S.now && b.to > S.now;
         const mins = b.checkInAt != null ? b.checkInAt - b.from : null;
         const open = S.regOpen === b.id, picked = !!S.regSel[b.id];
+        /* The whole row opens it, not only the two buttons inside it. The
+           screen says 'press a booking to open it', and until 12 December
+           pressing the mark, or the space beside it, or anywhere that was
+           not one of those buttons did nothing at all. Ruth: "when i press
+           one of the bookings, its still not working i cant see any
+           details." */
         return '<div class="regrow' + (k === 'absent' ? ' exception' : running ? ' now' : '') +
-          (open ? ' open' : '') + (picked ? ' picked' : '') + '">' +
+          (open ? ' open' : '') + (picked ? ' picked' : '') +
+          '" data-rowopen="' + b.id + '">' +
           '<label class="rpick"><input type="checkbox" data-regsel="' + b.id + '"' +
             (picked ? ' checked' : '') + ' aria-label="Pick this booking"></label>' +
           /* the row itself opens it — any booking, whatever its mark */

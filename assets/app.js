@@ -1619,7 +1619,18 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button');
   if (e.target.id === 'navscrim'){ closeDrawer(); return; }
   if (e.target.dataset && e.target.dataset.backdrop){ closeModal(); return; }
-  if (!t) return;
+  /* Pressing a register row anywhere opens it. There are two buttons inside
+     it that have their own jobs, and a checkbox that picks the row rather
+     than opening it; everything else is the row. */
+  if (!t){
+    const row = e.target.closest('[data-rowopen]');
+    if (row && !e.target.closest('.rpick')){
+      const id = +row.dataset.rowopen;
+      S.regOpen = (S.regOpen === id) ? null : id;
+      render();
+    }
+    return;
+  }
   const d = t.dataset;
 
   if (d.signin){ show('screen-signin'); resetSignin(); $('in-email').focus(); return; }

@@ -1216,6 +1216,21 @@ try {
 ok('nor on a role the portal has never heard of', /Booked by/.test(oddRole), threw);
 run("takeBuilding(__fixture)");                        // put Hall B back
 as('Samuel Boateng', 'admin', 9);
+/* Pressing the row itself. The screen says 'press a booking to open it', and
+   only the two buttons inside the row were ever a target — press the mark, or
+   the space beside it, and nothing happened. The checks could not see it
+   because they called viewRegister with S.regOpen already set, which is the
+   answer rather than the question. */
+const regHTML = run("S.page='register'; S.regDay=TODAY_ISO; S.regOpen=null; viewRegister()");
+ok('every register row is pressable, not just its buttons',
+   /<div class="regrow[^"]*" data-rowopen="\d+">/.test(regHTML));
+ok('and the handler opens the row it was given',
+   /closest\('\[data-rowopen\]'\)/.test(APP_SRC) && /S\.regOpen = \(S\.regOpen === id\)/.test(APP_SRC));
+ok('picking a row with the tick box does not open it',
+   /!e\.target\.closest\('\.rpick'\)/.test(APP_SRC));
+ok('and the row shows it can be pressed',
+   /\.regrow\{[^}]*cursor:pointer/.test(CSS));
+
 ok('the note about Mark attended is gone from the register',
    !/puts it right, and the record keeps your name/.test(run("S.page='register'; viewRegister()")));
 
