@@ -522,7 +522,13 @@ function viewAdminRooms(){
 }
 
 function viewRequests(){
-  const open = openRequests();
+  /* Everything one room has more than one group waiting on, gathered in one
+     place at the top. They are taken out of the lists below so the same ask
+     is not answered twice from two different screens-worth of scrolling. */
+  const clashes = clashingAsks();
+  const inClash = {};
+  clashes.forEach(g => g.items.forEach(i => { inClash[i.kind + ':' + i.id] = true; }));
+  const open = openRequests().filter(q => !inClash['request:' + q.id]);
   const waitlist = REQUESTS.filter(q => q.status === 'waiting');
   const done = REQUESTS.filter(q => q.status === 'approved' || q.status === 'declined');
   /* Every ask waiting on the office, including the ones for today.
@@ -531,7 +537,7 @@ function viewRequests(){
      "i also didnt see anything on admins section." Soonest first, because
      today's is the one somebody is waiting on. */
   const pendingAll = allKnownBookings()
-    .filter(b => b.status === 'pending')
+    .filter(b => b.status === 'pending' && !inClash['booking:' + b.id])
     .sort((a, b) => (bookingIso(a) === bookingIso(b)
       ? a.from - b.from
       : (bookingIso(a) < bookingIso(b) ? -1 : 1)));
@@ -563,6 +569,42 @@ function viewRequests(){
 
   return '<div class="stack"><div class="band"><h1>Approvals</h1>' +
     '<p class="sub">Nothing holds a room until you say yes.</p></div>' +
+
+    /* One room, more than one group waiting on it. */
+    (clashes.length
+      ? '<div class="card stack clashcard">' +
+        '<div class="row"><span class="eyebrow">Same room, same hour</span>' +
+        '<span class="spacer"></span><span class="pill held">' + clashes.length +
+        ' to settle</span></div>' +
+        '<p class="muted">More than one group is waiting on each of these. Giving it to one ' +
+        'refuses the rest, so they are kept together rather than spread down the screen.</p>' +
+        clashes.map(g => '<div class="clashgroup">' +
+          '<div class="reqhead"><b>' + esc(roomName(g.room)) + '</b>' +
+            '<span class="chip">' + esc(g.when || longDate(g.on)) + '</span>' +
+            '<span class="chip">' + hhmm(g.from) + '\u2013' + hhmm(g.to) + '</span>' +
+            '<span class="spacer"></span><span class="dim">' + g.items.length +
+            ' groups asking</span></div>' +
+        g.items.map(i => '<div class="clashone">' +
+          '<div class="reqhead"><b>' + esc(i.by || 'Somebody') + '</b>' +
+            '<span class="chip">' + esc(i.dept) + '</span>' +
+            '<span class="chip">' + hhmm(i.from) + '\u2013' + hhmm(i.to) + '</span>' +
+            '<span class="dim">' + (i.kind === 'request' ? 'asked in words' : 'asked for the room') +
+            '</span></div>' +
+          (i.detail ? '<p class="reqdetail">\u201C' + esc(i.detail) + '\u201D</p>' : '') +
+          (i.holder ? '<p class="dim">Running it: ' + esc(i.holder) + '</p>' : '') +
+          (i.kind === 'request'
+            ? '<label class="field">A note back to them, if you want one' +
+                '<input class="reqnote" data-note="' + i.id + '" maxlength="200" autocomplete="off"></label>' +
+              '<div class="row"><button class="btn" data-rule="approved:' + i.id + '">Give it to them</button>' +
+                '<button class="btn ghost sm" data-rule="waiting:' + i.id + '">Waiting list</button>' +
+                '<button class="btn danger sm" data-rule="declined:' + i.id + '">Decline</button></div>'
+            : '<label class="field">A note back to them, if you want one' +
+                '<input class="reqnote" data-bookingnote="' + i.id + '" maxlength="200" autocomplete="off"></label>' +
+              '<div class="row"><button class="btn" data-approvelater="' + i.id + '">Give it to them</button>' +
+                '<button class="btn danger sm" data-declinelater="' + i.id + '">Decline</button></div>') +
+        '</div>').join('') +        '</div>').join('') +
+      '</div>'
+      : '') +
     (open.length
       ? '<div class="card stack"><span class="eyebrow">Waiting on you · ' + open.length + '</span>' +
         open.map(card).join('') + '</div>'
@@ -609,7 +651,7 @@ function viewRequests(){
         (q.ruledBy ? '<br><span class="dim">' + esc(q.ruledBy) + '</span>' : '') + '</td></tr>').join('') +
       '</tbody></table></div></div>' : '') +
 
-    '<div class="note">Whatever you write in the note reaches them word for word.</div></div>';
+    '</div>';
 }
 
 /* One room, filling the screen: what you leave on a tablet by the door. */
@@ -665,9 +707,7 @@ function viewCodes(){
         [5,10,15,20,30].map(m => '<option value="' + m + '"' + (m === S.graceMin ? ' selected' : '') + '>' +
         m + ' minutes after the start</option>').join('') + '</select>' +
       '<span class="dim">applies to every room, and to the countdowns running now</span></div></div>' +
-    '<div class="card stack"><span class="eyebrow">How long things are kept</span>' +
-      '<p class="muted">An answered request is the conversation that led to a booking. The ' +
-      'register is what the building actually did, which is why it is kept far longer.</p>' +
+    '<div class="card stack"><span class="eyebrow">How long data is kept</span>' +
       '<div class="row">' +
         '<label class="field">An answered request' +
           '<input id="f-keep-request" type="number" min="1" max="365" step="1" ' +
@@ -676,15 +716,7 @@ function viewCodes(){
           '<input id="f-keep-register" type="number" min="30" max="3650" step="1" ' +
           'value="' + (S.registerKeepDays || 400) + '"></label>' +
       '</div>' +
-      '<p class="dim">In days. Anything older is deleted by the nightly tidy \u2014 and the ' +
-      'register export will not reach back further than this either.</p>' +
       '<button class="btn" id="btn-keep" style="align-self:flex-start">Save how long</button>' +
-    '</div>' +
-    '<div class="card stack"><span class="eyebrow">The sample day</span>' +
-      '<p class="muted">Everything you book, approve, change or delete is kept in this browser, so ' +
-      'refreshing the page does not throw it away. This puts the building back the way it was ' +
-      'delivered.</p>' +
-      '<button class="btn ghost" id="btn-reset" style="align-self:flex-start">Start the sample day again</button>' +
     '</div>' +
     '</div>';
 }

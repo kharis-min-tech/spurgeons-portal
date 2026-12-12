@@ -689,6 +689,55 @@ const askedFor = (roomId, from, to, ignoreId, iso) =>
     bookingIso(b) === (iso || TODAY_ISO) &&
     from < endOf(b) && to > b.from);
 
+/* Everything the office has not answered yet, bookings and requests alike,
+   in one shape so they can be compared with each other. */
+function waitingAsks(){
+  const out = [];
+  allKnownBookings().forEach(b => {
+    if (b.status !== 'pending') return;
+    out.push({ kind:'booking', id:b.id, room:b.room, on:bookingIso(b), when:b.when,
+               from:b.from, to:endOf(b), dept:b.dept, by:b.by, holder:b.holder, detail:'' });
+  });
+  REQUESTS.forEach(q => {
+    if (q.status !== 'processing') return;
+    out.push({ kind:'request', id:q.id, room:q.room, on:(q.on || isoFromLabel(q.when)), when:q.when,
+               from:q.from, to:q.to, dept:q.dept, by:q.by, holder:q.holder, detail:q.detail || '' });
+  });
+  return out;
+}
+
+/* Two or more groups waiting on the same room at the same hour.
+ *
+ * Ruth, 12 December: "put a section in place in the approvals section if two
+ * or more people booked the same room, its in one section, so i dont need to
+ * go and chase for it."
+ *
+ * Asking for a room somebody has already asked for is refused now, so a clash
+ * between two bookings only happens for rows made before that rule. A request
+ * is words rather than a slot, and two people may still send one for the same
+ * Saturday — which is exactly the case the office has to decide, and the case
+ * that was scattered down the screen until now.
+ *
+ * A request with no room is left out: 'the room behind the stage' cannot be
+ * compared with anything until the office says which room it means.
+ */
+function clashingAsks(){
+  const groups = [];
+  waitingAsks().filter(a => a.room).forEach(a => {
+    const g = groups.find(x => x.room === a.room && x.on === a.on &&
+                               x.items.some(i => a.from < i.to && a.to > i.from));
+    if (g){
+      g.items.push(a);
+      g.from = Math.min(g.from, a.from);
+      g.to = Math.max(g.to, a.to);
+    } else {
+      groups.push({ room:a.room, on:a.on, when:a.when, from:a.from, to:a.to, items:[a] });
+    }
+  });
+  return groups.filter(g => g.items.length > 1)
+    .sort((a, b) => (a.on === b.on ? a.from - b.from : (a.on < b.on ? -1 : 1)));
+}
+
 /* ---- who may see whether a room has been scanned ------------------------- */
 /* House rule: whether somebody turned up is between them and the admins. A
    group leader sees the scan state of their own bookings and nobody else's.

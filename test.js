@@ -1234,6 +1234,69 @@ ok('and the row shows it can be pressed',
 ok('the note about Mark attended is gone from the register',
    !/puts it right, and the record keeps your name/.test(run("S.page='register'; viewRegister()")));
 
+/* Everything one room has more than one group waiting on, in one place.
+   Ruth, 12 December: "put a section in place in the approvals section if two
+   or more people booked the same room, its in one section, so i dont need to
+   go and chase for it." */
+
+section('Same room, same hour, kept together');
+as('Samuel Boateng', 'admin', 9);
+/* Two more asks on Room 2 at the hour Joy already has pending (booking 6,
+   day(4) 10:00-11:00): one a booking, one a request in words. */
+run("LATER.push({ id:60, on:" + JSON.stringify(day(4)) + ", when:longDate(" + JSON.stringify(day(4)) +
+    "), room:'r2', from:630, to:700, dept:'Drama', status:'pending', by:'Daniel Okoro', holder:null, mine:false })");
+run("REQUESTS.push({ id:61, on:" + JSON.stringify(day(4)) + ", when:longDate(" + JSON.stringify(day(4)) +
+    "), room:'r2', typedRoom:'', from:600, to:720, dept:'Music', by:'Mary Thompson', holder:null," +
+    " detail:'Choir practice before the Sunday.', status:'processing', note:'', ruledBy:null, bookingId:null })");
+const groups = run('clashingAsks()');
+ok('a room two groups want is one group of asks',  groups.length === 1);
+ok('and all three are in it',                      groups[0].items.length === 3,
+   'Joy\u2019s booking, Daniel\u2019s booking and Mary\u2019s request');
+ok('a booking and a request sit together',
+   groups[0].items.some(i => i.kind === 'booking') && groups[0].items.some(i => i.kind === 'request'));
+ok('the hour covers all of them',                  groups[0].from === 600 && groups[0].to === 720);
+
+const appr = run("S.page='requests'; viewRequests()");
+ok('Approvals puts them in a section of their own',  /class="card stack clashcard"/.test(appr));
+ok('it says what the trouble is',                    /Same room, same hour/.test(appr));
+ok('and names the room once, not three times',
+   (appr.match(/clashgroup/g) || []).length === 1);
+ok('each group waiting can be answered there',
+   /data-rule="approved:61"/.test(appr) && /data-approvelater="60"/.test(appr) &&
+   /data-approvelater="6"/.test(appr));
+ok('and each has somewhere to write back',
+   /data-note="61"/.test(appr) && /data-bookingnote="60"/.test(appr));
+ok('they are not also left further down the screen',
+   (appr.match(/data-approvelater="60"/g) || []).length === 1 &&
+   (appr.match(/data-rule="approved:61"/g) || []).length === 1,
+   'so the same ask is not answered twice');
+ok('a request with no room of its own is left out of it',
+   run("clashingAsks().every(g => g.items.every(i => !!i.room))"),
+   'the office has to say which room it means first');
+
+run('takeBuilding(__fixture)');
+as('Samuel Boateng', 'admin', 9);
+ok('and with nothing clashing the section is not there',
+   !/clashcard/.test(run("S.page='requests'; viewRequests()")));
+
+/* Things Ruth asked to go, and one to ask first. */
+section('Taken off the screen, and one asked twice');
+ok('the note about reaching them word for word is gone',
+   !/reaches them word for word/.test(run("S.page='requests'; viewRequests()")));
+const cfg = run("S.openCode=null; S.page='codes'; viewCodes()");
+ok('the sample day card is gone',          !/sample day/i.test(cfg));
+ok('and nothing starts it again',          !/btn-reset/.test(cfg) && !/btn-reset/.test(APP_SRC));
+ok('how long data is kept, and no more',
+   /How long data is kept/.test(cfg) &&
+   !/conversation that led to a booking/.test(cfg) &&
+   !/nightly tidy/.test(cfg));
+ok('saving how long asks first',
+   /btn-dokeep/.test(APP_SRC) && /Save how long things are kept\?/.test(APP_SRC));
+ok('and warns when the answer is shorter than it is now',
+   /That is shorter than it is now/.test(APP_SRC));
+ok('nothing saves until the second press',
+   /case 'btn-dokeep'[\s\S]{0,400}saveKeeping/.test(APP_SRC));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

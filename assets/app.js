@@ -1866,27 +1866,37 @@ document.addEventListener('click', e => {
     case 'btn-typecode': typeCode(); break;
     case 'btn-saveconfig': saveConfig(); break;
     case 'btn-printcodes': printCodes(null); break;
-    case 'btn-keep': saveKeeping({
-        request_keep_days: +($('f-keep-request') || {}).value,
-        register_keep_days: +($('f-keep-register') || {}).value,
-      }, 'Saved. The church keeps an answered request for ' +
-         (+$('f-keep-request').value) + ' days and the register for ' +
-         (+$('f-keep-register').value) + '.'); break;
+    /* How long the church keeps its own records is not a thing to change by
+       mistake: shortening it deletes what is already past that age on the
+       next nightly tidy, and nothing brings it back. Ruth, 12 December:
+       "before the person saves put an are you sure button." */
+    case 'btn-keep': {
+      const askFor = +($('f-keep-request') || {}).value;
+      const regFor = +($('f-keep-register') || {}).value;
+      const days = n => n + (n === 1 ? ' day' : ' days');
+      const shorter = (askFor < (S.requestKeepDays || 14)) || (regFor < (S.registerKeepDays || 400));
+      openModal('<h2>Save how long things are kept?</h2>' +
+        '<p class="muted">An answered request will be kept for <b>' + days(askFor) +
+        '</b>, and the register for <b>' + days(regFor) + '</b>.</p>' +
+        (shorter
+          ? '<div class="note bad"><strong>That is shorter than it is now.</strong> ' +
+            'Anything already older than that is deleted on the next nightly tidy, ' +
+            'and it cannot be brought back.</div>'
+          : '') +
+        '<div class="row"><button class="btn" id="btn-dokeep">Yes, save it</button>' +
+        '<button class="btn ghost" data-closemodal="1">Leave it as it is</button></div>');
+      break;
+    }
+    case 'btn-dokeep': {
+      const askFor = +($('f-keep-request') || {}).value;
+      const regFor = +($('f-keep-register') || {}).value;
+      closeModal();
+      saveKeeping({ request_keep_days: askFor, register_keep_days: regFor },
+        'Saved. The church keeps an answered request for ' + askFor +
+        ' days and the register for ' + regFor + '.');
+      break;
+    }
     case 'btn-addroom': addRoomModal(); break;
-    case 'btn-reset':
-      openModal('<h2>Start the sample day again?</h2>' +
-        '<p class="muted">Every booking, request, plan and room goes back to the way the portal ' +
-        'was delivered, and anything you have changed since is lost. It cannot be undone.</p>' +
-        '<div class="row"><button class="btn danger" id="btn-doreset">Start again</button>' +
-        '<button class="btn ghost" data-closemodal="1">Keep what I have</button></div>');
-      break;
-    case 'btn-doreset':
-      // Nothing to forget any more: the building is the church's, not this
-      // browser's. Signing out and back in is what starts again.
-      API.signOut();
-      location.hash = '';
-      location.reload();
-      break;
     case 'btn-saveroom': {
       const name = ($('n-name').value || '').trim();
       if (!name){ toast('Give the room a name.', 'bad'); return; }
