@@ -73,7 +73,7 @@ test('the Hub tries the Kharis door before offering it', async t => {
     try {
       const door = await authorizeOpens(env, { force: true });
       assert.equal(door.open, false, 'a soft 404 is a shut door');
-      assert.match(door.why, /not there/);
+      assert.match(door.why, /not accepting sign-ins/);
     } finally { stop(); }
   });
 
@@ -124,7 +124,7 @@ test('the Hub tries the Kharis door before offering it', async t => {
       const shut = await (await ready(full)).json();
       assert.equal(shut.configured, true, 'THE CHURCH STILL HAS IKHARIS');
       assert.equal(shut.ikharis, false, 'it just is not answering today');
-      assert.match(shut.why, /not there/);
+      assert.match(shut.why, /not accepting sign-ins/);
     } finally { stop(); }
 
     const none = await (await ready({})).json();

@@ -153,8 +153,15 @@ export async function authorizeOpens(env, { force = false } = {}) {
         answer = { open: false, why: `The Kharis sign-in page answered ${res.status}.` };
       } else {
         const body = await res.text();
+        /* A route that exists and renders 'not found' is not a missing page:
+           it is the page refusing the request. On 14 December iKharis's
+           /oauth/authorize answered 405 to a POST — so it is deployed — while
+           rendering Next.js not-found on a GET, which is what a page does
+           when it cannot find the OAuth client it was asked about. Saying
+           'the page is not there' sent the church looking for the wrong
+           thing, so it says what is actually known instead. */
         answer = SHUT_DOOR.test(body)
-          ? { open: false, why: 'The Kharis sign-in page is not there.' }
+          ? { open: false, why: 'Kharis is not accepting sign-ins from the Hub just now.' }
           : { open: true };
       }
     }
