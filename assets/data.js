@@ -44,6 +44,9 @@ const S = {
   prayLimit: 40,
   calDay: null,            // which week the calendar is showing (null = this one)
   regOpen: null,           // the booking whose details are open
+  openPerson: null,        // whose entry is open on the People screen
+  peopleFind: '',          // what is typed in the find box there
+  addingPerson: false,     // the 'somebody new' form is showing
   regSel: {},              // the bookings an admin has picked
   mailLimit: 15,
   logKind: 'all',          // which part of the record the logs screen is showing
@@ -129,6 +132,21 @@ const roomById = id => ROOMS.find(r => r.id === id);
  * So nothing reads `.name` off a room it has not checked. Anything showing a
  * room's name comes through here, and a room that has gone shows what it was
  * called, which is better than a blank and far better than a dead screen. */
+/* An id is a number here, whatever the wire said.
+ *
+ * The database's ids are bigint, and a bigint arrives from the driver as a
+ * string. The API turns them back into numbers now, but a Hub page can be
+ * open against a Worker that has not been deployed yet, and every screen
+ * compares ids with ===. "77" never equals 77, nothing throws, and a row
+ * simply never opens — which is what Ruth was looking at for an afternoon.
+ * One line here means it can never matter again.
+ */
+function numberId(row){
+  if (!row || row.id == null) return row;
+  const n = Number(row.id);
+  return Number.isFinite(n) ? Object.assign({}, row, { id: n }) : row;
+}
+
 function roomName(id){
   const r = roomById(id);
   if (r) return r.name;
@@ -1191,9 +1209,9 @@ function takeBuilding(state){
   ROOMS       = state.rooms || [];
   DEPARTMENTS = state.departments || [];
   BRANCHES    = state.branches || [];
-  PEOPLE      = state.people || [];
+  PEOPLE      = (state.people || []).map(numberId);
   REQUESTS    = (state.requests || []).map(q =>
-                  Object.assign({}, q, { when: longDate(q.on) }));
+                  Object.assign({}, numberId(q), { when: longDate(q.on) }));
   SERIES      = (state.recurring || []).map(s => ({
     id: s.id, room: s.room, dept: s.dept || '',
     weekday: WEEKDAYS[(Number(s.weekday) || 1) - 1] || String(s.weekday),
@@ -1201,12 +1219,12 @@ function takeBuilding(state){
     to: typeof s.to === 'number' ? s.to : toMin(s.to),
     startDate: s.startDate, weeks: s.weeks, by: s.by,
   }));
-  PRAYER      = state.prayer || [];
+  PRAYER      = (state.prayer || []).map(numberId);
   PRAYER_EVER = state.prayerEver || null;
   PRAYER_READY = state.prayerReady !== false;
 
   const all = (state.bookings || []).map(b =>
-                Object.assign({}, b, { when: longDate(b.on) }));
+                Object.assign({}, numberId(b), { when: longDate(b.on) }));
   // A cancelled week stays on its plan. It does not go back on the calendar.
   const standing = all.filter(b => b.status !== 'cancelled');
   BOOKINGS = standing.filter(b => b.on === TODAY_ISO);

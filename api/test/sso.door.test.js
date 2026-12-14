@@ -1,0 +1,121 @@
+/* One button that goes nowhere is a locked door.
+ *
+ * Ruth, 14 December: "tried to sign in through kharis — not functioning."
+ *
+ * iKharis was set up correctly and healthy in every part the Hub could check
+ * — discovery, token, userinfo, signing keys. The one thing it did not have
+ * was the page a person actually signs in on: its own discovery pointed at
+ * /oauth/authorize, and that answered 200 with a Next.js "This page could not
+ * be found" inside it. So the Hub offered one button, the button led to a
+ * dead end, and nothing anywhere said so.
+ *
+ * sso.js already said what should happen — "the church should not be shut out
+ * of its own room booking because another system is having a bad morning" —
+ * but it only ever checked that iKharis was configured. These check that it
+ * tries the door.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { authorizeOpens } from '../src/sso.js';
+
+const ISSUER = 'https://ikharis.test/api/oauth';
+
+const DISCOVERY = {
+  issuer: ISSUER,
+  authorization_endpoint: 'https://ikharis.test/oauth/authorize',
+  token_endpoint: ISSUER + '/token',
+  userinfo_endpoint: ISSUER + '/userinfo',
+  jwks_uri: ISSUER + '/jwks',
+};
+
+/* A stand-in for the internet. Each case says what the authorize page does. */
+function pretendIKharis(authorize) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('.well-known/openid-configuration')) {
+      return new Response(JSON.stringify(DISCOVERY), { status: 200 });
+    }
+    if (u.startsWith(DISCOVERY.authorization_endpoint)) return authorize(u, opts);
+    return new Response('no', { status: 404 });
+  };
+  return () => { globalThis.fetch = real; };
+}
+
+const env = { IKHARIS_ISSUER: ISSUER, IKHARIS_CLIENT_ID: 'kc_test' };
+
+test('the Hub tries the Kharis door before offering it', async t => {
+  await t.test('a sign-in page that loads is an open door', async () => {
+    const stop = pretendIKharis(() =>
+      new Response('<html><title>iKharis</title><form>Sign in</form></html>', { status: 200 }));
+    try {
+      const door = await authorizeOpens(env, { force: true });
+      assert.equal(door.open, true);
+    } finally { stop(); }
+  });
+
+  await t.test('a redirect is an open door too', async () => {
+    const stop = pretendIKharis(() =>
+      new Response(null, { status: 302, headers: { location: 'https://ikharis.test/login' } }));
+    try {
+      assert.equal((await authorizeOpens(env, { force: true })).open, true,
+        'sending somebody somewhere is a working door');
+    } finally { stop(); }
+  });
+
+  await t.test('THE ONE RUTH HIT: a 200 that is really a 404', async () => {
+    const stop = pretendIKharis(() => new Response(
+      '<!DOCTYPE html><html><head><title>iKharis</title></head><body>' +
+      '<h1>404</h1><h2>This page could not be found.</h2></body></html>',
+      { status: 200, headers: { 'content-type': 'text/html' } }));
+    try {
+      const door = await authorizeOpens(env, { force: true });
+      assert.equal(door.open, false, 'a soft 404 is a shut door');
+      assert.match(door.why, /not there/);
+    } finally { stop(); }
+  });
+
+  await t.test('an honest 404 is a shut door', async () => {
+    const stop = pretendIKharis(() => new Response('nope', { status: 404 }));
+    try {
+      const door = await authorizeOpens(env, { force: true });
+      assert.equal(door.open, false);
+      assert.match(door.why, /404/);
+    } finally { stop(); }
+  });
+
+  await t.test('so is iKharis falling over', async () => {
+    const stop = pretendIKharis(() => new Response('sorry', { status: 503 }));
+    try {
+      assert.equal((await authorizeOpens(env, { force: true })).open, false);
+    } finally { stop(); }
+  });
+
+  await t.test('and so is not being able to reach it at all', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    try {
+      const door = await authorizeOpens(env, { force: true });
+      assert.equal(door.open, false);
+      assert.match(door.why, /could not be reached/);
+    } finally { globalThis.fetch = real; }
+  });
+
+  await t.test('with no iKharis set up at all, there is no door to try', async () => {
+    const door = await authorizeOpens({}, { force: true });
+    assert.equal(door.open, false);
+    assert.match(door.why, /not set up/);
+  });
+
+  await t.test('the answer is kept for a few minutes, not asked every time', async () => {
+    let asked = 0;
+    const stop = pretendIKharis(() => { asked++; return new Response('<form>Sign in</form>', { status: 200 }); });
+    try {
+      await authorizeOpens(env, { force: true });
+      await authorizeOpens(env);
+      await authorizeOpens(env);
+      assert.equal(asked, 1, 'a sign-in screen must not hammer iKharis');
+    } finally { stop(); }
+  });
+});

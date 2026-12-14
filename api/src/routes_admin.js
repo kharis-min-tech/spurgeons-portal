@@ -13,6 +13,7 @@ import { record } from './record.js';
 import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
 import { isAdmin, roomFor } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
+import { tellTheirRole } from './notify.js';
 
 const isOwner = who => who?.role === 'owner';
 
@@ -209,7 +210,7 @@ export async function removeRoomPhoto(sql, request, who, slug, key, env) {
 
 /* ------------------------------------------------------------------- people */
 
-export async function addPerson(sql, request, who, body) {
+export async function addPerson(sql, request, who, body, env) {
   const no = office(who, 'add somebody'); if (no) return no;
 
   const name = String(body.name || '').trim();
@@ -231,12 +232,19 @@ export async function addPerson(sql, request, who, body) {
     returning id, name, email, role, signs_in`;
 
 
+  // Somebody added straight into the office is told the same thing somebody
+  // promoted into it is told. One rule, whichever way they arrived.
+  let told = null;
+  if (made.role === 'admin' || made.role === 'owner') {
+    told = await tellTheirRole(sql, env, made.id, null);
+  }
+
   return json({ ok: true, person: {
     id: made.id, name: made.name, email: made.email, role: made.role, signsIn: made.signs_in,
-  } }, 201);
+  }, ...(told ? { emailed: told.sent === true } : {}) }, 201);
 }
 
-export async function editPerson(sql, request, who, id, body) {
+export async function editPerson(sql, request, who, id, body, env) {
   const no = office(who, 'change somebody'); if (no) return no;
 
   const [person] = await sql`select * from public.people where id = ${id}`;
@@ -302,11 +310,18 @@ export async function editPerson(sql, request, who, id, body) {
            (password_hash is not null) as has_password
       from public.people where id = ${id}`;
 
+  /* Told what they may do now, after the change is safely made and never as
+     part of it. Being given the office's screens is the difference between
+     asking for a room and deciding who gets one, and somebody should not
+     find that out by noticing new buttons. */
+  let told = null;
+  if (wantsRole) told = await tellTheirRole(sql, env, id, person.role);
+
   return json({ ok: true, person: {
     id: after.id, name: after.name, email: after.email, role: after.role,
     signsIn: after.signs_in, barred: after.barred_at != null,
     hasPassword: after.has_password,
-  } });
+  }, ...(told ? { emailed: told.sent === true } : {}) });
 }
 
 /* Setting a password. Your own, always. Somebody else's, only an Owner — and

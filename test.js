@@ -147,7 +147,19 @@ const BUILDING = {
       status: 'processing', note: '', ruledBy: null, bookingId: null },
   ],
   recurring: [],
-  people: [],
+  /* The office is sent the directory and nobody else is. It was empty here,
+     which is part of why nothing ever noticed that the People screen did not
+     exist at all. */
+  people: [
+    { id: 1, name: 'Ruth Hilary', email: 'tech@kharis.org', role: 'owner',
+      signsIn: true, barred: false, hasPassword: true },
+    { id: 9, name: 'Samuel Boateng', email: 'samuel@kharis.org', role: 'admin',
+      signsIn: true, barred: false, hasPassword: true },
+    { id: 2, name: 'Joy Mensah', email: 'joy@kharis.org', role: 'leader',
+      signsIn: true, barred: false, hasPassword: false },
+    { id: 8, name: 'Esther Nwosu', email: 'esther@kharis.org', role: 'member',
+      signsIn: false, barred: false, hasPassword: false },
+  ],
   /* Coming in to pray, as shape.js hands it over. Joy's own comes with the
      name, the contact and the focus on it; somebody else's comes with all
      three already taken off, because the API took them off. */
@@ -1296,6 +1308,131 @@ ok('and warns when the answer is shorter than it is now',
    /That is shorter than it is now/.test(APP_SRC));
 ok('nothing saves until the second press',
    /case 'btn-dokeep'[\s\S]{0,400}saveKeeping/.test(APP_SRC));
+
+/* An id is a number, whatever the wire said.
+ *
+ * The database's ids are bigint, and a bigint arrives from the driver as a
+ * string. For weeks the API sent "77" where every screen compares with ===,
+ * so a row was never found: pressing a booking in the Register did nothing,
+ * approving a room from Approvals did nothing, and nothing threw.
+ *
+ * These checks could not have caught it. The sample building below this line
+ * is written in JavaScript, with real numbers in it, so === always matched.
+ * This one builds a day the way the wire really sent it. */
+
+section('An id is a number, whatever the wire said');
+const wire = JSON.parse(JSON.stringify(BUILDING));
+wire.bookings.forEach(b => { b.id = String(b.id); });
+wire.requests.forEach(q => { q.id = String(q.id); });
+// the sample building keeps no directory, so give it one the wire's way
+wire.people = [{ id: '9', name: 'Samuel Boateng', email: 's@kharis.org', role: 'admin' }];
+ctx.__wire = wire;
+run('takeBuilding(__wire)');
+as('Samuel Boateng', 'admin', 9);
+ok('a booking that came as a string is held as a number',
+   run('typeof BOOKINGS[0].id') === 'number');
+ok('and so is a request',                 run('typeof REQUESTS[0].id') === 'number');
+ok('and a person',                        run('typeof PEOPLE[0].id') === 'number');
+ok('a row opens when it is pressed',
+   /regdetail/.test(run("S.regDay=TODAY_ISO; S.page='register'; S.regOpen=BOOKINGS[0].id; viewRegister()")),
+   'with the id a string this found nothing and opened nothing');
+ok('and the office can answer what is waiting',
+   run("!!allKnownBookings().find(x => x.id === +LATER.filter(b=>b.status==='pending')[0].id)"));
+run('takeBuilding(__fixture)');
+as('Joy Mensah', 'leader', 2);
+
+/* Pressing a section and not going there.
+   Ruth, 12 December: "at times i click on sections like scheduled booking but
+   it dosent take me there i either need to refresh my page or click multiple
+   times."
+
+   Two faults, one on top of the other. viewSchedule had
+   `const roomName = roomName(sr.room)` — a const that calls itself, so the
+   local name shadows the function and the call lands in the temporal dead
+   zone. The screen therefore threw the moment there was one plan to list and
+   was perfect while there were none, which is what made it look occasional.
+
+   And render paints the menu before the view, so a view that threw left the
+   new page highlighted above the old page, with nothing said. */
+
+section('A section opens when it is pressed');
+as('Samuel Boateng', 'admin', 9);
+run("SERIES = [{ id:1, room:'r5', dept:'Youth', weekday:'Tuesday', from:1080, to:1200," +
+    " startDate:" + JSON.stringify(day(3)) + ", weeks:6, by:'Samuel Boateng' }]");
+let planHTML = '', planThrew = '';
+try { planHTML = run("S.page='schedule'; viewSchedule()"); }
+catch (e) { planThrew = e.message; }
+ok('the scheduled plans screen opens with a plan on it', !planThrew, planThrew);
+ok('and the plan says which room it is in',  /Room 5/.test(planHTML));
+ok('and it still opens with no plans at all',
+   !!run("SERIES = []; viewSchedule().length"));
+ok('no const in the portal calls itself',
+   !/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*\1\s*\(/.test(
+     fs.readFileSync(path.join(dir, 'views.js'), 'utf8')
+       .replace(/\/\*[\s\S]*?\*\//g, '')) &&
+   !/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*\1\s*\(/.test(
+     fs.readFileSync(path.join(dir, 'app.js'), 'utf8')
+       .replace(/\/\*[\s\S]*?\*\//g, '')),
+   'the comments explaining it do not count');
+ok('a screen that will not build says so instead of leaving the last one',
+   /That screen would not open/.test(APP_SRC) &&
+   /try \{[\s\S]{0,200}dayViewHTML\(S\.openRoom\)/.test(APP_SRC));
+ok('and the menu is not left pointing somewhere the view is not',
+   /\$\('view'\)\.innerHTML = html;/.test(APP_SRC));
+run('takeBuilding(__fixture)');
+as('Joy Mensah', 'leader', 2);
+
+/* The People screen.
+ *
+ * It did not exist. API.addPerson and API.editPerson had been in api.js from
+ * the beginning with nothing calling them, so there was no way anywhere in
+ * the Hub to make somebody an admin or to stop somebody signing in — and I
+ * twice told Ruth to do it "on the People screen". Ruth, 14 December, after
+ * being sent to run SQL by hand instead: "try again, not working."
+ */
+
+section('People, and what each of them may do');
+as('Ruth Hilary', 'owner', 1);
+const peep = run("S.page='people'; S.openPerson=null; S.peopleFind=''; viewPeople()");
+ok('there is a People screen at all',        typeof run('typeof viewPeople') === 'string' &&
+                                             run('typeof viewPeople') === 'function');
+ok('it is in the menu, under Admin',         /data-nav="people"/.test(run('navHTML(navFor(), 0)')));
+ok('and it lists everybody the Hub knows',
+   /Ruth Hilary/.test(peep) && /Samuel Boateng/.test(peep) &&
+   /Joy Mensah/.test(peep) && /Esther Nwosu/.test(peep));
+ok('with what each of them may do',          /Owner<\/span>/.test(peep) && /Admin<\/span>/.test(peep));
+ok('and who cannot sign in',                 /cannot sign in/.test(peep));
+ok('somebody can be found by name or address',
+   /Joy Mensah/.test(run("S.peopleFind='joy@'; viewPeople()")) &&
+   !/Esther Nwosu/.test(run("S.peopleFind='joy@'; viewPeople()")));
+
+run("S.peopleFind=''; S.openPerson=2");
+const joy = run('viewPeople()');
+ok('an entry opens on being pressed',        /data-personsave="2"/.test(joy));
+ok('an owner may change what somebody does', /<select id="p-role">/.test(joy));
+ok('and whether they may sign in at all',    /id="p-signsin"/.test(joy));
+ok('it says the person will be emailed',     /emails them to say so/.test(joy));
+
+as('Samuel Boateng', 'admin', 9);
+const sam = run("S.openPerson=2; viewPeople()");
+ok('an admin is not offered the role box',   /<select id="p-role" disabled>/.test(sam));
+ok('nor the sign-in tick',                   /id="p-signsin"[^>]*disabled/.test(sam));
+ok('and is told why',                        /Only an Owner can change what somebody may do/.test(sam));
+
+as('Ruth Hilary', 'owner', 1);
+ok('somebody new can be added',              /data-addperson="1"/.test(run("S.addingPerson=false; viewPeople()")));
+const adding = run("S.addingPerson=true; viewPeople()");
+ok('with a name, an address and a role',
+   /id="np-name"/.test(adding) && /id="np-email"/.test(adding) && /id="np-role"/.test(adding));
+ok('and a button that saves them',           /id="btn-savenewperson"/.test(adding));
+
+ok('saving reaches the API, not the array in memory',
+   /API\.editPerson\(id, body\)/.test(APP_SRC) && /API\.addPerson\(body\)/.test(APP_SRC));
+ok('and the screen says whether they were emailed',
+   /They have been emailed/.test(APP_SRC) && /The email did not go/.test(APP_SRC));
+ok('a role nobody changed is not sent as a change',
+   /if \(roleBox && !roleBox\.disabled\) body\.role = roleBox\.value;/.test(APP_SRC));
+run("S.addingPerson=false; S.openPerson=null");
 
 /* ------------------------------------------------------- and the API's own */
 

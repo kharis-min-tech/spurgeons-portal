@@ -19,6 +19,23 @@ import postgres from 'postgres';
 export const PLAIN_DAYS_AND_TIMES = {
   date: { to: 1082, from: [1082], serialize: x => x, parse: x => x },
   time: { to: 1083, from: [1083], serialize: x => x, parse: x => x },
+  /* An id is a number, and arrives as one.
+   *
+   * Every id in this database is `bigint generated always as identity`, and
+   * the driver hands a bigint back as a *string* — which is right in general,
+   * because a bigint can hold numbers JavaScript cannot. Ours never will: the
+   * church would need nine thousand million million bookings.
+   *
+   * Left as strings they went out over the wire as "77", and every screen that
+   * compares an id with === quietly stopped matching. Nothing threw. Pressing
+   * a booking in the Register did nothing at all, and so did approving a room
+   * from Approvals, because both find a row by id. The checks never saw it:
+   * their sample building is written here, in JavaScript, with real numbers.
+   *
+   * Found 12 December, after Ruth said three times that pressing a booking did
+   * nothing and I kept looking at the screens.
+   */
+  bigint: { to: 20, from: [20], serialize: x => String(x), parse: x => Number(x) },
 };
 
 /* Open a connection for one request.

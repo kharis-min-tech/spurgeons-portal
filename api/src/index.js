@@ -126,7 +126,7 @@ async function handle(request, env, ctx) {
       case 'POST /recurring/preview': return series.preview(sql, request, who, await bodyOf(request));
 
       case 'POST /rooms':           return admin.addRoom(sql, request, who, await bodyOf(request), env);
-      case 'POST /people':          return admin.addPerson(sql, request, who, await bodyOf(request));
+      case 'POST /people':          return admin.addPerson(sql, request, who, await bodyOf(request), env);
       case 'POST /departments':     return admin.addDepartment(sql, request, who, await bodyOf(request));
       case 'PATCH /settings':       return admin.editSettings(sql, request, who, await bodyOf(request));
     }
@@ -201,7 +201,7 @@ async function handle(request, env, ctx) {
     const person = /^\/people\/(\d+)(?:\/([a-z-]+))?$/.exec(route);
     if (person) {
       const id = Number(person[1]), what = person[2] || '';
-      if (method === 'PATCH' && !what) return admin.editPerson(sql, request, who, id, body);
+      if (method === 'PATCH' && !what) return admin.editPerson(sql, request, who, id, body, env);
       if (method === 'POST' && what === 'password') return admin.setPassword(sql, request, who, id, body);
     }
 
@@ -310,13 +310,19 @@ async function health(env, ctx) {
      */
     if (!missing.length && !missingColumns.length) {
       const [takes] = await withDb(env, ctx, sql => sql`
-        select pg_get_constraintdef(oid) like '%prayer%' as takes_prayer
+        select pg_get_constraintdef(oid) like '%prayer%' as takes_prayer,
+               pg_get_constraintdef(oid) like '%role%'   as takes_role
           from pg_constraint
          where conrelid = 'public.emails'::regclass and conname = 'emails_kind_check'`);
       if (takes && takes.takes_prayer === false) {
         warnings.push('The outbox will not accept a prayer email: emails_kind_check ' +
                       'does not list prayer, so every confirmation is refused by the ' +
                       'database. Run supabase/migrations/0020_come_and_pray.sql.');
+      }
+      if (takes && takes.takes_role === false) {
+        warnings.push('The outbox will not accept a role email: emails_kind_check ' +
+                      'does not list role, so nobody made an admin is told. ' +
+                      'Run supabase/migrations/0023_told_what_you_may_do.sql.');
       }
     }
 

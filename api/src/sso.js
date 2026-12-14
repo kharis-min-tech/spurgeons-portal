@@ -78,6 +78,79 @@ export async function discover(env, { force = false } = {}) {
   return doc;
 }
 
+/* Does the page we send people to actually exist?
+ *
+ * Ruth, 14 December: "tried to sign in through kharis — not functioning."
+ *
+ * iKharis's own discovery document says to send people to
+ * .../oauth/authorize, and on 14 December that page answered 200 with a
+ * Next.js "This page could not be found" in it. Everything else of theirs was
+ * healthy — token, userinfo and the signing keys all answered properly — so
+ * nothing the Hub could see was wrong, and pressing the one button on the
+ * sign-in screen took somebody to a dead page with no way back.
+ *
+ * This file already says what should happen: "one button that goes nowhere is
+ * a locked door, and the church should not be shut out of its own room
+ * booking because another system is having a bad morning." It only ever
+ * checked that iKharis was *set up*, which it was. So now it checks that the
+ * door opens.
+ *
+ * A soft 404 — the 200 that is really a 404 — is what has to be caught, so
+ * the body is read rather than the status trusted. Anything that is clearly a
+ * not-found page counts as a shut door. Everything else is treated as open,
+ * because a login page can look like almost anything and refusing to show the
+ * button on a guess would be its own locked door.
+ *
+ * Held for five minutes. Long enough not to ask on every page load, short
+ * enough that the church is not shut out of iKharis for an hour after it
+ * comes back.
+ */
+let doorChecked = null;
+const SHUT_DOOR = /this page could not be found|404: not found|<title>404|page not found/i;
+
+export async function authorizeOpens(env, { force = false } = {}) {
+  const issuer = issuerOf(env);
+  if (!issuer) return { open: false, why: 'iKharis sign-in is not set up.' };
+  if (!force && doorChecked && doorChecked.issuer === issuer &&
+      doorChecked.at > Date.now() - 300_000) {
+    return doorChecked.answer;
+  }
+
+  let answer;
+  try {
+    const doc = await discover(env);
+    const where = doc.authorization_endpoint;
+    if (!where) {
+      answer = { open: false, why: 'iKharis did not say where people should sign in.' };
+    } else {
+      /* Asked the way a person's browser would ask, so a provider that
+         behaves differently for a real request is not misjudged. */
+      const res = await fetch(where + (where.includes('?') ? '&' : '?') +
+                              'client_id=' + encodeURIComponent(env.IKHARIS_CLIENT_ID || '') +
+                              '&response_type=code', {
+        redirect: 'manual',
+        headers: { accept: 'text/html' },
+      });
+      // A redirect is a working door: it is sending the person somewhere.
+      if (res.status >= 300 && res.status < 400) {
+        answer = { open: true };
+      } else if (res.status === 404 || res.status >= 500) {
+        answer = { open: false, why: `The Kharis sign-in page answered ${res.status}.` };
+      } else {
+        const body = await res.text();
+        answer = SHUT_DOOR.test(body)
+          ? { open: false, why: 'The Kharis sign-in page is not there.' }
+          : { open: true };
+      }
+    }
+  } catch (e) {
+    answer = { open: false, why: 'iKharis could not be reached.' };
+  }
+
+  doorChecked = { issuer, answer, at: Date.now() };
+  return answer;
+}
+
 /* ------------------------------------------------------------------ PKCE */
 
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))

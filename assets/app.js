@@ -137,8 +137,34 @@ function render(){
 
   if (S.openRoom && !isAdmin()) S.openRoom = null;   // belt and braces
   const fn = (isAdmin() && S.page === 'rooms') ? viewAdminRooms : VIEWS[S.page];
-  // a room tapped anywhere opens its day, not just on the Rooms page
-  $('view').innerHTML = S.openRoom ? dayViewHTML(S.openRoom) : (fn ? fn() : viewRooms());
+
+  /* A screen that will not build must not leave the last one on the glass.
+   *
+   * The menu is painted a few lines above this, so when a view threw, the Hub
+   * showed the new page highlighted in the menu and the old page underneath
+   * it — a press that did nothing, silently, with nothing in the console the
+   * person could see. Ruth, 12 December: "at times i click on sections like
+   * scheduled booking but it dosent take me there i either need to refresh my
+   * page or click multiple times."
+   *
+   * Whatever is wrong with one screen, the rest of the Hub still works, and
+   * the person is told rather than left pressing. */
+  let html;
+  try {
+    // a room tapped anywhere opens its day, not just on the Rooms page
+    html = S.openRoom ? dayViewHTML(S.openRoom) : (fn ? fn() : viewRooms());
+  } catch (e) {
+    if (typeof console !== 'undefined' && console.error) console.error('screen', S.page, e);
+    html = '<div class="stack"><div class="card stack">' +
+      '<h2>That screen would not open</h2>' +
+      '<p class="muted">Something on it is not what the Hub expected. Nothing is lost and ' +
+      'nothing is booked or cancelled by this — every other screen still works.</p>' +
+      '<p class="dim">' + esc(S.page + ': ' + String((e && e.message) || e)) + '</p>' +
+      '<button class="btn ghost" data-nav="' + (isAdmin() ? 'calendar' : 'myday') +
+      '" style="align-self:flex-start">Go back</button>' +
+      '</div></div>';
+  }
+  $('view').innerHTML = html;
   paintQRs();
 
   saveState();                     // so a refresh does not throw the day away
@@ -198,6 +224,7 @@ function go(p){
   if (p === 'logs') refreshLogs().then(render);
   if (p === 'schedule') refreshBuilding(scheduleWindow()).then(() => { if (S.page === 'schedule') render(); });
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
+  if (p !== 'people'){ S.openPerson = null; S.peopleFind = ''; S.addingPerson = false; }
   if (p !== 'calendar') S.calDay = null;
   // Both prayer screens look at the same week, so moving between them keeps
   // it. Leaving prayer altogether puts it back to this week.
@@ -516,6 +543,62 @@ function answerBooking(id, decision){
       ? where + ' is theirs. ' + (b.by || 'Whoever asked') + ' has been emailed.'
       : where + ' \u2014 told no. ' + (b.by || 'Whoever asked') + ' has been emailed your reason.',
     decision === 'approve' ? 'good' : 'bad');
+}
+
+/* ---------- people ----------
+ *
+ * The screen that was missing until 14 December. API.addPerson and
+ * API.editPerson had been in api.js from the beginning with nothing calling
+ * them, so there was no way in the whole Hub to make somebody an admin, or
+ * to stop somebody signing in.
+ *
+ * Who may do what is the API's rule and it enforces it; these only ask.
+ */
+function savePerson(id){
+  const p = PEOPLE.find(x => x.id === id);
+  if (!p) return;
+  const name = ($('p-name') || {}).value;
+  const roleBox = $('p-role'), signsBox = $('p-signsin');
+  const body = { name: (name || '').trim() || p.name };
+  // Only an Owner may send these at all; the API says no to anybody else,
+  // and the screen does not offer it.
+  if (roleBox && !roleBox.disabled) body.role = roleBox.value;
+  if (signsBox && !signsBox.disabled) body.signsIn = signsBox.checked === true;
+
+  const becoming = body.role && body.role !== p.role ? body.role : null;
+  return thenRefresh(
+    () => API.editPerson(id, body),
+    out => becoming
+      ? (out && out.emailed
+          ? p.name + ' is now ' + ROLE_LABEL[becoming] + '. They have been emailed.'
+          : p.name + ' is now ' + ROLE_LABEL[becoming] + '. The email did not go \u2014 tell them.')
+      : 'Saved.',
+    'good');
+}
+
+function saveNewPerson(){
+  const name = (($('np-name') || {}).value || '').trim();
+  const email = (($('np-email') || {}).value || '').trim();
+  const roleBox = $('np-role'), signsBox = $('np-signsin');
+  if (!name){ toast('What is their name?', 'bad'); return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    toast('That does not look like an email address.', 'bad'); return;
+  }
+  const body = { name, email };
+  if (roleBox) body.role = roleBox.value;
+  if (signsBox && !signsBox.disabled) body.signsIn = signsBox.checked === true;
+  const office = body.role === 'admin' || body.role === 'owner';
+  return thenRefresh(
+    () => API.addPerson(body),
+    out => {
+      S.addingPerson = false;
+      return office
+        ? (out && out.emailed
+            ? name + ' added as ' + ROLE_LABEL[body.role] + '. They have been emailed.'
+            : name + ' added as ' + ROLE_LABEL[body.role] + '. The email did not go \u2014 tell them.')
+        : name + ' added.';
+    },
+    'good');
 }
 
 function releaseNow(id){
@@ -1655,6 +1738,10 @@ document.addEventListener('click', e => {
   if (d.approvelater){ answerBooking(+d.approvelater, 'approve'); return; }
   if (d.declinelater){ answerBooking(+d.declinelater, 'decline'); return; }
   if (d.regopen){ S.regOpen = (S.regOpen === +d.regopen) ? null : +d.regopen; render(); return; }
+  if (d.personopen){ const n = +d.personopen;
+      S.openPerson = (S.openPerson === n) ? null : n; render(); return; }
+  if (d.personsave){ savePerson(+d.personsave); return; }
+  if (d.addperson){ S.addingPerson = d.addperson === '1'; render(); return; }
   if (d.prayopen){ S.prayOpen = (S.prayOpen === +d.prayopen) ? null : +d.prayopen; render(); return; }
   if (d.praypick){ S.prayPick = !S.prayPick; render(); return; }
   if (d.praymonth){ S.prayMonth = d.praymonth; render(); return; }
@@ -1897,6 +1984,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'btn-addroom': addRoomModal(); break;
+    case 'btn-savenewperson': saveNewPerson(); break;
     case 'btn-saveroom': {
       const name = ($('n-name').value || '').trim();
       if (!name){ toast('Give the room a name.', 'bad'); return; }
@@ -2017,6 +2105,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'f-scancode'){ S.scanCode = e.target.value; return; }
   if (e.target.id === 'r-q'){ S.reg.q = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'pr-q'){ S.prayQ = e.target.value; S.prayLimit = PAGE; render(); return; }
+  if (e.target.id === 'p-find'){ S.peopleFind = e.target.value; render(); return; }
   if (/^c[0-5]$/.test(e.target.id || '')){
     // Any change to the code, including rubbing a digit out, ends the last
     // attempt — so the complaint about it goes too.
@@ -2162,16 +2251,27 @@ function takePassFromHash(){
  * another system is having a bad morning.
  */
 async function offerKharis(){
-  let ready = false;
-  try { ready = (await API.waysIn()).ikharis === true; }
-  catch (e) { ready = false; }
+  let ready = false, why = '';
+  try {
+    const ways = await API.waysIn();
+    ready = ways.ikharis === true;
+    why = ways.why || '';
+  } catch (e) { ready = false; why = 'The Hub could not reach Kharis.'; }
 
   $('btn-kharis').hidden = !ready;
   // Offered, not opened. Somebody who needs the code route knows they do;
   // everybody else gets one button and no decision to make.
   $('btn-usecode').hidden = !ready;
   $('by-code').hidden = ready;
-  if (!ready) $('in-email').focus();
+  if (!ready){
+    /* Say why the Kharis button is not there, rather than quietly removing it
+       and leaving somebody wondering. Ruth, 14 December: "tried to sign in
+       through kharis — not functioning." It was iKharis's own sign-in page
+       answering 404; the Hub now notices and puts the email box up instead. */
+    if (why) signinMsg('<div class="note">' + esc(why) +
+                       ' Sign in with your email address and we will send you a code.</div>');
+    $('in-email').focus();
+  }
 }
 
 /* They asked for the other way in. One thing on screen at a time: the Kharis

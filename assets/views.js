@@ -32,7 +32,8 @@ const NAVS = {
            ['book','Book a room'],
            ['requests','Approvals','Decisions'],['codes','Door codes'],['scan','Check in'],
            ['foyer','Foyer screen','Setup'],
-           ['config','Configurations','Admin'],['schedule','Scheduled bookings'],['logs','Logs']]
+           ['config','Configurations','Admin'],['people','People'],
+           ['schedule','Scheduled bookings'],['logs','Logs']]
 };
 const ICONS = {
   rooms:'M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -819,12 +820,118 @@ function viewLogs(){
     '</div>';
 }
 
+/* ---------- People ---------------------------------------------------------
+ *
+ * The screen that was missing. The API has had addPerson, editPerson and
+ * setPassword since the beginning, and the portal had API.addPerson and
+ * API.editPerson sitting in api.js with nothing calling them — so there was
+ * no way, anywhere in the Hub, to make somebody an admin or to stop somebody
+ * signing in. I told Ruth twice to do it "on the People screen". There was
+ * no People screen.
+ *
+ * Ruth, 14 December: "make Luke.Mbanya@kharis.org admin" — and then, having
+ * been sent to run SQL by hand instead: "try again, not working."
+ *
+ * Who may change what is the API's rule, not this screen's, and it is worth
+ * saying out loud: an Owner changes what somebody may do; an Admin may add a
+ * member or a group leader and nothing more. The screen shows the same thing
+ * so nobody presses a button that was only ever going to say no.
+ */
+function viewPeople(){
+  const owner = S.user && S.user.role === 'owner';
+  const open = S.openPerson ? PEOPLE.find(p => p.id === S.openPerson) : null;
+  const term = (S.peopleFind || '').trim().toLowerCase();
+  const shown = PEOPLE.filter(p => !term ||
+    (p.name || '').toLowerCase().indexOf(term) >= 0 ||
+    (p.email || '').toLowerCase().indexOf(term) >= 0);
+
+  const roleOptions = (chosen, canAppoint) => ['member', 'leader', 'admin', 'owner']
+    .map(r => '<option value="' + r + '"' + (r === chosen ? ' selected' : '') +
+      (!canAppoint && (r === 'admin' || r === 'owner') ? ' disabled' : '') + '>' +
+      esc(ROLE_LABEL[r]) + '</option>').join('');
+
+  const card = p => {
+    const isOpen = open && open.id === p.id;
+    return '<div class="regrow' + (isOpen ? ' open' : '') + '" data-personopen="' + p.id + '">' +
+      '<span class="rr" style="flex:1 1 auto;min-width:0"><b>' + esc(p.name) + '</b>' +
+        '<span>' + esc(p.email) + '</span></span>' +
+      '<span class="ra">' +
+        '<span class="pill ' + (p.role === 'owner' || p.role === 'admin' ? 'booked' : 'flat') + '">' +
+          esc(ROLE_LABEL[p.role] || p.role) + '</span>' +
+        (p.barred ? '<span class="pill gone">barred</span>'
+                  : p.signsIn ? '' : '<span class="pill flat">cannot sign in</span>') +
+        '<button class="rchev" data-personopen="' + p.id + '" aria-expanded="' +
+          (isOpen ? 'true' : 'false') + '" aria-label="' +
+          (isOpen ? 'Close' : 'Open') + '">' + (isOpen ? '\u2303' : '\u2304') + '</button>' +
+      '</span>' +
+      (isOpen
+        ? '<div class="regdetail">' +
+            '<div class="row">' +
+              '<label class="field">Their name' +
+                '<input id="p-name" value="' + esc(p.name) + '" maxlength="80"></label>' +
+              '<label class="field">What they may do' +
+                '<select id="p-role"' + (owner ? '' : ' disabled') + '>' +
+                roleOptions(p.role, owner) + '</select></label>' +
+            '</div>' +
+            '<label class="chk"><input type="checkbox" id="p-signsin"' +
+              (p.signsIn ? ' checked' : '') + (owner ? '' : ' disabled') + '> ' +
+              'They may sign in</label>' +
+            (owner
+              ? '<p class="dim">Making somebody an Admin or an Owner emails them to say so.</p>'
+              : '<div class="note">Only an Owner can change what somebody may do. ' +
+                'You can change their name.</div>') +
+            '<div class="row">' +
+              '<button class="btn" data-personsave="' + p.id + '">Save</button>' +
+              '<button class="btn ghost sm" data-personopen="' + p.id + '">Close</button>' +
+            '</div>' +
+          '</div>'
+        : '') +
+    '</div>';
+  };
+
+  return '<div class="stack">' +
+    '<div class="dashhead"><div class="band"><span class="eyebrow">Admin</span><h1>People</h1>' +
+    '<p class="muted">Everybody the Hub knows, and what each of them may do.</p></div>' +
+    '<span class="spacer"></span>' +
+    '<button class="btn" data-addperson="1">Add somebody</button></div>' +
+
+    (S.addingPerson
+      ? '<div class="card stack"><span class="eyebrow">Somebody new</span>' +
+        '<div class="row">' +
+          '<label class="field">Their name<input id="np-name" maxlength="80" ' +
+            'placeholder="Luke Mbanya"></label>' +
+          '<label class="field">Their email<input id="np-email" maxlength="120" ' +
+            'inputmode="email" placeholder="luke.mbanya@kharis.org"></label>' +
+          '<label class="field">What they may do' +
+            '<select id="np-role">' + roleOptions('member', owner) + '</select></label>' +
+        '</div>' +
+        '<label class="chk"><input type="checkbox" id="np-signsin"' +
+          (owner ? ' checked' : ' disabled') + '> They may sign in</label>' +
+        (owner ? '' : '<div class="note">Only an Owner can appoint an Admin, ' +
+                      'or let somebody sign in.</div>') +
+        '<div class="row"><button class="btn" id="btn-savenewperson">Add them</button>' +
+          '<button class="btn ghost sm" data-addperson="0">Not now</button></div></div>'
+      : '') +
+
+    '<div class="card stack">' +
+      '<label class="field">Find somebody' +
+        '<input id="p-find" value="' + esc(S.peopleFind || '') + '" ' +
+        'placeholder="a name or an email address" autocomplete="off"></label>' +
+      (shown.length
+        ? '<div class="reg">' + shown.map(card).join('') + '</div>'
+        : '<p class="muted">Nobody here matches that.</p>') +
+      '<p class="dim">' + PEOPLE.length + ' ' +
+        (PEOPLE.length === 1 ? 'person' : 'people') + ' in the Hub.</p>' +
+    '</div></div>';
+}
+
 const VIEWS = {
   invite:viewInvite, ask:viewAsk, calendar:viewCalendar,
   pray:viewPray, prayer:viewPrayer,
   register:viewRegister, myday:viewMyRegister, schedule:viewSchedule,
   rooms:viewRooms, mine:viewMine, book:viewBook, scan:viewScan,
-  requests:viewRequests, codes:viewCodes, config:viewConfig, logs:viewLogs
+  requests:viewRequests, codes:viewCodes, config:viewConfig, logs:viewLogs,
+  people:viewPeople
 };
 
 /* ================= the calendar ===========================================
@@ -1350,9 +1457,15 @@ function viewSchedule(){
     '<div class="card stack"><span class="eyebrow">' + (isAdmin() ? 'Every plan in the building' : 'Your plans') + '</span>' +
       (mineSeries.length ? mineSeries.map(sr => {
         const occ = seriesOccurrences(sr);
-        const roomName = roomName(sr.room);
+        /* Named `where`, not `roomName`. `const roomName = roomName(...)` is
+           a const that calls itself: the local name shadows the function for
+           the whole block, so the call on the right lands in the temporal
+           dead zone and throws. This screen therefore died the moment there
+           was one plan to list, and rendered perfectly while there were none
+           — which is why it looked like it only happened sometimes. */
+        const where = roomName(sr.room);
         return '<div class="stack" style="gap:10px"><div class="serieshead">' +
-          '<b>' + esc(roomName) + ' · ' + esc(sr.dept) + '</b>' +
+          '<b>' + esc(where) + ' · ' + esc(sr.dept) + '</b>' +
           '<span class="chip">Every ' + esc(sr.weekday) + '</span>' +
           '<span class="chip">' + hhmm(sr.from) + '–' + hhmm(sr.to) + '</span>' +
           '<span class="chip">' + sr.weeks + ' weeks</span>' +

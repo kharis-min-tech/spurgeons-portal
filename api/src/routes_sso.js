@@ -12,7 +12,7 @@
  */
 
 import { json, refuse, bodyOf } from './http.js';
-import { ssoReady, begin, finish } from './sso.js';
+import { ssoReady, begin, finish, authorizeOpens } from './sso.js';
 
 const portalUrl = env => (env.SEATS_PORTAL_URL || 'http://localhost:8777').replace(/\/+$/, '');
 
@@ -80,7 +80,16 @@ export async function callback(sql, env, request) {
 }
 
 /* Whether the portal should offer the button at all. Asked before anybody is
- * signed in, so it says nothing about anybody. */
-export function ready(env) {
-  return json({ ok: true, ikharis: ssoReady(env) });
+ * signed in, so it says nothing about anybody.
+ *
+ * It used to answer 'yes' whenever iKharis was configured. Being configured
+ * is not the same as working: on 14 December iKharis was set up correctly and
+ * its sign-in page was a 404, so the Hub offered one button that led to a
+ * dead end. Now the door is tried before it is offered, and when it will not
+ * open the portal shows the email-and-code box instead and says why. */
+export async function ready(env) {
+  if (!ssoReady(env)) return json({ ok: true, ikharis: false });
+  const door = await authorizeOpens(env);
+  return json({ ok: true, ikharis: door.open === true,
+                ...(door.open ? {} : { why: door.why }) });
 }

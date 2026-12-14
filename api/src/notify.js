@@ -275,3 +275,71 @@ export async function tellPrayerOff(sql, env, prayerId) {
     console.error('Hub API could not send a prayer cancellation email:', e && (e.message || e));
   }
 }
+
+/* ---------------------------------------------------------------- the keys */
+
+/* Somebody has been made an admin, or an owner, or had it taken away again.
+ *
+ * Ruth, 14 December: "make Luke.Mbanya@kharis.org admin then send a short
+ * email to say that email's admin to the email."
+ *
+ * Being given the office's own screens is not a small thing — it is the
+ * difference between asking for a room and deciding who gets one — so the
+ * person is told, rather than finding out the next time they sign in. A
+ * refusal to send is swallowed: a letter that will not go must never undo a
+ * change the church has already made.
+ */
+const ROLE_WORDS = {
+  owner:  'an Owner',
+  admin:  'an Admin',
+  leader: 'a Group leader',
+  member: 'a Member',
+};
+
+const WHAT_THEY_CAN_DO = {
+  owner:
+    'As an Owner you can do everything an Admin can, and you are also the ' +
+    'only one who can change what anybody else may do.',
+  admin:
+    'As an Admin you answer the room requests that come in, you can book a ' +
+    'room without waiting for anybody, and you can see the register for the ' +
+    'whole building.',
+  leader:
+    'As a Group leader you book rooms for your group and see who turned up ' +
+    'to your own bookings.',
+  member:
+    'As a Member you ask for a room and the office answers.',
+};
+
+export async function tellTheirRole(sql, env, personId, was) {
+  try {
+    const [row] = await sql`
+      select id, name, email, role, email_prefs from public.people where id = ${personId}`;
+    if (!row || !row.email) return { sent: false, why: 'gone' };
+
+    const now = ROLE_WORDS[row.role] || 'a Member';
+    const before = ROLE_WORDS[was] || null;
+    const raised = (row.role === 'admin' || row.role === 'owner');
+
+    return await sendAndRecord(sql, env, {
+      kind: 'role',
+      person: { id: row.id, name: row.name, email: row.email, email_prefs: row.email_prefs },
+      subject: raised
+        ? `You are now ${now.replace(/^an? /, '')} on Spurgeons Hub`
+        : `What you can do on Spurgeons Hub has changed`,
+      details: [
+        ['Your email', row.email],
+        ['You are now', now.replace(/^an? /, '')],
+        ...(before ? [['You were', before.replace(/^an? /, '')]] : []),
+      ],
+      text:
+        `The church office has made you ${now} on Spurgeons Hub.\n\n` +
+        (WHAT_THEY_CAN_DO[row.role] || '') + `\n\n` +
+        `Sign in at ${env.SEATS_PORTAL_URL || 'the Hub'} with this email ` +
+        `address and you will see it.` + SIGN_OFF,
+    });
+  } catch (e) {
+    console.error('Hub API could not send a role email:', e && (e.message || e));
+    return { sent: false, why: 'failed' };
+  }
+}

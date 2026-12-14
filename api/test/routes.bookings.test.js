@@ -402,7 +402,10 @@ test('a meeting that runs past midnight', { skip: skipWithoutPostgres }, async t
         { room: 'hb', on: dayShift(eve, 1), from: 30, to: 120, dept: 'Youth' }, admin);
       assert.equal(clash.status, 409,
         'HALF PAST MIDNIGHT IS STILL IN THE MEETING');
-      assert.match(clash.body.message, /already taken/);
+      /* The API says this now, with the hour in it, rather than leaving it to
+         the database's exclusion constraint and its 'already taken for part of
+         that time'. Both still refuse it; this is the one a person reads. */
+      assert.match(clash.body.message, /already booked from 22:00 to 01:00/);
     });
 
     await t.test('but the room is free again once it ends', async () => {
