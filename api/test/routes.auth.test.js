@@ -522,7 +522,12 @@ test('a migration skipped in the middle is noticed', { skip: havePostgres() ? fa
       psql('-q', '-d', db, '-c', 'alter table public.bookings drop column ends_next_day cascade');
       const body = await (await health()).json();
       assert.equal(body.set_up, false, 'EVERY TABLE PRESENT IS NOT THE SAME AS SET UP');
-      assert.deepEqual(body.missingColumns, ['bookings.ends_next_day']);
+      /* Two, because the drop is a cascade and `period` is generated from
+         `ends_next_day` — so the one alter really does take both with it.
+         Only one was named here until 14 December, when /health started
+         watching `period` as well. */
+      assert.deepEqual(body.missingColumns.sort(),
+        ['bookings.ends_next_day', 'bookings.period']);
       assert.ok(body.warnings.some(w => /A migration has been skipped/.test(w)),
         'and it says what kind of problem it is');
     });

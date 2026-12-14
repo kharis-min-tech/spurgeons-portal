@@ -281,6 +281,21 @@ async function health(env, ctx) {
       ['prayer_signups', 'decision_note'], ['prayer_signups', 'ruled_by'],
       ['emails', 'prayer_id'],
       ['rooms', 'bookable_by'], ['rooms', 'used_for'],
+      /* Added 14 December, after Ruth signed in with Kharis and got
+         'column "ikharis_grants" of relation "people" does not exist'.
+         /health had said set_up: True all along, because this list is kept
+         by hand and nobody had added that column to it — so a migration
+         could be skipped, the Hub could say it was fine, and the fault only
+         turned up when somebody tried to use the thing.
+         These are every column a migration after 0001 adds, that still
+         exists in the finished schema, and that the code actually reads. */
+      ['people', 'ikharis_grants'], ['people', 'ikharis_linked_at'],
+      ['people', 'ikharis_role'], ['people', 'ikharis_seen_at'],
+      ['people', 'barred_by'], ['people', 'barred_reason'],
+      ['people', 'password_set_at'],
+      ['bookings', 'period'],
+      ['requests', 'ends_next_day'], ['recurring_bookings', 'ends_next_day'],
+      ['prayer_signups', 'ruled_at'], ['room_photos', 'bytes'],
     ];
     const missingColumns = missing.length ? [] : await withDb(env, ctx, async sql => {
       const have = await sql`
