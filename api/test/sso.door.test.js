@@ -17,7 +17,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { authorizeOpens } from '../src/sso.js';
+import { authorizeOpens, authorizeUrl } from '../src/sso.js';
 import { ready } from '../src/routes_sso.js';
 
 const ISSUER = 'https://ikharis.test/api/oauth';
@@ -130,6 +130,37 @@ test('the Hub tries the Kharis door before offering it', async t => {
     const none = await (await ready({})).json();
     assert.equal(none.configured, false, 'a church with no iKharis at all');
     assert.equal(none.ikharis, false);
+  });
+
+  await t.test('a provider that advertises a page it has not deployed can be overridden', async () => {
+    /* iKharis's staging advertised /oauth/authorize and served a 404 there.
+       The church should not wait for a code change to be unblocked, so
+       IKHARIS_AUTHORIZE_URL points the Hub somewhere else. */
+    assert.equal(authorizeUrl({}, DISCOVERY), DISCOVERY.authorization_endpoint,
+      'with nothing set, discovery decides');
+    assert.equal(
+      authorizeUrl({ IKHARIS_AUTHORIZE_URL: 'https://ikharis.test/real/authorize' }, DISCOVERY),
+      'https://ikharis.test/real/authorize',
+      'and the override wins when it is set');
+    assert.equal(authorizeUrl({ IKHARIS_AUTHORIZE_URL: '   ' }, DISCOVERY),
+      DISCOVERY.authorization_endpoint, 'an empty setting is no setting');
+
+    // And the door check follows it, rather than testing the dead page.
+    let askedFor = '';
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('.well-known')) return new Response(JSON.stringify(DISCOVERY), { status: 200 });
+      askedFor = u;
+      return new Response('<form>Sign in</form>', { status: 200 });
+    };
+    try {
+      const door = await authorizeOpens(
+        { ...env, IKHARIS_AUTHORIZE_URL: 'https://ikharis.test/real/authorize' },
+        { force: true });
+      assert.equal(door.open, true);
+      assert.match(askedFor, /\/real\/authorize/, 'the door it tries is the one it will use');
+    } finally { globalThis.fetch = real; }
   });
 
   await t.test('the answer is kept for a few minutes, not asked every time', async () => {

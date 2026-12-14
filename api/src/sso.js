@@ -78,6 +78,21 @@ export async function discover(env, { force = false } = {}) {
   return doc;
 }
 
+/* Where people are sent to sign in.
+ *
+ * Normally whatever iKharis's discovery document says, because asking is
+ * better than writing it down. But a provider can advertise a page it has not
+ * deployed — iKharis's staging did exactly that on 14 December, pointing at
+ * /oauth/authorize and serving a 404 there — and when that happens the church
+ * should not have to wait for a code change to be unblocked.
+ *
+ * So IKHARIS_AUTHORIZE_URL overrides it. Set it and the Hub sends people
+ * there instead; unset it and nothing changes. One `wrangler secret put` or a
+ * line in wrangler.jsonc, no deploy of mine needed.
+ */
+export const authorizeUrl = (env, doc) =>
+  (env.IKHARIS_AUTHORIZE_URL || '').trim() || (doc && doc.authorization_endpoint) || '';
+
 /* Does the page we send people to actually exist?
  *
  * Ruth, 14 December: "tried to sign in through kharis — not functioning."
@@ -119,7 +134,7 @@ export async function authorizeOpens(env, { force = false } = {}) {
   let answer;
   try {
     const doc = await discover(env);
-    const where = doc.authorization_endpoint;
+    const where = authorizeUrl(env, doc);
     if (!where) {
       answer = { open: false, why: 'iKharis did not say where people should sign in.' };
     } else {
@@ -177,7 +192,7 @@ export async function begin(sql, env, { returnTo } = {}) {
     values (${state}, ${verifier}, ${nonce}, ${returnTo || null},
             now() + ${HANDSHAKE_MINUTES + ' minutes'}::interval)`;
 
-  const to = new URL(doc.authorization_endpoint);
+  const to = new URL(authorizeUrl(env, doc));
   to.searchParams.set('response_type', 'code');
   to.searchParams.set('client_id', env.IKHARIS_CLIENT_ID);
   to.searchParams.set('redirect_uri', env.IKHARIS_REDIRECT_URI);
