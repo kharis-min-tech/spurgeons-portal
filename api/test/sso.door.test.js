@@ -65,15 +65,30 @@ test('the Hub tries the Kharis door before offering it', async t => {
     } finally { stop(); }
   });
 
-  await t.test('THE ONE RUTH HIT: a 200 that is really a 404', async () => {
+  await t.test('A PAGE THAT ANSWERS IS AN OPEN DOOR, whatever is in it', async () => {
+    /* This check used to assert the opposite, and it was wrong in the way
+       that matters most.
+       
+       It read the page body and called the door shut if it found "this page
+       could not be found" in it. That phrase ships inside the Next.js error
+       template on every page of a Next.js site, rendered or not — so
+       iKharis's perfectly healthy sign-in page was read as a 404, and the Hub
+       locked the church out of its own identity system for an evening. Ruth:
+       "before it was working then somehow its not working."
+       
+       Guessing wrong in that direction stops everybody. Guessing wrong the
+       other way costs one press and a message. So only a refusal from the
+       server counts. */
     const stop = pretendIKharis(() => new Response(
       '<!DOCTYPE html><html><head><title>iKharis</title></head><body>' +
-      '<h1>404</h1><h2>This page could not be found.</h2></body></html>',
+      '<div>iKharis DAILY VERSE</div>' +
+      '<script>self.__next_f.push("This page could not be found")</script>' +
+      '</body></html>',
       { status: 200, headers: { 'content-type': 'text/html' } }));
     try {
       const door = await authorizeOpens(env, { force: true });
-      assert.equal(door.open, false, 'a soft 404 is a shut door');
-      assert.match(door.why, /not accepting sign-ins/);
+      assert.equal(door.open, true,
+        'A HEALTHY PAGE MUST NOT BE CALLED SHUT BECAUSE OF WHAT IS IN ITS SCRIPTS');
     } finally { stop(); }
   });
 
@@ -115,8 +130,7 @@ test('the Hub tries the Kharis door before offering it', async t => {
        the church HAS iKharis, and uses the door only to decide whether
        pressing it goes anywhere. Two separate answers, so the screen can tell
        those apart. */
-    const stop = pretendIKharis(() => new Response(
-      '<h1>404</h1><h2>This page could not be found.</h2>', { status: 200 }));
+    const stop = pretendIKharis(() => new Response('gone', { status: 404 }));
     try {
       const full = { ...env, IKHARIS_CLIENT_SECRET: 'shh',
                      IKHARIS_REDIRECT_URI: 'https://api.test/auth/sso/callback' };
@@ -124,7 +138,7 @@ test('the Hub tries the Kharis door before offering it', async t => {
       const shut = await (await ready(full)).json();
       assert.equal(shut.configured, true, 'THE CHURCH STILL HAS IKHARIS');
       assert.equal(shut.ikharis, false, 'it just is not answering today');
-      assert.match(shut.why, /not accepting sign-ins/);
+      assert.match(shut.why, /answered 404/);
     } finally { stop(); }
 
     const none = await (await ready({})).json();

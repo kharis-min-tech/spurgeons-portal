@@ -121,7 +121,6 @@ export const authorizeUrl = (env, doc) =>
  * comes back.
  */
 let doorChecked = null;
-const SHUT_DOOR = /this page could not be found|404: not found|<title>404|page not found/i;
 
 export async function authorizeOpens(env, { force = false } = {}) {
   const issuer = issuerOf(env);
@@ -138,32 +137,28 @@ export async function authorizeOpens(env, { force = false } = {}) {
     if (!where) {
       answer = { open: false, why: 'iKharis did not say where people should sign in.' };
     } else {
-      /* Asked the way a person's browser would ask, so a provider that
-         behaves differently for a real request is not misjudged. */
       const res = await fetch(where + (where.includes('?') ? '&' : '?') +
                               'client_id=' + encodeURIComponent(env.IKHARIS_CLIENT_ID || '') +
                               '&response_type=code', {
         redirect: 'manual',
         headers: { accept: 'text/html' },
       });
-      // A redirect is a working door: it is sending the person somewhere.
-      if (res.status >= 300 && res.status < 400) {
-        answer = { open: true };
-      } else if (res.status === 404 || res.status >= 500) {
-        answer = { open: false, why: `The Kharis sign-in page answered ${res.status}.` };
-      } else {
-        const body = await res.text();
-        /* A route that exists and renders 'not found' is not a missing page:
-           it is the page refusing the request. On 14 December iKharis's
-           /oauth/authorize answered 405 to a POST — so it is deployed — while
-           rendering Next.js not-found on a GET, which is what a page does
-           when it cannot find the OAuth client it was asked about. Saying
-           'the page is not there' sent the church looking for the wrong
-           thing, so it says what is actually known instead. */
-        answer = SHUT_DOOR.test(body)
-          ? { open: false, why: 'Kharis is not accepting sign-ins from the Hub just now.' }
-          : { open: true };
-      }
+      /* The status, and nothing else.
+       *
+       * This used to read the page body and call it shut if it found "this
+       * page could not be found" in it. That phrase ships inside the Next.js
+       * error template on EVERY page of a Next.js site, rendered or not — so
+       * iKharis's perfectly healthy sign-in page was read as a 404 and the
+       * Hub locked the church out of its own identity system. Ruth,
+       * 14 December: "before it was working then somehow its not working."
+       *
+       * Guessing wrong in this direction is far worse than not guessing: a
+       * door wrongly called shut stops everybody, while a door wrongly called
+       * open costs one press and a message. So only an answer the server
+       * itself gives counts, and anything short of a refusal is open. */
+      answer = res.status < 400
+        ? { open: true }
+        : { open: false, why: `The Kharis sign-in page answered ${res.status}.` };
     }
   } catch (e) {
     answer = { open: false, why: 'iKharis could not be reached.' };
