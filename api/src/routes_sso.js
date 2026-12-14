@@ -88,8 +88,17 @@ export async function callback(sql, env, request) {
  * dead end. Now the door is tried before it is offered, and when it will not
  * open the portal shows the email-and-code box instead and says why. */
 export async function ready(env) {
-  if (!ssoReady(env)) return json({ ok: true, ikharis: false });
+  /* Two different questions, and the portal needs both.
+   *
+   * `configured` is whether the church has iKharis at all. `ikharis` is
+   * whether its sign-in page is answering this minute. The Hub keeps the
+   * Kharis button in front of people whenever the church has iKharis — taking
+   * it away made it look as though the connection had been pulled out, which
+   * is not what a bad morning at iKharis means — and uses `ikharis` only to
+   * decide whether pressing it goes anywhere or says why not. */
+  const configured = ssoReady(env);
+  if (!configured) return json({ ok: true, ikharis: false, configured: false });
   const door = await authorizeOpens(env);
-  return json({ ok: true, ikharis: door.open === true,
+  return json({ ok: true, ikharis: door.open === true, configured: true,
                 ...(door.open ? {} : { why: door.why }) });
 }

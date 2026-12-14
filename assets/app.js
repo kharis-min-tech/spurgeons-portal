@@ -1861,6 +1861,17 @@ document.addEventListener('click', e => {
     case 'btn-usecode': showCodeWayIn(); break;
     case 'btn-backtokharis': signinMsg(''); offerKharis(); break;
     case 'btn-kharis':
+      /* Never sent to a door that will not open. The Hub asked iKharis a few
+         minutes ago; if it was shut then, say so here rather than handing
+         somebody a 404 with no way back. */
+      if (S.kharisOpen === false){
+        signinMsg('<div class="note bad">' + esc(S.kharisWhy ||
+          'Kharis sign-in is not answering just now.') +
+          ' Use your email address below and we will send you a code.</div>');
+        $('by-code').hidden = false;
+        $('in-email').focus();
+        break;
+      }
       signinBusy(true);
       API.kharisSignIn(S.page || null);
       break;
@@ -2250,28 +2261,44 @@ function takePassFromHash(){
  * and the church should not be shut out of its own room booking because
  * another system is having a bad morning.
  */
+/* Which ways in to show, and whether the Kharis one goes anywhere today.
+ *
+ * The church has iKharis, so the Kharis button stays where people expect it.
+ * Taking it off the screen when iKharis was having a bad morning made it look
+ * as though the connection had been pulled out — Ruth, 14 December: "why did
+ * you remove link to ikharis it needs to be connected." It was never removed,
+ * and now it is never hidden either.
+ *
+ * What changes on a bad morning is what pressing it does. A door that will
+ * not open says so, on the spot, with the email box already open underneath —
+ * rather than sending somebody to a page that does not exist and leaving them
+ * there with no way back.
+ */
 async function offerKharis(){
-  let ready = false, why = '';
+  let open = false, configured = true, why = '';
   try {
     const ways = await API.waysIn();
-    ready = ways.ikharis === true;
+    open = ways.ikharis === true;
+    configured = ways.configured !== false;
     why = ways.why || '';
-  } catch (e) { ready = false; why = 'The Hub could not reach Kharis.'; }
-
-  $('btn-kharis').hidden = !ready;
-  // Offered, not opened. Somebody who needs the code route knows they do;
-  // everybody else gets one button and no decision to make.
-  $('btn-usecode').hidden = !ready;
-  $('by-code').hidden = ready;
-  if (!ready){
-    /* Say why the Kharis button is not there, rather than quietly removing it
-       and leaving somebody wondering. Ruth, 14 December: "tried to sign in
-       through kharis — not functioning." It was iKharis's own sign-in page
-       answering 404; the Hub now notices and puts the email box up instead. */
-    if (why) signinMsg('<div class="note">' + esc(why) +
-                       ' Sign in with your email address and we will send you a code.</div>');
-    $('in-email').focus();
+  } catch (e) {
+    open = false;
+    why = 'The Hub could not reach Kharis just now.';
   }
+  S.kharisOpen = open;
+  S.kharisWhy = why;
+
+  // Shown whenever the church has iKharis at all, working or not.
+  $('btn-kharis').hidden = !configured;
+  $('btn-usecode').hidden = !configured || !open;
+  // The email box is already open when Kharis cannot take them.
+  $('by-code').hidden = configured && open;
+
+  if (configured && !open){
+    signinMsg('<div class="note">' + esc(why || 'Kharis sign-in is not answering just now.') +
+              ' Use your email address below and we will send you a code.</div>');
+  }
+  if (!configured || !open) $('in-email').focus();
 }
 
 /* They asked for the other way in. One thing on screen at a time: the Kharis

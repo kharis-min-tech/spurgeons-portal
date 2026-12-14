@@ -197,13 +197,26 @@ test('which way in the sign-in screen offers', async () => {
   assert.equal(shown['by-code'], false, 'asking for it opens the email box');
   assert.equal(shown['btn-usecode'], true, 'and the link that opened it goes away');
 
+  /* A bad morning at iKharis is not the same as not having iKharis.
+   *
+   * This used to assert that the Kharis button was put away when iKharis
+   * could not be reached. Ruth, 14 December, looking at a sign-in screen with
+   * no Kharis on it: "why did you remove link to ikharis it needs to be
+   * connected." Taking the button off the screen made a provider having a bad
+   * morning look like the church had been unplugged from its own identity
+   * system.
+   *
+   * So the button stays wherever the church has iKharis at all. What a bad
+   * morning changes is what pressing it does: it says why, with the email box
+   * already open underneath, instead of sending somebody to a dead page. */
   sandbox.fetch = async () => { throw new Error('iKharis is having a bad morning'); };
   await sandbox.__offer();
   assert.equal(shown['by-code'], false,
     'WITH IKHARIS UNREACHABLE THE EMAIL BOX MUST COME BACK');
-  assert.equal(shown['btn-kharis'], true, 'and the button that goes nowhere is put away');
+  assert.equal(shown['btn-kharis'], false,
+    'AND THE KHARIS BUTTON STAYS WHERE PEOPLE EXPECT IT');
   assert.equal(shown['btn-usecode'], true,
-    'with nothing to choose between, there is nothing to offer');
+    'with the email box already open, there is nothing left to offer');
 });
 
 test('the building is asked for one query at a time', () => {

@@ -18,6 +18,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { authorizeOpens } from '../src/sso.js';
+import { ready } from '../src/routes_sso.js';
 
 const ISSUER = 'https://ikharis.test/api/oauth';
 
@@ -106,6 +107,29 @@ test('the Hub tries the Kharis door before offering it', async t => {
     const door = await authorizeOpens({}, { force: true });
     assert.equal(door.open, false);
     assert.match(door.why, /not set up/);
+  });
+
+  await t.test('a bad morning at iKharis is not the same as not having it', async () => {
+    /* Ruth, 14 December: "why did you remove link to ikharis it needs to be
+       connected." It never was removed. The portal keeps the button whenever
+       the church HAS iKharis, and uses the door only to decide whether
+       pressing it goes anywhere. Two separate answers, so the screen can tell
+       those apart. */
+    const stop = pretendIKharis(() => new Response(
+      '<h1>404</h1><h2>This page could not be found.</h2>', { status: 200 }));
+    try {
+      const full = { ...env, IKHARIS_CLIENT_SECRET: 'shh',
+                     IKHARIS_REDIRECT_URI: 'https://api.test/auth/sso/callback' };
+      await authorizeOpens(full, { force: true });   // ask again, not the last answer
+      const shut = await (await ready(full)).json();
+      assert.equal(shut.configured, true, 'THE CHURCH STILL HAS IKHARIS');
+      assert.equal(shut.ikharis, false, 'it just is not answering today');
+      assert.match(shut.why, /not there/);
+    } finally { stop(); }
+
+    const none = await (await ready({})).json();
+    assert.equal(none.configured, false, 'a church with no iKharis at all');
+    assert.equal(none.ikharis, false);
   });
 
   await t.test('the answer is kept for a few minutes, not asked every time', async () => {
