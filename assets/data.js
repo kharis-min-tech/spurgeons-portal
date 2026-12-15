@@ -480,12 +480,12 @@ function roomSpaceWords(load){
   if (left < 0) return 'Over by ' + (-left) + '. ' + load.room.name + ' holds ' + spaces +
                        ' and ' + taken + ' are coming.';
   if (left === 0) return 'Full. All ' + spaces + ' spaces in ' + load.room.name + ' are taken.';
-  if (!load.known) return load.room.name + ' holds ' + spaces + ' \u2014 we will check the ' +
+  if (!load.known) return load.room.name + ' holds ' + spaces + '. We will check the ' +
                           'diary for that day when you send this.';
   /* Ruth, 11 December: "instead of the term 'empty' put theres still space".
      Nobody wants to be told the room they are about to pray in is empty. */
   if (taken === 0) return 'There is still space in ' + load.room.name +
-                          ' \u2014 all ' + spaces + '.';
+                          '. All ' + spaces + ' are free.';
   return left + ' more space' + (left === 1 ? '' : 's') + ' left in ' +
          load.room.name + '.';
 }
@@ -495,7 +495,7 @@ function roomInUseWords(load){
   if (!load || !load.meetings.length) return '';
   const b = load.meetings[0];
   const until = hhmm(b.to) + (b.endsNextDay ? ' the next morning' : '');
-  return load.room.name + ' is in use then \u2014 there is a meeting' +
+  return load.room.name + ' is in use then. There is a meeting' +
     (b.dept ? ' for ' + b.dept : '') + ' from ' + hhmm(b.from) + ' to ' + until +
     '. Please pick another time, or another room.';
 }

@@ -671,7 +671,7 @@ ok('and one is one, not 1 spaces',
 ok('a room nobody has asked for is not called empty',
    !/empty/.test(run('roomSpaceWords(' + free('taken:0, left:300, known:true') + ')')));
 ok('it says there is still space',
-   /^There is still space in Main Hall \u2014 all 300\.$/.test(
+   /^There is still space in Main Hall\. All 300 are free\.$/.test(
      run('roomSpaceWords(' + free('taken:0, left:300, known:true') + ')')));
 ok('full says so',
    /^Full\. All 300 spaces in Main Hall are taken\./.test(
