@@ -1007,17 +1007,39 @@ function calendarItemHTML(b, pub){
   const scan = !pub && canSeeScan(b);
   const running = b.from <= S.now && b.to > S.now && (b.when || S.dayLabel) === S.dayLabel;
   /* A meeting that has ended is not in use, whatever its status still says,
-     and the room it was in is free. It reads as over and goes grey. */
+     and the room it was in is free.
+
+     What it says instead is what happened. Ruth, 15 December: "instead of
+     showing finished, show if they were late, absent or present, red,
+     orange, green." Present is green, late is amber, absent is red, which
+     is the order they matter in: a room held and nobody there is worse than
+     a room used ten minutes late.
+
+     markFor is the register's own working out, so the calendar and the
+     register cannot come to different answers about the same meeting. A
+     booking still marked 'booked' when its hour has gone is one nobody ever
+     scanned, which is absent.
+
+     It is scan information, so it keeps the rule the rest of the portal
+     keeps: only somebody allowed to see the scan sees it. The public
+     calendar shows the hour and the room and nothing else. */
   const over = hasFinished(b);
+  const went = over && scan && b.status !== 'pending'
+    ? (markFor(b) === 'attended' ? 'present' : markFor(b) === 'late' ? 'late' : 'absent')
+    : null;
   const tone = b.status === 'pending'  ? 'wait'
+             : went === 'present' ? 'came'
+             : went === 'late'    ? 'wait'
+             : went === 'absent'  ? 'missed'
+             : over               ? 'gone'
              : b.status === 'released' ? 'gone'
-             : over                    ? 'gone'
              : scan && b.status === 'in-use' ? 'inuse'
              : scan && running ? 'held' : 'book';
   /* one word each, because a column is only so wide — the legend says the rest */
   const say = b.status === 'pending'  ? 'waiting'
+            : went ? went
+            : over ? ''
             : b.status === 'released' ? 'released'
-            : over ? (scan && b.status === 'in-use' ? 'finished' : '')
             : scan && b.status === 'in-use' ? 'in use'
             : scan && running ? 'not scanned' : '';
   /* two lines, not four: the time, then the room and what it is for */
@@ -1124,6 +1146,12 @@ function viewCalendar(){
           '<span class="row" style="gap:6px"><i class="dot booked"></i>' +
             '<span class="dim">booked or in use</span></span>' +
           '<span class="row" style="gap:6px"><i class="dot held"></i><span class="dim">waiting for the office</span></span>' +
+          /* only worth saying where a meeting has actually been and gone */
+          (/\b(present|late|absent)\b/.test(calendarGridHTML(scope, false, day))
+            ? '<span class="row" style="gap:6px"><i class="dot free"></i><span class="dim">present</span></span>' +
+              '<span class="row" style="gap:6px"><i class="dot held"></i><span class="dim">late</span></span>' +
+              '<span class="row" style="gap:6px"><i class="dot gone"></i><span class="dim">absent</span></span>'
+            : '') +
         '</div>'
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
         '<p class="muted">Rooms you are given, and meetings somebody invites you to, show up here. ' +

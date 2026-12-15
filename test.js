@@ -1748,17 +1748,39 @@ ok('a meeting running past midnight is not over at one past its start',
    run('S.now = 23*60+10; hasFinished({on:TODAY_ISO, from:23*60, to:60, endsNextDay:true, status:"in-use"})') === false,
    'endOf carries it over the night');
 
-const ended = run('S.now = 21*60+3; calendarItemHTML({id:91, on:TODAY_ISO, room:"r5", dept:"Prayer",' +
-                  ' by:S.user.name, from:19*60, to:21*60, status:"in-use"})');
-ok('the calendar does not call it in use',       !/>in use</.test(ended));
-ok('it says finished instead',                   /finished/.test(ended));
-ok('and it is grey, not red',
-   /class="cev gone"/.test(ended) && !/cev inuse/.test(ended));
+/* Ruth, 15 December: "instead of showing finished, show if they were late,
+   absent or present, red, orange, green." */
+const past = (extra) => run('S.now = 21*60+3; calendarItemHTML({id:91, on:TODAY_ISO, room:"r5",' +
+  ' dept:"Prayer", by:S.user.name, from:19*60, to:21*60, ' + extra + '})');
 
-const running = run('S.now = 20*60; calendarItemHTML({id:91, on:TODAY_ISO, room:"r5", dept:"Prayer",' +
+const came = past('status:"in-use", checkInAt:19*60+2');
+ok('somebody who came reads present',            /present/.test(came) && !/finished/.test(came));
+ok('and is green',                               /class="cev came"/.test(came));
+
+const late = past('status:"in-use", checkInAt:19*60+40');
+ok('somebody who came late reads late',          /late/.test(late));
+ok('and is amber',                               /class="cev wait"/.test(late));
+
+const never = past('status:"booked"');
+ok('a booking nobody ever scanned reads absent', /absent/.test(never),
+   'it is still marked booked, with its hour gone');
+ok('and is red',                                 /class="cev missed"/.test(never));
+
+const letgo = past('status:"released"');
+ok('a room let go with nobody there is absent too', /absent/.test(letgo));
+
+ok('the word finished is gone',                  !/finished/.test(came + late + never + letgo));
+
+/* the same rule the rest of the portal keeps */
+const pub = run('S.now = 21*60+3; calendarItemHTML({id:91, on:TODAY_ISO, room:"r5", dept:"Prayer",' +
+                ' by:"Somebody Else", from:19*60, to:21*60, status:"in-use", checkInAt:19*60+2}, true)');
+ok('the public calendar says none of it',
+   !/present|late|absent/.test(pub), 'a scan is nobody else\u2019s business');
+
+const running2 = run('S.now = 20*60; calendarItemHTML({id:91, on:TODAY_ISO, room:"r5", dept:"Prayer",' +
                     ' by:S.user.name, from:19*60, to:21*60, status:"in-use"})');
-ok('a meeting still going does say in use',      /in use/.test(running));
-ok('and is still red',                           /class="cev inuse"/.test(running));
+ok('a meeting still going does say in use',      /in use/.test(running2));
+ok('and is still red',                           /class="cev inuse"/.test(running2));
 run('S.now = ' + run('S.now'));
 
 /* ------------------------------------------------------- and the API's own */

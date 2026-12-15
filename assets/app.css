@@ -489,11 +489,15 @@ main{min-width:0}
 .cev.inuse{box-shadow:inset 2px 0 0 var(--gone); background:rgba(204,41,54,.07)}
 .cev.held{box-shadow:inset 2px 0 0 var(--gone)}
 .cev.gone{box-shadow:inset 2px 0 0 var(--dim); opacity:.72}
+/* what happened, once it has: present, late, absent */
+.cev.came{box-shadow:inset 2px 0 0 var(--free); background:rgba(15,138,79,.07)}
+.cev.missed{box-shadow:inset 2px 0 0 var(--gone); background:rgba(204,41,54,.07)}
 .cev .cvt{display:flex; align-items:baseline; gap:7px; flex-wrap:wrap; white-space:nowrap;
   font-family:var(--mono); font-size:.72rem; font-weight:400; color:var(--dim)}
 .cev .cvt i{font-style:normal; font-size:.68rem; font-weight:500; letter-spacing:0; color:var(--held);
   font-family:var(--body)}
 .cev.inuse .cvt i{color:var(--gone)} .cev.gone .cvt i{color:var(--dim)}
+.cev.came .cvt i{color:var(--free)} .cev.missed .cvt i{color:var(--gone)}
 .cev .cvr{display:flex; align-items:baseline; gap:5px; min-width:0}
 .cev b{font-size:.84rem; font-weight:600; white-space:nowrap}
 .cev .cvw{font-size:.8rem; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
