@@ -225,7 +225,6 @@ function go(p){
   if (p === 'schedule') refreshBuilding(scheduleWindow()).then(() => { if (S.page === 'schedule') render(); });
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
   if (p !== 'people'){ S.openPerson = null; S.peopleFind = ''; S.addingPerson = false; }
-  if (p !== 'mail') S.mailOpen = null;
   if (p !== 'calendar') S.calDay = null;
   // Both prayer screens look at the same week, so moving between them keeps
   // it. Leaving prayer altogether puts it back to this week.
@@ -1769,10 +1768,6 @@ document.addEventListener('click', e => {
   if (d.declinelater){ answerBooking(+d.declinelater, 'decline'); return; }
   if (d.doorscreen){ showDoorScreen(d.doorscreen); return; }
   if (d.regopen){ S.regOpen = (S.regOpen === +d.regopen) ? null : +d.regopen; render(); return; }
-  if (d.mailopen){ const n = +d.mailopen;
-      S.mailOpen = (S.mailOpen === n) ? null : n; render(); return; }
-  if (d.mailmore){ S.mailLimit = (S.mailLimit || 15) + 25;
-      refreshEmails().then(render); return; }
   if (d.personopen){ const n = +d.personopen;
       S.openPerson = (S.openPerson === n) ? null : n; render(); return; }
   if (d.personsave){ savePerson(+d.personsave); return; }
