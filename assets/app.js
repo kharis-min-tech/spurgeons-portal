@@ -222,7 +222,7 @@ function go(p){
   // looked at rather than carried about.
   if (p === 'mail') refreshEmails().then(render);
   if (p === 'logs') refreshLogs().then(render);
-  if (p === 'schedule') refreshBuilding(scheduleWindow()).then(() => { if (S.page === 'schedule') render(); });
+  if (p === 'book') refreshBuilding(scheduleWindow()).then(() => { if (S.page === 'book') render(); });
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
   if (p !== 'people'){ S.openPerson = null; S.peopleFind = ''; S.addingPerson = false; }
   if (p !== 'calendar') S.calDay = null;
@@ -395,12 +395,12 @@ async function reachDay(iso){
 async function thenRefresh(work, said, tone){
   try {
     const out = await work();
-    await refreshBuilding(S.page === 'schedule' ? scheduleWindow() : undefined);
+    await refreshBuilding(S.page === 'book' ? scheduleWindow() : undefined);
     render();
     if (said) toast(typeof said === 'function' ? said(out) : said, tone || 'good');
     return out || true;
   } catch (e) {
-    await refreshBuilding(S.page === 'schedule' ? scheduleWindow() : undefined).catch(() => {});
+    await refreshBuilding(S.page === 'book' ? scheduleWindow() : undefined).catch(() => {});
     render();
     return apiProblem(e);
   }
@@ -668,7 +668,10 @@ function readForm(){
   S.form = {
     room: r ? r.id : S.form.room, typedRoom,
     day: $('f-day').value, from: $('f-from').value, to: $('f-to').value,
-    dept: ($('f-dept').value || '').trim(), holder: $('f-holder').value, repeat: $('f-repeat').checked,
+    dept: ($('f-dept').value || '').trim(), holder: $('f-holder').value,
+    repeat: S.form.repeat === true,
+    // kept, so changing anything else does not reset how many weeks they asked for
+    weeks: $('f-weeks') ? +$('f-weeks').value : (S.form.weeks || 4),
     overnight: $('f-overnight') ? $('f-overnight').checked : false
   };
   return S.form;
@@ -711,6 +714,27 @@ async function tryBook(){
   // Said here so the answer is instant for the usual case. The API checks it
   // again, and the database refuses it outright, so this is a courtesy and
   // never the thing that actually keeps two groups out of one room.
+  /* A weekly booking is the same form with the tick on, so it is answered
+     here rather than on a screen of its own. Ruth, 15 December: "put book a
+     room and schedule booking all together and not seperate." */
+  if (f.repeat){
+    const weeks = +(($('f-weeks') || {}).value || 4);
+    return thenRefresh(
+      () => API.bookSeries({ room: room.id, startDate: on, from, to,
+                             dept: f.dept, holder: f.holder || '', weeks }),
+      out => {
+        S.bookResult = null;
+        const n = out.booked;
+        const weekWord = n + (n === 1 ? ' week' : ' weeks');
+        return (out.waiting
+          ? room.name + ', ' + weekWord + ' sent to the office. Nothing is booked until they answer.'
+          : room.name + ' booked for ' + weekWord + '.') +
+          (out.skipped && out.skipped.length
+            ? ' ' + out.skipped.length + ' already taken, so skipped.' : '');
+      },
+      'good');
+  }
+
   /* Said here so the answer is instant. It used to be asked only about today
      — `on === TODAY_ISO` — which meant two groups could fill in the same hour
      next Saturday and neither was told anything until long afterwards. */
@@ -758,9 +782,6 @@ async function tryBook(){
     apiProblem(e);
   }
 
-  /* A booking made for every week of a term is a different thing, and the
-     portal has a screen of its own for it. */
-  if (f.repeat) toast('For every week of a term, use the Plan screen \u2014 it books the lot in one go.', '');
 }
 
 /* ---------- a member asks, an admin answers ---------- */
@@ -1805,6 +1826,14 @@ document.addEventListener('click', e => {
   if (d.addperson){ S.addingPerson = d.addperson === '1'; render(); return; }
   if (d.prayopen){ S.prayOpen = (S.prayOpen === +d.prayopen) ? null : +d.prayopen; render(); return; }
   if (d.praypick){ S.prayPick = !S.prayPick; render(); return; }
+  if (d.bookmode){
+      /* Read what is typed first, so switching between a booking and a
+         weekly one keeps the room, the day and the times. */
+      readForm();
+      S.form = Object.assign({}, S.form, { repeat: d.bookmode === 'weekly' });
+      S.bookResult = null; S.bookPick = false;
+      render(); return;
+  }
   if (d.bookpick){ readForm(); S.bookPick = !S.bookPick; render(); return; }
   if (d.bookmonth){ readForm(); S.bookMonth = d.bookmonth; render(); return; }
   if (d.bookdate){
@@ -2117,7 +2146,7 @@ document.addEventListener('change', e => {
     if (e.target.checked) tryBook();
     return;
   }
-  if (['f-room','f-dept','f-day','f-from','f-to','f-holder','f-repeat'].includes(e.target.id)){
+  if (['f-room','f-dept','f-day','f-from','f-to','f-holder'].includes(e.target.id)){
     const keep = S.form.overnight;
     readForm(); S.form.overnight = keep; S.bookResult = null;
     if (['f-room','f-dept','f-holder'].includes(e.target.id)) return;   // keep the caret where it is

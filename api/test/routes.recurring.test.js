@@ -30,16 +30,43 @@ test('booking a term', { skip: skipWithoutPostgres }, async t => {
 
   try {
     await t.test('a preview says what would happen before anything does', async () => {
+      // four, because a leader is not the office — see the cap below
       const { status, body } = await read('POST', '/recurring/preview',
-        { room: 'r5', startDate: wed, from: 1080, to: 1200, weeks: 6, dept: 'Youth' }, token.leader);
+        { room: 'r5', startDate: wed, from: 1080, to: 1200, weeks: 4, dept: 'Youth' }, token.leader);
       assert.equal(status, 200);
-      assert.equal(body.weeks.length, 6);
+      assert.equal(body.weeks.length, 4);
       assert.equal(body.weeks[0].on, wed);
-      assert.equal(body.weeks[5].on, dayShift(wed, 35), 'six weeks is five jumps of seven days');
+      assert.equal(body.weeks[3].on, dayShift(wed, 21), 'four weeks is three jumps of seven days');
       assert.deepEqual(body.clashes, []);
 
       const [{ n }] = await sql`select count(*)::int as n from public.bookings`;
       assert.equal(n, 0, 'A PREVIEW MUST NOT BOOK ANYTHING');
+    });
+
+    await t.test('FOUR WEEKS IS THE MOST ANYBODY BUT THE OFFICE MAY PLAN', async () => {
+      /* Ruth, 15 December: "can the limit for check in bookings be up to 4
+         weeks so people dont take advantage." A plan is the one way to hold
+         a room for a long time in a single press. */
+      const tooLong = await read('POST', '/recurring',
+        { room: 'r4', startDate: wed, from: 600, to: 660, weeks: 5, dept: 'Youth' }, token.leader);
+      assert.equal(tooLong.status, 400);
+      assert.match(tooLong.body.message, /Between 1 and 4/);
+      assert.match(tooLong.body.message, /Ask the office for a longer term/);
+
+      const fine = await read('POST', '/recurring',
+        { room: 'r4', startDate: wed, from: 600, to: 660, weeks: 4, dept: 'Youth' }, token.leader);
+      assert.equal(fine.status, 201, 'four is allowed');
+
+      const office = await read('POST', '/recurring',
+        { room: 'hb', startDate: wed, from: 1300, to: 1360, weeks: 12, dept: 'Choir' }, token.admin);
+      assert.equal(office.status, 201, 'and the office may still plan a term');
+    });
+
+    await t.test('a preview is held to the same cap', async () => {
+      const { status, body } = await read('POST', '/recurring/preview',
+        { room: 'r5', startDate: wed, from: 1080, to: 1200, weeks: 9, dept: 'Youth' }, token.member);
+      assert.equal(status, 400, 'or it would promise what the booking refuses');
+      assert.match(body.message, /Between 1 and 4/);
     });
 
     await t.test('a term becomes real bookings, one a week', async () => {

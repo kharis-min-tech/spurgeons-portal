@@ -560,11 +560,11 @@ section('Coming back with the browser\u2019s Back button');
 
 section('Every screen draws, for every role');
 const SCREENS = ['rooms','mine','book','scan','adminrooms','requests','codes',
-                 'calendar','register','myregister','schedule','ask','pray','prayer'];
+                 'calendar','register','myregister','ask','pray','prayer'];
 const VIEW = { rooms:'viewRooms', mine:'viewMine', book:'viewBook', scan:'viewScan',
   adminrooms:'viewAdminRooms', requests:'viewRequests', codes:'viewCodes',
   calendar:'viewCalendar', register:'viewRegister', myregister:'viewMyRegister',
-  schedule:'viewSchedule', ask:'viewAsk', pray:'viewPray', prayer:'viewPrayer' };
+  ask:'viewAsk', pray:'viewPray', prayer:'viewPrayer' };
 /* A booking whose room is not in the list any more.
  *
  * The office switches a room off, or it is removed, and the bookings in it
@@ -1379,12 +1379,14 @@ as('Samuel Boateng', 'admin', 9);
 run("SERIES = [{ id:1, room:'r5', dept:'Youth', weekday:'Tuesday', from:1080, to:1200," +
     " startDate:" + JSON.stringify(day(3)) + ", weeks:6, by:'Samuel Boateng' }]");
 let planHTML = '', planThrew = '';
-try { planHTML = run("S.page='schedule'; viewSchedule()"); }
+/* The plans live on the booking screen now. Ruth, 15 December: "scheduled
+   booking should be in book a room inside, i dont need two seperate." */
+try { planHTML = run("S.page='book'; viewBook()"); }
 catch (e) { planThrew = e.message; }
-ok('the scheduled plans screen opens with a plan on it', !planThrew, planThrew);
+ok('the booking screen opens with a plan on it', !planThrew, planThrew);
 ok('and the plan says which room it is in',  /Room 5/.test(planHTML));
 ok('and it still opens with no plans at all',
-   !!run("SERIES = []; viewSchedule().length"));
+   !!run("SERIES = []; viewBook().length"));
 ok('no const in the portal calls itself',
    !/\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*\1\s*\(/.test(
      fs.readFileSync(path.join(dir, 'views.js'), 'utf8')
@@ -1634,6 +1636,77 @@ ok('choosing a day keeps what is already typed',
    /if \(d\.bookdate\)\{[\s\S]{0,300}readForm\(\);/.test(APP_SRC),
    'or picking a date would throw away the room and the times');
 run("S.bookPick = false");
+
+/* Ruth, 15 December: "put book a room and schedule booking all together and
+   not seperate... a check box on book a room that says would you like a
+   recurring booking." And: "can the limit for check in bookings be up to 4
+   weeks so people dont take advantage." */
+
+section('One form, whether it is once or every week');
+as('Joy Mensah', 'leader', 2);
+run("S.form = Object.assign({}, S.form, { repeat:false }); S.bookPick=false");
+const once = run("S.page='book'; viewBook()");
+/* Ruth, 15 December: "put a section at top of book a room for scheduled
+   booking, but it all needs to be in one section, dosent need to be one
+   page." A pair of buttons at the top, not a tick further down saying the
+   same thing. */
+ok('the two kinds of booking are offered at the top',
+   /data-bookmode="once"/.test(once) && /data-bookmode="weekly"/.test(once));
+ok('and Just once is the one pressed to begin with',
+   /data-bookmode="once" aria-pressed="true"/.test(once));
+ok('the tick that said the same thing is gone',  !/id="f-repeat"/.test(once));
+ok('and the weekly part is not there until it is chosen',
+   !/id="f-weeks"/.test(once));
+ok('the button books the one booking',          /Check and (book|send)/.test(once));
+
+run("S.form = Object.assign({}, S.form, { repeat:true, day:'2026-12-16' })");
+const weekly = run('viewBook()');
+ok('choosing it opens the weekly part in place',  /id="f-weeks"/.test(weekly),
+   'it used to say go and use the other screen');
+ok('and Scheduled booking is the one pressed then',
+   /data-bookmode="weekly" aria-pressed="true"/.test(weekly));
+ok('switching keeps what is already typed',
+   /if \(d\.bookmode\)\{[\s\S]{0,300}readForm\(\);/.test(APP_SRC));
+ok('it works the weekday out from the day already chosen',
+   /Every Wednesday/.test(weekly), '16 December 2026 is a Wednesday');
+ok('and says which day it starts',               /from Wednesday 16 December/.test(weekly));
+ok('a leader is offered four weeks at most',
+   /<option value="4"/.test(weekly) && !/<option value="5"/.test(weekly));
+ok('and is told why',                            /Ask the office for a whole term/.test(weekly));
+ok('the button says it is booking every week',   /Check every week/.test(weekly));
+as('Samuel Boateng', 'admin', 9);
+ok('the office may plan further ahead',
+   /<option value="12"/.test(run('viewBook()')));
+as('Joy Mensah', 'leader', 2);
+ok('sending it goes to the series route, not one booking',
+   /if \(f\.repeat\)\{[\s\S]{0,400}API\.bookSeries/.test(APP_SRC));
+ok('and nothing tells anybody to go to another screen',
+   !/use the Plan screen/.test(APP_SRC));
+run("S.form = Object.assign({}, S.form, { repeat:false })");
+
+/* Ruth, 15 December: "scheduled booking should be in book a room inside, i
+   dont need two seperate." */
+
+section('No second screen for a weekly booking');
+as('Joy Mensah', 'leader', 2);
+ok('Scheduled plan is gone from the menu',
+   !/data-nav="schedule"/.test(run('navHTML(navFor(), 0)')));
+as('Samuel Boateng', 'admin', 9);
+ok('and from the office menu too',
+   !/data-nav="schedule"/.test(run('navHTML(navFor(), 0)')));
+ok('there is no screen to land on either',  run("typeof VIEWS['schedule']") === 'undefined');
+run("SERIES = [{ id:1, room:'r5', dept:'Youth', weekday:'Tuesday', from:1080, to:1200," +
+    " startDate:" + JSON.stringify(day(3)) + ", weeks:4, by:'Samuel Boateng' }]");
+const bookWithPlans = run("S.page='book'; viewBook()");
+ok('the plans already made are on the booking screen',
+   /Every Tuesday/.test(bookWithPlans) && /End the plan/.test(bookWithPlans));
+ok('with every week of it listed',  /Week 1/.test(bookWithPlans) && /Week 4/.test(bookWithPlans),
+   'the sample building has no booked weeks against it, so they read as not booked');
+run("SERIES = []");
+ok('with no plans the booking screen does not mention them',
+   !/End the plan/.test(run('viewBook()')));
+ok('the wider diary is loaded for the screen that now needs it',
+   /if \(p === 'book'\) refreshBuilding\(scheduleWindow\(\)\)/.test(APP_SRC));
 
 /* ------------------------------------------------------- and the API's own */
 

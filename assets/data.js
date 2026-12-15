@@ -23,7 +23,7 @@ const S = {
   loading: false,          // waiting on the API
   problem: null,           // what the API last said went wrong
   // what the two booking forms start out holding
-  form: { room:'', day:'', from:'19:00', to:'21:00', dept:'', holder:'', repeat:false },
+  form: { room:'', day:'', from:'19:00', to:'21:00', dept:'', holder:'', repeat:false, weeks:4 },
   ask:  { room:'', typedRoom:'', day:'', from:'10:00', to:'12:00',
           dept:'', holder:'', detail:'' },
   plan: { room:'', weekday:'Wednesday', from:'18:00', to:'20:00', dept:'', weeks:6,

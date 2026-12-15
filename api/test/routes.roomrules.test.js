@@ -86,7 +86,7 @@ test('a room the office keeps for itself', { skip: skipWithoutPostgres }, async 
       const day = new Date(soon + 'T12:00:00Z');
       const weekday = ((day.getUTCDay() + 6) % 7) + 1;      // 1 = Monday
       const { status, body } = await read('POST', '/recurring',
-        { room: 'main', weekday, from: 1080, to: 1200, weeks: 6,
+        { room: 'main', weekday, from: 1080, to: 1200, weeks: 4,
           startDate: soon, dept: 'Youth' }, token.leader);
       assert.equal(status, 403, 'a term at a time is where getting it wrong costs most');
       assert.match(body.message, /church office books itself/i);

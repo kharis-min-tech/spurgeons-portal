@@ -25,15 +25,14 @@
 const NAVS = {
   person: [['pray','Come and pray','Prayer'],
            ['myday','My day','Mine'],['calendar','My calendar'],['mine','My bookings'],
-           ['book','Request a room'],['schedule','Scheduled plan'],['scan','Check in'],
+           ['book','Request a room'],['scan','Check in'],
            ['rooms','Rooms','Rooms']],
   admin:  [['prayer','Prayer','Prayer'],['pray','Come and pray'],
            ['calendar','Calendar','The building'],['register','Register'],['rooms','Rooms'],
            ['book','Book a room'],
            ['requests','Approvals','Decisions'],['codes','Door codes'],['scan','Check in'],
            ['foyer','Foyer screen','Setup'],
-           ['config','Configurations','Admin'],['people','People'],
-           ['schedule','Scheduled bookings'],['logs','Logs']]
+           ['config','Configurations','Admin'],['people','People'],['logs','Logs']]
 };
 const ICONS = {
   rooms:'M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -414,7 +413,18 @@ function viewBook(){
     (needsApproval()
       ? 'Six boxes, then it goes to the church office. Nobody books a room here — you ask for one, and ' +
         'nothing is held until they say yes. That is the same for a member, a group leader and a pastor.'
-      : 'Six boxes. You are the office, so yours is booked as you make it.') + '</p></div>' + result +
+      : 'Six boxes. You are the office, so yours is booked as you make it.') + '</p></div>' +
+
+    /* Which kind of booking, at the top of the one screen. Ruth, 15
+       December: "put a section at top of book a room for scheduled booking,
+       but it all needs to be in one section, dosent need to be one page."
+       The same form underneath either way; the weekly part opens in place. */
+    '<div class="seg" role="group" aria-label="What kind of booking">' +
+      '<button type="button" data-bookmode="once"' +
+        (f.repeat ? '' : ' aria-pressed="true"') + '>Just once</button>' +
+      '<button type="button" data-bookmode="weekly"' +
+        (f.repeat ? ' aria-pressed="true"' : '') + '>Scheduled booking</button>' +
+    '</div>' + result +
     '<div class="card stack"><div class="grid-form">' +
       '<label class="field">Room<input id="f-room" list="roomlist" autocomplete="off" placeholder="Type or pick a room" value="' +
         esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
@@ -439,13 +449,36 @@ function viewBook(){
       '<label class="field">Holder of the meeting<input id="f-holder" list="peoplelist" autocomplete="off" ' +
         'placeholder="Write a name" maxlength="40" value="' + esc(f.holder || '') + '"></label>' +
     '</div>' +
-    '<label class="row" style="gap:9px;font-size:.9rem"><input type="checkbox" id="f-repeat"' +
-      (f.repeat ? ' checked' : '') + '> Repeat this every week</label>' +
+    /* The weekly part, opened by the pair of buttons at the top rather than
+       by a tick saying the same thing twice. The weekday is not asked for,
+       because the day already chosen above decides it. */
+    (f.repeat
+      ? '<div class="grid-form">' +
+          '<label class="field">How many weeks' +
+            '<select id="f-weeks">' +
+              Array.from({ length: maxPlanWeeks() }, (_, i) => i + 1).map(n =>
+                '<option value="' + n + '"' + (n === (f.weeks || 4) ? ' selected' : '') + '>' +
+                n + (n === 1 ? ' week' : ' weeks') + '</option>').join('') +
+            '</select></label>' +
+          '<div class="field"><span class="flabel">Which day each week</span>' +
+            '<div class="daybtn" style="cursor:default"><b>Every ' +
+              esc(WEEKDAYS[(dateOf(bookDay(f)).getDay() + 6) % 7]) + '</b>' +
+              '<span>from ' + esc(longDate(bookDay(f))) + '</span></div></div>' +
+        '</div>' +
+        (maxPlanWeeks() < 52
+          ? '<p class="dim">Four weeks at a time. Ask the office for a whole term.</p>' : '')
+      : '') +
     datalistsHTML() +
     '<button class="btn" id="btn-check">' +
-      (needsApproval() ? 'Check and send the request' : 'Check and book') + '</button>' +
+      (f.repeat
+        ? (needsApproval() ? 'Check every week and send the request' : 'Check every week and book')
+        : (needsApproval() ? 'Check and send the request' : 'Check and book')) + '</button>' +
     '<p class="dim">' +
     'Start typing in either box, or click it for the list.</p></div>' +
+    /* The other half of a weekly booking: the ones already made. It used to
+       be a screen of its own. Ruth, 15 December: "i dont need two
+       seperate." */
+    (SERIES.filter(sr => isAdmin() || sr.by === S.user.name).length ? plansHTML() : '') +
     '</div>';
 }
 
@@ -950,7 +983,7 @@ function viewPeople(){
 const VIEWS = {
   invite:viewInvite, ask:viewAsk, calendar:viewCalendar,
   pray:viewPray, prayer:viewPrayer,
-  register:viewRegister, myday:viewMyRegister, schedule:viewSchedule,
+  register:viewRegister, myday:viewMyRegister,
   rooms:viewRooms, mine:viewMine, book:viewBook, scan:viewScan,
   requests:viewRequests, codes:viewCodes, config:viewConfig, logs:viewLogs,
   people:viewPeople
@@ -1428,6 +1461,46 @@ function viewMyRegister(){
 }
 
 /* ================= scheduled plans ======================================== */
+/* The plans already made, lifted out of the screen that used to hold them.
+ *
+ * Ruth, 15 December: "scheduled booking should be in book a room inside, i
+ * dont need two seperate." The making of a plan is the tick on the booking
+ * form; this is the other half, seeing and ending the ones that exist, and
+ * it belongs on the same screen.
+ */
+function plansHTML(){
+  const mineSeries = SERIES.filter(sr => isAdmin() || sr.by === S.user.name);
+  return '<div class="card stack"><span class="eyebrow">' + (isAdmin() ? 'Every plan in the building' : 'Your plans') + '</span>' +
+      (mineSeries.length ? mineSeries.map(sr => {
+        const occ = seriesOccurrences(sr);
+        /* Named `where`, not `roomName`. `const roomName = roomName(...)` is
+           a const that calls itself: the local name shadows the function for
+           the whole block, so the call on the right lands in the temporal
+           dead zone and throws. This screen therefore died the moment there
+           was one plan to list, and rendered perfectly while there were none
+           — which is why it looked like it only happened sometimes. */
+        const where = roomName(sr.room);
+        return '<div class="stack" style="gap:10px"><div class="serieshead">' +
+          '<b>' + esc(where) + ' · ' + esc(sr.dept) + '</b>' +
+          '<span class="chip">Every ' + esc(sr.weekday) + '</span>' +
+          '<span class="chip">' + hhmm(sr.from) + '–' + hhmm(sr.to) + '</span>' +
+          '<span class="chip">' + sr.weeks + ' weeks</span>' +
+          (isAdmin() ? '<span class="chip">' + esc(sr.by) + '</span>' : '') +
+          '<span class="spacer"></span>' +
+          '<button class="btn danger sm" data-endseries="' + sr.id + '">End the plan</button></div>' +
+          '<div class="plan">' + occ.map(o =>
+            '<div class="occ ' + (o.skipped || o.missing ? 'skip' : 'ok') + '"><span class="wk">Week ' + o.week + '</span>' +
+            '<b>' + esc(o.date) + '</b><span>' +
+            (o.missing ? 'not booked' : o.skipped ? 'skipped' : hhmm(sr.from) + '–' + hhmm(sr.to)) +
+            '</span>' +
+            (o.missing ? '' :
+            '<button class="linkbtn" style="font-size:.72rem;margin-top:4px" data-skipweek="' + sr.id + ':' + o.week + '">' +
+            (o.skipped ? 'put it back' : 'skip this week') + '</button>') +
+            '</div>').join('') + '</div></div>';
+      }).join('<hr style="border:0;border-top:1px solid var(--line-soft);margin:6px 0">')
+        : '<p class="muted">No plans yet.</p>') + '</div>';
+}
+
 function viewSchedule(){
   const f = S.plan;
   const room = roomById(f.room);
@@ -1477,35 +1550,8 @@ function viewSchedule(){
       '<button class="btn" id="btn-checkplan">Check every week</button></div>' +
     preview +
 
-    '<div class="card stack"><span class="eyebrow">' + (isAdmin() ? 'Every plan in the building' : 'Your plans') + '</span>' +
-      (mineSeries.length ? mineSeries.map(sr => {
-        const occ = seriesOccurrences(sr);
-        /* Named `where`, not `roomName`. `const roomName = roomName(...)` is
-           a const that calls itself: the local name shadows the function for
-           the whole block, so the call on the right lands in the temporal
-           dead zone and throws. This screen therefore died the moment there
-           was one plan to list, and rendered perfectly while there were none
-           — which is why it looked like it only happened sometimes. */
-        const where = roomName(sr.room);
-        return '<div class="stack" style="gap:10px"><div class="serieshead">' +
-          '<b>' + esc(where) + ' · ' + esc(sr.dept) + '</b>' +
-          '<span class="chip">Every ' + esc(sr.weekday) + '</span>' +
-          '<span class="chip">' + hhmm(sr.from) + '–' + hhmm(sr.to) + '</span>' +
-          '<span class="chip">' + sr.weeks + ' weeks</span>' +
-          (isAdmin() ? '<span class="chip">' + esc(sr.by) + '</span>' : '') +
-          '<span class="spacer"></span>' +
-          '<button class="btn danger sm" data-endseries="' + sr.id + '">End the plan</button></div>' +
-          '<div class="plan">' + occ.map(o =>
-            '<div class="occ ' + (o.skipped || o.missing ? 'skip' : 'ok') + '"><span class="wk">Week ' + o.week + '</span>' +
-            '<b>' + esc(o.date) + '</b><span>' +
-            (o.missing ? 'not booked' : o.skipped ? 'skipped' : hhmm(sr.from) + '–' + hhmm(sr.to)) +
-            '</span>' +
-            (o.missing ? '' :
-            '<button class="linkbtn" style="font-size:.72rem;margin-top:4px" data-skipweek="' + sr.id + ':' + o.week + '">' +
-            (o.skipped ? 'put it back' : 'skip this week') + '</button>') +
-            '</div>').join('') + '</div></div>';
-      }).join('<hr style="border:0;border-top:1px solid var(--line-soft);margin:6px 0">')
-        : '<p class="muted">No plans yet.</p>') + '</div>' +
+    plansHTML() +
+ +
 
     '</div>';
 }
@@ -1807,6 +1853,10 @@ function lengthNote(fromStr, toStr){
 /* The day the booking form is on, as an ISO date. The form has always kept
    it as whatever was in the box, which could be a long label or a date, so
    this is the one place that settles it. */
+/* The most weeks this person may plan in one go. The API decides; this only
+   offers. Ruth, 15 December: "up to 4 weeks so people dont take advantage." */
+const maxPlanWeeks = () => (isAdmin() ? 52 : 4);
+
 function bookDay(f){
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(String(f.day || '')) ? f.day : isoFromLabel(f.day);
   return iso || TODAY_ISO;
