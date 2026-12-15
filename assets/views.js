@@ -449,6 +449,10 @@ function viewBook(){
       '<label class="field">From' + timeOptionsHTML('f-from', f.from) + '</label>' +
       '<label class="field">Until' + timeOptionsHTML('f-to', f.to) +
         lengthNote(f.from, f.to) + '</label>' +
+      /* The hour, not the day. Said here, under the times, because the
+         times are the thing to change. */
+      (hourHasGone(f) ? '<p class="note bad" style="grid-column:1/-1">' +
+        'That hour has already gone today. Pick a later time, or another day.</p>' : '') +
       '<label class="field">What it is for<input id="f-dept" list="deptlist" autocomplete="off" ' +
         'placeholder="Youth, Alpha, a wedding rehearsal\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
       '<label class="field">Holder of the meeting<input id="f-holder" list="peoplelist" autocomplete="off" ' +
@@ -1948,15 +1952,20 @@ function bookDatePickerHTML(selected){
     const clash = !gone && !past && room && knowTheDiaryOn(iso)
       ? (clashFor(room, at, till, null, iso) || askedFor(room, at, till, null, iso))
       : null;
-    const off = gone || past || !!clash;
+    /* A day is never shut because of the hour sitting in the form. Ruth, 15
+       December: "my point is is that it is still disabled." Quite right.
+       The hour is what has gone, not the day, and the day has to stay
+       pickable or there is no way to pick it and then change the time. The
+       form says what is wrong, underneath the times where it belongs. */
+    const off = gone || !!clash;
     const why = past
-      ? 'That hour has already gone today.'
+      ? 'That hour has already gone today. Pick a later time.'
       : clash
       ? roomName(room) + ' is taken ' + hhmm(clash.from) + ' to ' + hhmm(endOf(clash)) +
         (clash.dept ? ' for ' + clash.dept : '') + '.'
       : '';
     cells += '<button type="button" class="pday' + (iso === selected ? ' sel' : '') +
-      (iso === TODAY_ISO ? ' today' : '') + (clash || past ? ' taken' : '') + '"' +
+      (iso === TODAY_ISO ? ' today' : '') + (clash ? ' taken' : '') + '"' +
       (why ? ' title="' + esc(why) + '"' : '') +
       (off ? ' disabled' : ' data-bookdate="' + iso + '"') + '>' + d + '</button>';
   }

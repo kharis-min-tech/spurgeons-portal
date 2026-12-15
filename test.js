@@ -1788,16 +1788,33 @@ run('S.now = ' + run('S.now'));
    on." The room was free. The hour was not. */
 
 const BOOKINGS_SRC = fs.readFileSync(path.join(dir, '..', 'api', 'src', 'routes_bookings.js'), 'utf8');
-section('A day shut because the hour has gone says so');
+section('The hour has gone, not the day');
 const pickAt = (nowMin, from, to) => run(
   'S.now = ' + nowMin + '; S.form = Object.assign({}, S.form, {room:"r5", from:"' + from +
   '", to:"' + to + '"}); bookDatePickerHTML(TODAY_ISO)');
 
 const tonight = pickAt(22*60+6, '19:00', '21:00');
 const todayCell = (tonight.match(/<button[^>]*class="pday[^"]*today[^"]*"[^>]*>/) || [''])[0];
-ok('today is shut when the hour has been and gone',   / disabled/.test(todayCell));
-ok('and it blames the clock, not the meeting',
-   /That hour has already gone today\./.test(todayCell) && !/is taken/.test(todayCell));
+ok('TODAY IS STILL PICKABLE WHEN THE HOUR HAS GONE',  !/ disabled/.test(todayCell),
+   'Ruth: my point is is that it is still disabled \u2014 the hour has gone, not the day');
+ok('and it is not struck through either',             !/\btaken\b/.test(todayCell));
+ok('it says what is wrong, and that the time is the thing to change',
+   /That hour has already gone today\. Pick a later time/.test(todayCell) &&
+   !/is taken/.test(todayCell));
+
+/* and the form says so where the times are, which is where the fix is */
+const lateForm = run('S.now = 22*60+6; S.form = Object.assign({}, S.form,' +
+  ' {room:"r5", day:TODAY_ISO, from:"19:00", to:"21:00"}); viewBook()');
+ok('the booking form says the hour has gone',
+   /That hour has already gone today/.test(lateForm));
+const okForm = run('S.now = 9*60; S.form = Object.assign({}, S.form,' +
+  ' {room:"r5", day:TODAY_ISO, from:"19:00", to:"21:00"}); viewBook()');
+ok('and says nothing when the hour is still to come',
+   !/That hour has already gone today/.test(okForm));
+ok('nor on another day at that hour',
+   !/That hour has already gone today/.test(run('S.now = 22*60+6; S.form = Object.assign({}, S.form,' +
+     ' {room:"r5", day:shiftIso(TODAY_ISO,1), from:"19:00", to:"21:00"}); viewBook()')),
+   '19:00 on Wednesday is not gone because it is gone 19:00 on Tuesday');
 
 /* the same hour seen this morning: shut, but for the real reason — the
    sample building has the Prayer Meeting in that room at that hour */

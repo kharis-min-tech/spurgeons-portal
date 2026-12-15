@@ -959,6 +959,17 @@ function hasFinished(b){
   return endOf(b) <= S.now;
 }
 
+/* The hour in the form, already behind us. Today only: 19:00 on Thursday is
+   not gone because it is gone 19:00 on Tuesday. */
+function hourHasGone(f){
+  if (!f) return false;
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(String(f.day || ''))
+    ? f.day : (isoFromLabel(f.day) || TODAY_ISO);
+  if (iso !== TODAY_ISO) return false;
+  const till = Math.max(toMin(f.to), toMin(f.from) + 1);
+  return till <= S.now;
+}
+
 function checkInState(b){
   if (!b) return 'none';
   if (b.status === 'pending') return 'unapproved';
