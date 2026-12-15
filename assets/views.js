@@ -422,7 +422,8 @@ function viewBook(){
          small calendar on day section with the right UI." The input stays,
          hidden, holding the chosen day, because readForm and dayFromForm
          both read it and both already understand an ISO date. */
-      '<div class="field"><span class="flabel">Day</span>' +
+      '<div class="field dayfield' + (S.bookPick ? ' wide' : '') + '">' +
+        '<span class="flabel">Day</span>' +
         '<button type="button" class="daybtn" data-bookpick="1" aria-expanded="' +
           (S.bookPick ? 'true' : 'false') + '">' +
           '<b>' + esc(longDate(bookDay(f))) + '</b>' +
@@ -1767,7 +1768,7 @@ function prayDatePickerHTML(selected){
   return '<div class="picker">' +
     '<div class="pickhead">' +
       '<button class="btn ghost sm" data-praymonth="' + prev + '"' +
-        (isoOf(new Date(y, m + 1, 0)) < TODAY_ISO ? ' disabled' : '') + '>&lsaquo;</button>' +
+        (isoOf(new Date(y, m, 0)) < TODAY_ISO ? ' disabled' : '') + '>&lsaquo;</button>' +
       '<b>' + MONTHS[m] + ' ' + y + '</b>' +
       '<button class="btn ghost sm" data-praymonth="' + next + '"' +
         (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + '>&rsaquo;</button>' +
@@ -1840,7 +1841,7 @@ function bookDatePickerHTML(selected){
   return '<div class="picker">' +
     '<div class="pickhead">' +
       '<button type="button" class="btn ghost sm" data-bookmonth="' + prev + '"' +
-        (isoOf(new Date(y, m + 1, 0)) < TODAY_ISO ? ' disabled' : '') + '>&lsaquo;</button>' +
+        (isoOf(new Date(y, m, 0)) < TODAY_ISO ? ' disabled' : '') + '>&lsaquo;</button>' +
       '<b>' + MONTHS[m] + ' ' + y + '</b>' +
       '<button type="button" class="btn ghost sm" data-bookmonth="' + next + '"' +
         (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + '>&rsaquo;</button>' +

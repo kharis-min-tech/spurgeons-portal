@@ -1583,6 +1583,30 @@ ok('the week starts on Monday',              /<span class="pdow">M<\/span>/.test
 ok('today is marked',                        /class="pday[^"]*today/.test(bookDay2));
 ok('and the past cannot be booked',          /<button type="button" class="pday[^"]*" disabled>/.test(bookDay2) ||
                                              !/data-bookdate="2025/.test(bookDay2));
+/* Ruth, 15 December: "calendars not working nor very UI based." Two faults
+   in one picture. It opened on November when the day was 15 December,
+   because the back button was allowed into a month entirely in the past and
+   every day in it was dead. And the grid was crushed into one 142px column
+   of the form, with the month buttons spilling out beside it. */
+ok('the calendar opens on the month of the day it is showing',
+   /<b>December 2026<\/b>/.test(run("S.bookMonth=''; S.form=Object.assign({},S.form,{day:'2026-12-15'}); S.bookPick=true; viewBook()")));
+ok('and it cannot be walked back into a month that is all past',
+   /data-bookmonth="[^"]*" disabled>&lsaquo;/.test(
+     run("S.bookMonth=TODAY_ISO.slice(0,7)+'-01'; viewBook()")),
+   'every day of it would be dead');
+ok('the prayer calendar has the same guard',
+   /data-praymonth="[^"]*" disabled>&lsaquo;/.test(
+     run("S.prayMonth=TODAY_ISO.slice(0,7)+'-01'; S.prayPick=true; S.page='pray'; viewPray()")),
+   'it is where the mistake was copied from');
+run("S.prayPick=false; S.page='book'; S.bookMonth=''");
+ok('the open calendar takes the whole row of the form',
+   /class="field dayfield wide"/.test(run("S.bookPick=true; viewBook()")) &&
+   /\.grid-form > \.field\.wide\{grid-column:1 \/ -1\}/.test(CSS),
+   'a 142px column is not a calendar');
+ok('and gives the column back when it is shut',
+   /class="field dayfield"/.test(run("S.bookPick=false; viewBook()")));
+run("S.bookPick=true");
+
 ok('choosing a day keeps what is already typed',
    /if \(d\.bookdate\)\{[\s\S]{0,300}readForm\(\);/.test(APP_SRC),
    'or picking a date would throw away the room and the times');
