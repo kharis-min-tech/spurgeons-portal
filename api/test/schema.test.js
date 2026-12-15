@@ -14,7 +14,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildChurch } from './fixture.js';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -157,6 +159,60 @@ test('the API login can work, and cannot cover its tracks',
   } finally {
     run('dropdb', ['--if-exists', db]);
     try { run('psql', ['-q', '-d', 'postgres', '-c', `drop role if exists ${user}`]); } catch {}
+  }
+});
+
+test('the API is granted everything it actually does',
+     { skip: havePostgres() ? false : 'No Postgres.' }, async t => {
+  /* Ruth, 15 December, pressing Remove: "The portal is not allowed to do
+     that in the database yet. A permissions step is still to be run."
+     
+     She was right and the Hub said so politely, but it should never have
+     reached her. The API role had select, insert and update on people from
+     0002 and never delete, because until that day nothing removed a person.
+     The checks could not see it: they build their databases as the owner,
+     who may do anything.
+     
+     So this reads what the API's code actually writes, and asks the database
+     whether the API's own role is allowed to. A route that starts deleting
+     from a new table without a grant fails here instead of in front of her. */
+  const church = await buildChurch('seats_grants_' + process.pid);
+  const { sql } = church;
+  try {
+    const src = readdirSync(join(root, 'api/src'))
+      .filter(f => f.endsWith('.js'))
+      .map(f => readFileSync(join(root, 'api/src', f), 'utf8')).join('\n');
+
+    const wanted = new Map();        // table -> set of privileges
+    const note = (table, priv) => {
+      if (!wanted.has(table)) wanted.set(table, new Set());
+      wanted.get(table).add(priv);
+    };
+    for (const [, t] of src.matchAll(/\bdelete\s+from\s+public\.(\w+)/gi))  note(t, 'DELETE');
+    for (const [, t] of src.matchAll(/\binsert\s+into\s+public\.(\w+)/gi))  note(t, 'INSERT');
+    for (const [, t] of src.matchAll(/\bupdate\s+public\.(\w+)/gi))          note(t, 'UPDATE');
+    assert.ok(wanted.size > 5, 'the API source was read');
+
+    const granted = new Set((await sql`
+      select table_name, privilege_type from information_schema.role_table_grants
+       where grantee = 'seats_api' and table_schema = 'public'`)
+      .map(r => r.table_name + ':' + r.privilege_type));
+
+    const missing = [];
+    for (const [table, privs] of wanted) {
+      for (const priv of privs) {
+        if (!granted.has(table + ':' + priv)) missing.push(priv.toLowerCase() + ' on ' + table);
+      }
+    }
+    assert.deepEqual(missing.sort(), [],
+      'the API writes these and its own role is not allowed to \u2014 add a grant');
+
+    await t.test('and removing a person is one of them', () => {
+      assert.ok(granted.has('people:DELETE'),
+        'the grant Ruth hit on 15 December');
+    });
+  } finally {
+    await church.close();
   }
 });
 
