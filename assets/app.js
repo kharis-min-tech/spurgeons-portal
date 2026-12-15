@@ -431,10 +431,10 @@ async function scanConfirm(roomId, code, byAdmin){
         : room.name + ' is open' +
           (taken && taken.booking ? ' until ' + hhmm(taken.booking.to) + '.' : '.'),
       'good');
+    if (out !== false) tick();
     return out !== false;
   }
   const wasLate = S.now > b.from + S.graceMin;
-  tick();
 
   /* The code goes to the API, which is the only thing that can tell whether
      it is right: the secret it is made from lives in the Worker and nowhere
@@ -472,6 +472,15 @@ async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
       code: code || '', byHand: byAdmin === true,
       ...(arrivedAs ? { arrivedAs } : {}),
     });
+    /* Here, and not when the code was typed.
+     *
+     * It used to sound the moment a scan was sent, which meant a refused
+     * code, a scan too early and the 'who is at the door' question all made
+     * the noise that says 'you are in' — and answering that question, or
+     * taking a released room back, made no noise at all. Ruth, 15 December:
+     * "sound is not working when one in checking in." The sound now means
+     * the one thing it ought to: the API has let them in. */
+    tick();
     await refreshBuilding();
     render();
     toast(said, wasLate && !arrivedAs ? '' : 'good');

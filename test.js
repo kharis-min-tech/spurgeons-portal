@@ -1712,6 +1712,24 @@ ok('with no plans the booking screen does not mention them',
 ok('the wider diary is loaded for the screen that now needs it',
    /if \(p === 'book'\) refreshBuilding\(scheduleWindow\(\)\)/.test(APP_SRC));
 
+/* Ruth, 15 December: "sound is not working when one in checking in."
+   It sounded the moment a code was typed, so a refused code and the 'who is
+   at the door' question both made the noise that says you are in, while
+   answering that question or taking a released room back made none. */
+
+section('The sound means somebody is in');
+ok('nothing sounds merely because a code was sent',
+   !/const wasLate = S\.now > b\.from \+ S\.graceMin;\s*\n\s*tick\(\);/.test(APP_SRC));
+ok('it sounds when the API says they are in',
+   /await API\.checkIn\([\s\S]{0,200}\}\);[\s\S]{0,600}tick\(\);/.test(APP_SRC),
+   'which covers the who-arrived answer too, since it comes back through here');
+ok('and when a released room is taken back',
+   /API\.openRoom[\s\S]{0,400}if \(out !== false\) tick\(\);/.test(APP_SRC));
+ok('a browser that will not play is still not a failure',
+   /a browser that will not make a sound is not a failure/.test(APP_SRC));
+ok('and it waits for the sound card rather than firing into a suspended one',
+   /ctx\.state === 'suspended'\) ctx\.resume\(\)\.then\(\(\) => playTick\(ctx\)\)/.test(APP_SRC));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');
