@@ -52,6 +52,7 @@ const S = {
   addingPerson: false,     // the 'somebody new' form is showing
   regSel: {},              // the bookings an admin has picked
   mailLimit: 15,
+  mailOpen: null,          // which letter in the outbox is open
   logKind: 'all',          // which part of the record the logs screen is showing
   logRoom: ''              // one room, or every room
 };

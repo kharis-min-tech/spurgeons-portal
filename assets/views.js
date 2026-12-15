@@ -32,7 +32,7 @@ const NAVS = {
            ['book','Book a room'],
            ['requests','Approvals','Decisions'],['codes','Door codes'],['scan','Check in'],
            ['foyer','Foyer screen','Setup'],
-           ['config','Configurations','Admin'],['people','People'],
+           ['config','Configurations','Admin'],['people','People'],['mail','Emails'],
            ['schedule','Scheduled bookings'],['logs','Logs']]
 };
 const ICONS = {
@@ -927,13 +927,78 @@ function viewPeople(){
     '</div></div>';
 }
 
+/* ---------- Emails -------------------------------------------------------
+ *
+ * The outbox: what the Hub has tried to send, and what became of it.
+ *
+ * Another screen that was almost built. The API has had GET /emails from the
+ * beginning, refreshEmails sat in data.js, the styles sat in app.css, and
+ * there was no view and no way to reach it. So when the church said "email
+ * is not working" there was nowhere to look, and the only clue anybody had
+ * was a line on /health that did not name a single address.
+ *
+ * Ruth, 15 December: "email confirmation is not working."
+ */
+function viewEmails(){
+  const held = EMAILS.filter(e => e.state !== 'sent');
+  const open = S.mailOpen;
+
+  const env = state => '<span class="env">' + icon(state === 'sent' ? 'tick' : 'cross') + '</span>';
+
+  const row = e => {
+    const isOpen = open === e.id;
+    return '<div class="mailrow">' +
+      '<button class="mailtop" data-mailopen="' + e.id + '" aria-expanded="' +
+        (isOpen ? 'true' : 'false') + '">' +
+        env(e.state) +
+        '<span><span class="subj">' + esc(e.subject || '(no subject)') + '</span>' +
+        '<span class="to">' + esc(e.toName || e.to) + ' · ' + esc(e.on) + ' ' + esc(e.at) +
+        '</span></span>' +
+        (e.state === 'sent'
+          ? '<span class="pill free">sent</span>'
+          : '<span class="pill gone">not sent</span>') +
+      '</button>' +
+      (isOpen
+        ? '<div class="mailbody">' +
+            '<div class="dtgrid">' +
+              '<div class="dt"><span>To</span><b>' + esc(e.to) + '</b></div>' +
+              '<div class="dt"><span>Kind</span><b>' + esc(e.kind) + '</b></div>' +
+              '<div class="dt"><span>When</span><b>' + esc(e.on) + ' ' + esc(e.at) + '</b></div>' +
+            '</div>' +
+            (e.why ? '<div class="note bad"><strong>It did not go.</strong> ' + esc(e.why) + '</div>'
+                   : '<div class="note good">It went.</div>') +
+          '</div>'
+        : '') +
+    '</div>';
+  };
+
+  return '<div class="stack">' +
+    '<div class="dashhead"><div class="band"><span class="eyebrow">Admin</span><h1>Emails</h1>' +
+    '<p class="muted">What the Hub has tried to send, and what became of it.</p></div>' +
+    '<span class="spacer"></span>' +
+    '<button class="btn ghost" data-mailmore="1">Show more</button></div>' +
+
+    (held.length
+      ? '<div class="note bad"><strong>' + held.length +
+        (held.length === 1 ? ' letter has' : ' letters have') + ' not gone out.</strong> ' +
+        'Open one to see why. An address the church has stopped sending to has ' +
+        'bounced before, and will keep being refused until somebody at that ' +
+        'address asks to be let back in.</div>'
+      : '<div class="note good">Everything the Hub has tried to send has gone.</div>') +
+
+    (EMAILS.length
+      ? '<div class="stack" style="gap:8px">' + EMAILS.map(row).join('') + '</div>'
+      : '<div class="card plain"><p class="muted">Nothing has been sent yet.</p></div>') +
+  '</div>';
+}
+
 const VIEWS = {
   invite:viewInvite, ask:viewAsk, calendar:viewCalendar,
   pray:viewPray, prayer:viewPrayer,
   register:viewRegister, myday:viewMyRegister, schedule:viewSchedule,
   rooms:viewRooms, mine:viewMine, book:viewBook, scan:viewScan,
   requests:viewRequests, codes:viewCodes, config:viewConfig, logs:viewLogs,
-  people:viewPeople
+  people:viewPeople, mail:viewEmails
 };
 
 /* ================= the calendar ===========================================

@@ -1476,6 +1476,38 @@ ok('and nothing else is on it',
 ok('there is a quiet way back out',
    /id="btn-leavedoor"/.test(INDEX_HTML) && /leaveDoorScreen/.test(APP_SRC));
 
+/* The outbox.
+   Ruth, 15 December: "email confirmation is not working." There was nowhere
+   in the Hub to look. GET /emails had existed from the beginning, so had
+   refreshEmails and the styles — there was no screen and no way to reach
+   one, so 'email is not working' could only ever be guessed at. */
+
+section('What the Hub has tried to send');
+as('Samuel Boateng', 'admin', 9);
+run("EMAILS = [" +
+  "{ id:1, kind:'approval', toName:'Joy Mensah', to:'joy@kharis.org', subject:'Room 2 is yours'," +
+  "  state:'sent', why:null, at:'09:12', on:'11 March' }," +
+  "{ id:2, kind:'released', toName:'Daniel Okoro', to:'daniel@kharis.org', subject:'Hall B went back'," +
+  "  state:'held', why:'Email to that address has been stopped, it bounced before.', at:'09:30', on:'11 March' }]");
+const mailHTML = run("S.page='mail'; S.mailOpen=null; viewEmails()");
+ok('there is an Emails screen at all',       run('typeof viewEmails') === 'function');
+ok('and it is in the menu, under Admin',     /data-nav="mail"/.test(run('navHTML(navFor(), 0)')));
+ok('it lists what was sent',                 /Room 2 is yours/.test(mailHTML));
+ok('and what was not',                       /Hall B went back/.test(mailHTML));
+ok('it says plainly how many did not go',    /1 letter has<\/strong> not gone out|1 letter has/.test(mailHTML));
+ok('each letter marks itself sent or not',
+   /<span class="pill free">sent<\/span>/.test(mailHTML) &&
+   /<span class="pill gone">not sent<\/span>/.test(mailHTML));
+const openOne = run("S.mailOpen=2; viewEmails()");
+ok('opening one shows the address it was for',   /daniel@kharis\.org/.test(openOne));
+ok('and the reason it did not go',               /it bounced before/.test(openOne));
+ok('one that went says so',
+   /It went\./.test(run("S.mailOpen=1; viewEmails()")));
+ok('and there is a way to see further back',     /data-mailmore="1"/.test(mailHTML));
+run("S.mailOpen=null; EMAILS=[]");
+ok('with nothing sent it says so rather than looking broken',
+   /Nothing has been sent yet/.test(run("viewEmails()")));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');
