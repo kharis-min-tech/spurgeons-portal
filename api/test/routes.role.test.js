@@ -107,6 +107,11 @@ test('somebody is told what the church has made them', { skip: skipWithoutPostgr
       assert.equal(ours.length, 1, 'and so is the church');
       assert.match(ours[0].subject, /Joy Mensah is now Owner/);
       assert.match(ours[0].body, /for the church.s record/);
+      /* It said 'They can do everything an Admin can, and you are also the
+         only one...' — one set of sentences with a regex turning 'you' into
+         'they', which caught the first pronoun and left the rest. */
+      assert.doesNotMatch(ours[0].body, /\byou\b/i,
+        'A LETTER ABOUT SOMEBODY ELSE DOES NOT SAY YOU');
       assert.match(ours[0].body, /They have been emailed/);
       assert.doesNotMatch(ours[0].body, /\u2014/, 'no dashes in a letter the church sends');
     });

@@ -296,6 +296,23 @@ const ROLE_WORDS = {
   member: 'a Member',
 };
 
+/* The same thing said two ways. It was one set of sentences with a regex
+   turning 'you' into 'they', which caught the first pronoun and left the
+   rest: "They can do everything an Admin can, and you are also the only one
+   who can change what anybody else may do." Two plain maps instead. */
+const WHAT_THEY_CAN_DO_ABOUT_THEM = {
+  owner:
+    'They can do everything an Admin can, and they are also the only one who ' +
+    'can change what anybody else may do.',
+  admin:
+    'They answer the room requests that come in, they can book a room without ' +
+    'waiting for anybody, and they can see the register for the whole building.',
+  leader:
+    'They book rooms for their group and see who turned up to their own bookings.',
+  member:
+    'They ask for a room and the office answers.',
+};
+
 const WHAT_THEY_CAN_DO = {
   owner:
     'As an Owner you can do everything an Admin can, and you are also the ' +
@@ -367,7 +384,7 @@ export async function tellTheirRole(sql, env, personId, was) {
           ],
           text:
             `${row.name} has been made ${now} on Spurgeons Hub.\n\n` +
-            (WHAT_THEY_CAN_DO[row.role] || '').replace(/^As an? \w+ you/, 'They') +
+            (WHAT_THEY_CAN_DO_ABOUT_THEM[row.role] || '') +
             `\n\nThey have been emailed to say so. This note is for the ` +
             `church's record.` + SIGN_OFF,
         });
