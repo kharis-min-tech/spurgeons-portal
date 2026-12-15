@@ -418,7 +418,18 @@ function viewBook(){
     '<div class="card stack"><div class="grid-form">' +
       '<label class="field">Room<input id="f-room" list="roomlist" autocomplete="off" placeholder="Type or pick a room" value="' +
         esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
-      '<label class="field">Day<input id="f-day" type="text" value="' + esc(f.day) + '"></label>' +
+      /* A calendar, not a box to type a date into. Ruth, 15 December: "put a
+         small calendar on day section with the right UI." The input stays,
+         hidden, holding the chosen day, because readForm and dayFromForm
+         both read it and both already understand an ISO date. */
+      '<div class="field"><span class="flabel">Day</span>' +
+        '<button type="button" class="daybtn" data-bookpick="1" aria-expanded="' +
+          (S.bookPick ? 'true' : 'false') + '">' +
+          '<b>' + esc(longDate(bookDay(f))) + '</b>' +
+          '<span>' + (bookDay(f) === TODAY_ISO ? 'today' : 'change') + '</span></button>' +
+        '<input id="f-day" type="hidden" value="' + esc(bookDay(f)) + '">' +
+        (S.bookPick ? '<div class="pickwrap">' + bookDatePickerHTML(bookDay(f)) + '</div>' : '') +
+      '</div>' +
       '<label class="field">From' + timeOptionsHTML('f-from', f.from) + '</label>' +
       '<label class="field">Until' + timeOptionsHTML('f-to', f.to) +
         lengthNote(f.from, f.to) + '</label>' +
@@ -1790,6 +1801,55 @@ function lengthNote(fromStr, toStr){
   const mins = b > a ? b - a : (24 * 60 - a) + b;
   return '<span class="dim">' + esc(spanWords(mins)) +
          (b > a ? '' : ', past midnight') + '</span>';
+}
+
+/* The day the booking form is on, as an ISO date. The form has always kept
+   it as whatever was in the box, which could be a long label or a date, so
+   this is the one place that settles it. */
+function bookDay(f){
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(String(f.day || '')) ? f.day : isoFromLabel(f.day);
+  return iso || TODAY_ISO;
+}
+
+/* The small calendar on the booking form.
+ *
+ * The Register and the prayer screen each have one already, and both are
+ * wired to their own screen's day. This is the same grid with the booking
+ * form's own two attributes, so pressing a day here cannot move the
+ * register underneath somebody.
+ */
+function bookDatePickerHTML(selected){
+  const open = dateOf(S.bookMonth || (selected.slice(0, 7) + '-01'));
+  const y = open.getFullYear(), m = open.getMonth();
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7;      // weeks start on Monday
+  const days = new Date(y, m + 1, 0).getDate();
+  const latest = shiftIso(TODAY_ISO, 365);
+
+  let cells = '';
+  for (let i = 0; i < lead; i++) cells += '<span class="pday blank"></span>';
+  for (let d = 1; d <= days; d++){
+    const iso = y + '-' + pad2(m + 1) + '-' + pad2(d);
+    // nothing is booked in the past, so the past is not offered
+    const off = iso < TODAY_ISO || iso > latest;
+    const has = !off && hasBookingsOn(iso);
+    cells += '<button type="button" class="pday' + (iso === selected ? ' sel' : '') +
+      (iso === TODAY_ISO ? ' today' : '') + (has ? ' has' : '') + '"' +
+      (off ? ' disabled' : ' data-bookdate="' + iso + '"') + '>' + d + '</button>';
+  }
+  const prev = isoOf(new Date(y, m - 1, 1)), next = isoOf(new Date(y, m + 1, 1));
+  return '<div class="picker">' +
+    '<div class="pickhead">' +
+      '<button type="button" class="btn ghost sm" data-bookmonth="' + prev + '"' +
+        (isoOf(new Date(y, m + 1, 0)) < TODAY_ISO ? ' disabled' : '') + '>&lsaquo;</button>' +
+      '<b>' + MONTHS[m] + ' ' + y + '</b>' +
+      '<button type="button" class="btn ghost sm" data-bookmonth="' + next + '"' +
+        (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + '>&rsaquo;</button>' +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="btn ghost sm" data-bookdate="' + TODAY_ISO + '">Today</button>' +
+    '</div>' +
+    '<div class="pgrid">' + ['M','T','W','T','F','S','S'].map(d =>
+      '<span class="pdow">' + d + '</span>').join('') + cells + '</div>' +
+  '</div>';
 }
 
 function timeOptionsHTML(id, value, limit){

@@ -121,6 +121,13 @@ a.btn,a.btn:hover{text-decoration:none}
 .dot.booked{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.22)}
 label.field{display:flex; flex-direction:column; gap:6px; font-size:.74rem; letter-spacing:0;
   text-transform:none; color:var(--muted); font-weight:500}
+/* A field whose control is a button rather than an input cannot be a label:
+   pressing the label would press the button a second time. Same shape, said
+   with a div and its own small caption. */
+div.field{display:flex; flex-direction:column; gap:6px}
+.flabel{font-size:.74rem; letter-spacing:0; text-transform:none; color:var(--muted);
+  font-weight:500}
+div.field .pickwrap{margin-top:2px}
 input,select,textarea{font:inherit; font-size:.9rem; font-weight:500; color:var(--text);
   background:var(--surface-2); border:1px solid var(--line); border-radius:3px; padding:10px 12px; width:100%;
   text-transform:none; letter-spacing:0; transition:border-color .2s, box-shadow .2s}

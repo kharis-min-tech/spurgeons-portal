@@ -1537,6 +1537,39 @@ ok('a time already saved off the quarter hour is still offered',
      run("timeOptionsHTML('x', '09:50')")),
    'so opening a form never moves a meeting somebody already has');
 
+/* Ruth, 15 December: "put a small calendar on day section with the right
+   UI." The Day box was free text. The Hub already had a calendar on the
+   Register and on the prayer screen, so this is that grid with the booking
+   form's own attributes rather than a third way of picking a day. */
+
+section('A calendar on the booking form');
+as('Joy Mensah', 'leader', 2);
+run("S.form = Object.assign({}, S.form, { day: TODAY_ISO }); S.bookPick = false");
+const bookDay1 = run("S.page='book'; viewBook()");
+ok('the day is a button, not a box to type in',
+   /data-bookpick="1"/.test(bookDay1) && !/id="f-day" type="text"/.test(bookDay1));
+ok('it says the day in words',               /Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/.test(bookDay1));
+ok('and says today when it is today',        /<span>today<\/span>/.test(bookDay1));
+ok('the form still carries the day for the submit',
+   /<input id="f-day" type="hidden" value="\d{4}-\d{2}-\d{2}">/.test(bookDay1),
+   'readForm and dayFromForm both read it');
+ok('the calendar is shut until it is asked for',  !/class="picker"/.test(bookDay1));
+
+const bookDay2 = run("S.bookPick = true; viewBook()");
+ok('pressing it opens a calendar',           /class="picker"/.test(bookDay2));
+ok('with its own days, not the register\u2019s',
+   /data-bookdate="/.test(bookDay2) && !/data-pickday="/.test(bookDay2),
+   'so choosing a day here cannot move the register underneath somebody');
+ok('and its own months',                     /data-bookmonth="/.test(bookDay2));
+ok('the week starts on Monday',              /<span class="pdow">M<\/span>/.test(bookDay2));
+ok('today is marked',                        /class="pday[^"]*today/.test(bookDay2));
+ok('and the past cannot be booked',          /<button type="button" class="pday[^"]*" disabled>/.test(bookDay2) ||
+                                             !/data-bookdate="2025/.test(bookDay2));
+ok('choosing a day keeps what is already typed',
+   /if \(d\.bookdate\)\{[\s\S]{0,300}readForm\(\);/.test(APP_SRC),
+   'or picking a date would throw away the room and the times');
+run("S.bookPick = false");
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

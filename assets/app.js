@@ -1805,6 +1805,18 @@ document.addEventListener('click', e => {
   if (d.addperson){ S.addingPerson = d.addperson === '1'; render(); return; }
   if (d.prayopen){ S.prayOpen = (S.prayOpen === +d.prayopen) ? null : +d.prayopen; render(); return; }
   if (d.praypick){ S.prayPick = !S.prayPick; render(); return; }
+  if (d.bookpick){ readForm(); S.bookPick = !S.bookPick; render(); return; }
+  if (d.bookmonth){ readForm(); S.bookMonth = d.bookmonth; render(); return; }
+  if (d.bookdate){
+    /* Read what is already typed first, or choosing a day would throw away
+       the room and the times they have just put in. */
+    readForm();
+    S.form = Object.assign({}, S.form, { day: d.bookdate });
+    S.bookMonth = d.bookdate.slice(0, 7) + '-01';
+    S.bookPick = false;
+    S.bookResult = null;
+    render(); return;
+  }
   if (d.praymonth){ S.prayMonth = d.praymonth; render(); return; }
   if (d.praydate){
     S.pray = Object.assign({}, S.pray, { day:d.praydate });

@@ -44,6 +44,8 @@ const S = {
   prayLimit: 40,
   calDay: null,            // which week the calendar is showing (null = this one)
   regOpen: null,           // the booking whose details are open
+  bookPick: false,         // is the little calendar on the booking form open
+  bookMonth: '',           // which month it is showing
   doorScreen: null,        // which room's door screen is up, if any
   kharisOpen: null,        // is the Kharis sign-in page answering today
   kharisWhy: '',           // and if not, what to tell somebody who presses it
