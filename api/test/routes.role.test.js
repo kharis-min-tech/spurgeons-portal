@@ -92,6 +92,38 @@ test('somebody is told what the church has made them', { skip: skipWithoutPostgr
         'and it was addressed to them, not to the office');
     });
 
+    await t.test('the church gets its own copy, when it has said where', async () => {
+      await sql`insert into public.settings (key, value)
+                values ('role_copy_to', to_jsonb('office@kharis.org'::text))
+                on conflict (key) do update set value = excluded.value`;
+
+      const [joy] = await sql`select id from public.people where email = 'joy@kharis.org'`;
+      await read('PATCH', `/people/${joy.id}`, { role: 'owner' }, owner);
+
+      const theirs = await lettersTo('joy@kharis.org');
+      assert.match(theirs[0].subject, /Owner/, 'they are told');
+
+      const ours = await lettersTo('office@kharis.org');
+      assert.equal(ours.length, 1, 'and so is the church');
+      assert.match(ours[0].subject, /Joy Mensah is now Owner/);
+      assert.match(ours[0].body, /for the church.s record/);
+      assert.match(ours[0].body, /They have been emailed/);
+      assert.doesNotMatch(ours[0].body, /\u2014/, 'no dashes in a letter the church sends');
+    });
+
+    await t.test('and nothing is copied when nobody has been named', async () => {
+      await sql`delete from public.settings where key = 'role_copy_to'`;
+      const before = (await lettersTo('office@kharis.org')).length;
+      await read('PATCH', `/people/${people.member}`, { role: 'leader' }, owner);
+      assert.equal((await lettersTo('office@kharis.org')).length, before);
+    });
+
+    await t.test('a letter is signed without a dash', async () => {
+      const any = await sql`select body from public.emails where kind = 'role' order by id desc limit 1`;
+      assert.match(any[0].body, /Spurgeons Hub, Kharis Ministries/);
+      assert.doesNotMatch(any[0].body, /\u2014 Spurgeons Hub/);
+    });
+
     await t.test('a change that is not a role change sends nothing', async () => {
       const before = (await lettersTo('luke.mbanya@kharis.org')).length;
       await read('PATCH', `/people/${(await sql`

@@ -78,7 +78,7 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
         'say what to do, not what will go wrong if they do not');
       assert.doesNotMatch(row.body, /You are getting this because you book rooms/,
         'somebody who asked to come and pray does not need telling why they were written to');
-      assert.match(row.body, /— Spurgeons Hub, Kharis Ministries/,
+      assert.match(row.body, /Spurgeons Hub, Kharis Ministries/,
         'but a letter still says who it is from');
     });
 
@@ -419,7 +419,7 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
       assert.doesNotMatch(sent.body, /the Hub will show you when the building is open/);
       assert.doesNotMatch(sent.body, /talk it through, reply to this email/);
       assert.doesNotMatch(sent.body, /You are getting this because you book rooms/);
-      assert.match(sent.body, /— Spurgeons Hub, Kharis Ministries/,
+      assert.match(sent.body, /Spurgeons Hub, Kharis Ministries/,
         'a letter still says who it is from');
     });
 

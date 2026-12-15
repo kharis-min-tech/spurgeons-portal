@@ -19,7 +19,7 @@ import { ukLongDay } from './clock.js';
    about preferences went: it is on every email the Hub has ever sent, it is
    the first thing the eye lands on under a short message, and somebody who
    asked to come and pray does not need telling why they were written to. */
-const SIGN_OFF = '\n\n— Spurgeons Hub, Kharis Ministries';
+const SIGN_OFF = '\n\nSpurgeons Hub, Kharis Ministries';
 
 const at = t => String(t).slice(0, 5);
 
@@ -317,11 +317,21 @@ export async function tellTheirRole(sql, env, personId, was) {
       select id, name, email, role, email_prefs from public.people where id = ${personId}`;
     if (!row || !row.email) return { sent: false, why: 'gone' };
 
+    /* Somebody else is told as well, if the church has said who.
+     *
+     * Appointing an Admin or an Owner is a decision the church should have a
+     * written record of landing somewhere other than the inbox of the person
+     * it was about. The address lives in settings, so it can be changed
+     * without a deploy, and nothing is copied when it is blank. */
+    const [copy] = await sql`
+      select value #>> '{}' as who from public.settings where key = 'role_copy_to'`;
+    const copyTo = copy && String(copy.who || '').trim();
+
     const now = ROLE_WORDS[row.role] || 'a Member';
     const before = ROLE_WORDS[was] || null;
     const raised = (row.role === 'admin' || row.role === 'owner');
 
-    return await sendAndRecord(sql, env, {
+    const out = await sendAndRecord(sql, env, {
       kind: 'role',
       person: { id: row.id, name: row.name, email: row.email, email_prefs: row.email_prefs },
       subject: raised
@@ -338,6 +348,34 @@ export async function tellTheirRole(sql, env, personId, was) {
         `Sign in at ${env.SEATS_PORTAL_URL || 'the Hub'} with this email ` +
         `address and you will see it.` + SIGN_OFF,
     });
+
+    if (copyTo && copyTo.toLowerCase() !== String(row.email).toLowerCase()) {
+      /* Its own letter rather than a blind copy, so the person reading it is
+         told plainly what it is and is not left working out why a letter
+         addressed to somebody else has arrived. A copy that will not send
+         must never be the reason the first one is reported as failed. */
+      try {
+        await sendAndRecord(sql, env, {
+          kind: 'role',
+          to: copyTo,
+          subject: `${row.name} is now ${now.replace(/^an? /, '')} on Spurgeons Hub`,
+          details: [
+            ['Who', row.name],
+            ['Their email', row.email],
+            ['They are now', now.replace(/^an? /, '')],
+            ...(before ? [['They were', before.replace(/^an? /, '')]] : []),
+          ],
+          text:
+            `${row.name} has been made ${now} on Spurgeons Hub.\n\n` +
+            (WHAT_THEY_CAN_DO[row.role] || '').replace(/^As an? \w+ you/, 'They') +
+            `\n\nThey have been emailed to say so. This note is for the ` +
+            `church's record.` + SIGN_OFF,
+        });
+      } catch (e) {
+        console.error('Hub API could not copy the role email:', e && (e.message || e));
+      }
+    }
+    return out;
   } catch (e) {
     console.error('Hub API could not send a role email:', e && (e.message || e));
     return { sent: false, why: 'failed' };
