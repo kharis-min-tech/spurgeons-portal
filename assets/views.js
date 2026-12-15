@@ -667,6 +667,7 @@ function viewOneCode(){
       ? (st.until ? 'Free until ' + hhmm(st.until) : 'Free all day')
       : 'Booked till ' + hhmm(st.until)) + '</p></div>' +
     '<span class="spacer"></span>' +
+    '<button class="btn" data-doorscreen="' + r.id + '">Door screen</button>' +
     '<button class="btn ghost" data-printone="' + r.id + '">Print this one</button>' +
     '<button class="btn ghost" data-closecode="1">All the codes</button></div>' +
 
@@ -693,13 +694,18 @@ function viewCodes(){
     '<span class="spacer"></span>' +
     '<button class="btn" id="btn-printcodes">Print all room codes</button></div>' +
     '<div class="codegrid">' + ROOMS.map(r =>
+      /* The card opens the big version inside the Hub. Beside it, the door
+         screen: the square and the code alone, for an iPad on the wall. */
+      '<div class="qrcell">' +
       '<button class="card qrcard" data-opencode="' + r.id + '">' +
       '<div class="qrbox" data-qrfor="' + r.id + '"></div>' +
       '<div class="qrmeta"><b>' + esc(r.name) + '</b>' +
       '<div class="code" data-codefor="' + r.id + '">' + codeFor(r.id) + '</div>' +
       '<div class="rotring"><span class="barwrap"><i data-rotbar style="width:100%"></i></span>' +
       '<span data-rotsec>' + codeSecondsLeft() + 's</span></div></div>' +
-      '<span class="qropen">Show this one &rsaquo;</span></button>').join('') +
+      '<span class="qropen">Show this one &rsaquo;</span></button>' +
+      '<button class="btn ghost sm doorbtn" data-doorscreen="' + r.id + '">Door screen</button>' +
+      '</div>').join('') +
     '</div>' +
     '<div class="card stack"><span class="eyebrow">Grace period</span>' +
       '<p class="muted">How long after the start a booking waits for a scan before it is released. ' +

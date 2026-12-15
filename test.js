@@ -64,6 +64,7 @@ const run = src => vm.runInContext(src, ctx);
    nowhere else — 'faded, seethrough-ish, still showing the colours' is a
    promise about app.css, so the checks read app.css. */
 const CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const API_SRC = fs.readFileSync(path.join(dir, 'api.js'), 'utf8');
 
 /* ------------------------------------------------- a building to check against
@@ -1433,6 +1434,40 @@ ok('and the screen says whether they were emailed',
 ok('a role nobody changed is not sent as a change',
    /if \(roleBox && !roleBox\.disabled\) body\.role = roleBox\.value;/.test(APP_SRC));
 run("S.addingPerson=false; S.openPerson=null");
+
+/* A screen by one door.
+   Ruth, 15 December: "for the door codes make a thing where we can only see
+   this and the code alone, kind of like the foyer screen, so that when i put
+   it in a ipad or screen this is what users only see. dont create another
+   section just put it beside each bar." */
+
+section('A screen for one door');
+as('Samuel Boateng', 'admin', 9);
+const codesHTML = run("S.openCode=null; S.page='codes'; viewCodes()");
+ok('every room offers a door screen, beside its code',
+   (codesHTML.match(/data-doorscreen="/g) || []).length === run('ROOMS.length'),
+   'one for each room, not a page of its own');
+ok('and it sits beside the card, not inside it',
+   /<\/button><button class="btn ghost sm doorbtn" data-doorscreen=/.test(codesHTML),
+   'a button inside a button is not a button');
+ok('the big view of one code offers it too',
+   /data-doorscreen="r2"/.test(run("S.openCode='r2'; viewCodes()")));
+run("S.openCode=null");
+ok('the Hub knows the screen exists',
+   /'screen-door'/.test(APP_SRC) && /function showDoorScreen/.test(APP_SRC));
+ok('it shows the room, the square and the code',
+   /door-room|door-qr|door-code/.test(APP_SRC) && /door-room/.test(INDEX_HTML));
+ok('the square and the code rotate like every other',
+   /id="door-qr" data-qrfor=""/.test(INDEX_HTML) &&
+   /id="door-code" data-codefor=""/.test(INDEX_HTML),
+   'the one ticker refreshes anything wearing these, so a wall screen keeps itself right');
+ok('and nothing else is on it',
+   !/nav|Book a room|Register/.test(
+     INDEX_HTML.slice(INDEX_HTML.indexOf('id="screen-door"'),
+                      INDEX_HTML.indexOf('id="screen-foyer"'))),
+   'no menu, no building, nothing a person at a door does not need');
+ok('there is a quiet way back out',
+   /id="btn-leavedoor"/.test(INDEX_HTML) && /leaveDoorScreen/.test(APP_SRC));
 
 /* ------------------------------------------------------- and the API's own */
 

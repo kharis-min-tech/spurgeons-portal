@@ -297,6 +297,37 @@ main{min-width:0}
 .scanwrap .retic{position:absolute; inset:14%; border:2px solid var(--brand); border-radius:6px; pointer-events:none}
 
 /* ---------- foyer ---------- */
+/* ---- a screen by one door ------------------------------------------------
+   The square, the code, and nothing else, for an iPad left on the wall
+   outside a room. Ruth, 15 December: "this is what users only see."
+   Sized off the viewport so it fills whatever it is put on, and dark so a
+   lit screen in a corridor is not a lamp.                                  */
+.doorscreen{min-height:100vh; display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:clamp(14px,3vh,30px); padding:5vh 4vw; text-align:center;
+  background:var(--dark); color:#F3EFFA;
+  margin:calc(env(safe-area-inset-top,0px) * -1) 0 calc(env(safe-area-inset-bottom,0px) * -1)}
+.doorscreen h1{font-size:clamp(1.6rem,5vw,3.4rem); font-weight:600; letter-spacing:-.01em}
+.doorscreen .qrbox.huge{background:#fff; border-radius:14px; padding:clamp(12px,2vw,24px); line-height:0}
+.doorscreen .qrbox.huge img,.doorscreen .qrbox.huge canvas{
+  display:block; width:min(52vh,60vw)!important; height:min(52vh,60vw)!important}
+.doorscreen .code.huge{font-family:var(--mono); font-size:clamp(2rem,9vw,5rem);
+  font-weight:500; letter-spacing:.18em; color:#fff}
+.doorscreen .rotring.wide{width:min(52vh,60vw)}
+.doorscreen .rotring.wide .barwrap{display:block; width:100%; height:5px; border-radius:999px;
+  background:#ffffff26; overflow:hidden}
+.doorscreen .rotring.wide .barwrap i{display:block; height:100%; background:var(--lilac);
+  transition:width 1s linear}
+.doorscreen .dim{color:#B8A8C4; font-size:clamp(.85rem,1.8vw,1.1rem)}
+/* out of the way until somebody goes looking for it */
+.doorscreen .doorout{position:fixed; top:calc(env(safe-area-inset-top,0px) + 14px); right:14px;
+  opacity:.25; color:#F3EFFA; border-color:#ffffff33}
+.doorscreen .doorout:hover,.doorscreen .doorout:focus-visible{opacity:1; background:#ffffff1a}
+
+/* the Door screen button, beside each code on the Door codes page */
+.qrcell{display:flex; flex-direction:column; gap:8px; min-width:0}
+.qrcell .qrcard{flex:1 1 auto}
+.qrcell .doorbtn{align-self:stretch}
+
 .foyer{min-height:100vh; padding:34px 28px; background:var(--dark); color:#F3EFFA;
   margin:calc(env(safe-area-inset-top,0px) * -1) 0 calc(env(safe-area-inset-bottom,0px) * -1)}
 .foyer img{filter:none}

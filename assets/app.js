@@ -6,7 +6,7 @@ S.pendingScan = null; S.openCode = null; S.showShare = false; S.pickOpen = false
 S.photoRoom = null; S.photoAt = 0;
 
 const $ = id => document.getElementById(id);
-const screens = ['screen-signin','screen-app','screen-foyer','screen-cal'];
+const screens = ['screen-signin','screen-app','screen-foyer','screen-door','screen-cal'];
 function show(which){
   screens.forEach(s => { $(s).hidden = (s !== which); });
   window.scrollTo({ top:0, behavior:'instant' });
@@ -1599,6 +1599,35 @@ function showFoyer(){
   show('screen-foyer');
 }
 
+/* One door's screen: the square, the code, and nothing else.
+ *
+ * Ruth, 15 December: "for the door codes make a thing where we can only see
+ * this and the code alone, kind of like the foyer screen, so that when i put
+ * it in a ipad or screen this is what users only see."
+ *
+ * It uses the same data-qrfor / data-codefor / data-rotbar attributes as
+ * every other code on the Hub, so the ticker that rotates them every minute
+ * keeps this one fresh too without knowing it exists. Left on a wall it just
+ * goes on working.
+ */
+function showDoorScreen(roomId){
+  const r = roomById(roomId);
+  if (!r) return;
+  S.doorScreen = r.id;
+  $('door-room').textContent = r.name;
+  $('door-qr').dataset.qrfor = r.id;
+  $('door-code').dataset.codefor = r.id;
+  $('door-code').textContent = codeFor(r.id);
+  show('screen-door');
+  paintQRs();
+}
+
+function leaveDoorScreen(){
+  S.doorScreen = null;
+  show('screen-app');
+  render();
+}
+
 /* ---------- sign in ---------- */
 function signinMsg(html){ $('signin-msg').innerHTML = html || ''; }
 
@@ -1737,6 +1766,7 @@ document.addEventListener('click', e => {
   if (d.rule){ const parts = d.rule.split(':'); ruleRequest(+parts[1], parts[0]); return; }
   if (d.approvelater){ answerBooking(+d.approvelater, 'approve'); return; }
   if (d.declinelater){ answerBooking(+d.declinelater, 'decline'); return; }
+  if (d.doorscreen){ showDoorScreen(d.doorscreen); return; }
   if (d.regopen){ S.regOpen = (S.regOpen === +d.regopen) ? null : +d.regopen; render(); return; }
   if (d.personopen){ const n = +d.personopen;
       S.openPerson = (S.openPerson === n) ? null : n; render(); return; }
@@ -1994,6 +2024,7 @@ document.addEventListener('click', e => {
         ' days and the register for ' + regFor + '.');
       break;
     }
+    case 'btn-leavedoor': leaveDoorScreen(); break;
     case 'btn-addroom': addRoomModal(); break;
     case 'btn-savenewperson': saveNewPerson(); break;
     case 'btn-saveroom': {
