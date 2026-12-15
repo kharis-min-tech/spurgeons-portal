@@ -95,7 +95,22 @@ export async function releaseUnscanned(sql, env, when) {
   return { released: letGo.length, grace, today, now, rightNow };
 }
 
+/* When the building is awake.
+ *
+ * Nothing the sweep does can happen while the church is shut: a room cannot
+ * be let go for not being scanned into at four in the morning, because
+ * nothing starts then. Checking anyway meant opening a database connection
+ * sixty times an hour, all night, to be told nothing. Ruth, 15 December:
+ * "this will be an expensive thing as it will always be querying pulling
+ * data, we could just pull and update as needed." */
+const AWAKE_FROM = 6 * 60;         // 06:00
+const AWAKE_UNTIL = 23 * 60;       // 23:00
+
 export async function sweep(env, ctx, when) {
+  const clock = minutesNow(when || new Date());
+  if (clock < AWAKE_FROM || clock >= AWAKE_UNTIL) {
+    return { released: 0, warned: 0, asleep: true };
+  }
   return withDb(env, ctx, async sql => {
     const freed = await releaseUnscanned(sql, env, when);
     const { grace, today, now, rightNow } = freed;
@@ -117,10 +132,12 @@ export async function sweep(env, ctx, when) {
 
     for (const row of warn) await tell(sql, env, 'warning', row.id);
 
-    /* The housekeeping. Once an hour rather than once a minute: these are
-       about days passing, and running a delete sixty times an hour to find
-       nothing is sixty times the work for the same answer. */
-    const tidied = now % 60 === 7 ? await tidyUp(sql) : null;
+    /* The housekeeping. Once a day, in the first run after the building
+       wakes: these are about days passing, and a delete that finds nothing
+       is the same answer however often it is asked for. It used to go on
+       `now % 60 === 7`, which a sweep running every five minutes would land
+       on only by luck. */
+    const tidied = now < AWAKE_FROM + 5 ? await tidyUp(sql) : null;
 
     return { released: freed.released, warned: warn.length,
              ...(tidied ? { tidied } : {}), at: `${today} ${rightNow}` };

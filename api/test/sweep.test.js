@@ -111,6 +111,29 @@ test('the grace period', { skip: skipWithoutPostgres }, async t => {
       assert.equal(again.warned, 0, 'a warning every minute would be a nuisance, not a warning');
     });
 
+    await t.test('IT DOES NOT TOUCH THE DATABASE WHILE THE CHURCH IS SHUT', async () => {
+      /* Ruth, 15 December: "this will be an expensive thing as it will
+         always be querying pulling data, we could just pull and update as
+         needed."
+         
+         A room cannot be let go for not being scanned into at four in the
+         morning, because nothing starts then. Asking anyway opened a
+         connection sixty times an hour all night to be told nothing. */
+      const night = new Date(noon);
+      night.setHours(4, 0, 0, 0);
+      const out = await sweep(env, ctx, night);
+      assert.equal(out.asleep, true, 'it says so rather than pretending it looked');
+      assert.equal(out.released, 0);
+      assert.equal(out.warned, 0);
+
+      const early = new Date(noon); early.setHours(5, 55, 0, 0);
+      assert.equal((await sweep(env, ctx, early)).asleep, true, 'before six');
+      const late = new Date(noon); late.setHours(23, 5, 0, 0);
+      assert.equal((await sweep(env, ctx, late)).asleep, true, 'after eleven');
+      const open = new Date(noon); open.setHours(9, 0, 0, 0);
+      assert.notEqual((await sweep(env, ctx, open)).asleep, true, 'but it works in the day');
+    });
+
     await t.test('the church can change the grace period and it is obeyed', async () => {
       await sql`update public.settings set value = '60'::jsonb where key = 'grace_minutes'`;
       const [slow] = await makeBooking('r2', 30, 120, 'booked', false);
