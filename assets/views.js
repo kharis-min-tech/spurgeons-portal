@@ -444,10 +444,8 @@ function viewScan(){
   const soon = waiting.filter(b => checkInState(b) === 'early').sort((a,b) => a.from - b.from)[0];
 
   return '<div class="stack"><div class="band"><h1>Check in</h1>' +
-    '<p class="sub">Use the camera, or type the six letters under the square. It opens a booking of ' +
-    'yours — your own, one held in your name, or one you were invited onto. A room has to be ' +
-    'booked first, even an empty one. If the grace period ran out and nobody else has taken it, ' +
-    'the code gives it back.</p></div>' +
+    '<p class="sub">Use the camera, or type the six letters under the square. ' +
+    'It opens a booking of yours.</p></div>' +
     (lost
       ? '<div class="note warn"><strong>' + esc(roomName(lost.room)) + ' went back to free.</strong> ' +
         'Nobody scanned in time. A scan at the door still takes it back, as long as nobody else has it.</div>'

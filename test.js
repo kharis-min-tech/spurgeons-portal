@@ -1126,9 +1126,16 @@ as('Esther Nwosu', 'member', 8);
 const scanHTML = run("S.page='scan'; viewScan()");
 ok('the scan screen does not offer a free room',
    !/free room becomes yours|free room is yours|takes a free room/.test(scanHTML));
-ok('and says a room has to be booked first',
-   /has to be booked before the code will open it/.test(scanHTML) ||
-   /booked first, even an empty one/.test(scanHTML));
+/* It is said where it matters: to somebody standing at a door with nothing
+   booked. The heading above used to carry it too, until Ruth asked for that
+   to be 'more simple and short' on 15 December. */
+const nothingOpen = run("const keep = BOOKINGS; BOOKINGS = []; " +
+                        "const h = viewScan(); BOOKINGS = keep; h");
+ok('and somebody with nothing booked is told they have to book first',
+   /has to be booked before the code will open it/.test(nothingOpen));
+ok('while the heading stays short',
+   /It opens a booking of yours\.<\/p>/.test(scanHTML) &&
+   !/\u2014/.test(scanHTML.slice(0, scanHTML.indexOf('</p>'))));
 as('Samuel Boateng', 'admin', 9);
 ok('the door codes screen says the same',
    /does not make a booking/.test(run("S.openCode=null; S.page='codes'; viewCodes()")));
