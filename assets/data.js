@@ -959,6 +959,27 @@ function hasFinished(b){
   return endOf(b) <= S.now;
 }
 
+/* What the booking form should open with.
+ *
+ * It opened on 19:00 to 21:00 every time, whatever the clock said. At 23:33
+ * that is an hour that has gone, so the form greeted her with a red warning
+ * about a time she had not chosen. Ruth, 15 December: "why is this here."
+ *
+ * The next half hour from now, two hours long, which is the usual booking.
+ * If two hours will not fit in what is left of today, tomorrow evening
+ * instead, because a form that opens on an impossible day is no better.
+ *
+ * Only ever applied to a form nobody has touched. */
+function openingSlot(){
+  const start = Math.ceil((S.now + 10) / 30) * 30;
+  if (start + 120 <= 23 * 60 + 59) {
+    return { day: TODAY_ISO, from: hhmm(start), to: hhmm(start + 120) };
+  }
+  return { day: shiftIso(TODAY_ISO, 1), from: '19:00', to: '21:00' };
+}
+const formIsUntouched = f =>
+  !!f && !f.room && !f.typedRoom && !f.dept && !f.holder;
+
 /* The hour in the form, already behind us. Today only: 19:00 on Thursday is
    not gone because it is gone 19:00 on Tuesday. */
 function hourHasGone(f){

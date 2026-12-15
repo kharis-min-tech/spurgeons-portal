@@ -1710,7 +1710,7 @@ run("SERIES = []");
 ok('with no plans the booking screen does not mention them',
    !/End the plan/.test(run('viewBook()')));
 ok('the wider diary is loaded for the screen that now needs it',
-   /if \(p === 'book'\) refreshBuilding\(scheduleWindow\(\)\)/.test(APP_SRC));
+   /if \(p === 'book'\)\{[\s\S]{0,600}refreshBuilding\(scheduleWindow\(\)\)/.test(APP_SRC));
 
 /* Ruth, 15 December: "sound is not working when one in checking in."
    It sounded the moment a code was typed, so a refused code and the 'who is
@@ -1801,6 +1801,22 @@ ok('and it is not struck through either',             !/\btaken\b/.test(todayCel
 ok('it says what is wrong, and that the time is the thing to change',
    /That hour has already gone today\. Pick a later time/.test(todayCell) &&
    !/is taken/.test(todayCell));
+
+/* Ruth, 15 December, greeted at 23:33 by a red warning on a form she had
+   not touched: "why is this here." The default was 19:00 to 21:00 whatever
+   the clock said. */
+ok('the form opens on the next half hour, two hours long',
+   run('S.now = 14*60+7; var o = openingSlot(); o.from + " " + o.to') === '14:30 16:30');
+ok('and on tomorrow evening when two hours will not fit in today',
+   run('S.now = 23*60+33; openingSlot().day') === run('shiftIso(TODAY_ISO,1)'));
+ok('a form nobody has touched is moved',
+   run('formIsUntouched({room:"", typedRoom:"", dept:"", holder:""})') === true);
+ok('one with anything typed in it is left alone',
+   run('formIsUntouched({room:"r5", typedRoom:"", dept:"", holder:""})') === false &&
+   run('formIsUntouched({room:"", typedRoom:"", dept:"Youth", holder:""})') === false,
+   'going back to a half-filled form must keep what was typed');
+ok('and opening Book a room does the moving, not the view',
+   /formIsUntouched\(S\.form\) && hourHasGone\(S\.form\)/.test(APP_SRC));
 
 /* and the form says so where the times are, which is where the fix is */
 const lateForm = run('S.now = 22*60+6; S.form = Object.assign({}, S.form,' +

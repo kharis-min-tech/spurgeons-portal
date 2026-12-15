@@ -222,7 +222,16 @@ function go(p){
   // looked at rather than carried about.
   if (p === 'mail') refreshEmails().then(render);
   if (p === 'logs') refreshLogs().then(render);
-  if (p === 'book') refreshBuilding(scheduleWindow()).then(() => { if (S.page === 'book') render(); });
+  if (p === 'book'){
+    /* An hour that has already gone is no way to greet somebody. Only a
+       form nobody has touched is moved, so going back to a half-filled one
+       keeps what was typed. */
+    if (formIsUntouched(S.form) && hourHasGone(S.form)) {
+      S.form = Object.assign({}, S.form, openingSlot());
+      S.bookResult = null;
+    }
+    refreshBuilding(scheduleWindow()).then(() => { if (S.page === 'book') render(); });
+  }
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
   if (p !== 'people'){ S.openPerson = null; S.peopleFind = ''; S.addingPerson = false; }
   if (p !== 'calendar') S.calDay = null;
