@@ -1515,6 +1515,24 @@ ok('there is a quiet way back out',
    quarter hours came with a column of '2 hours 45 minutes' beside it. */
 
 section('A list of times, and nothing else');
+/* Ruth, 15 December: "im talking about how large it is across the screen,
+   its a height problem, can be overwhelming for users." Ninety six quarter
+   hours filled the screen when the list opened. Half hours halve it. */
+const dayList = run("timeOptionsHTML('t','09:00')");
+ok('a day of times is half hours, not quarter hours',
+   /value="09:30"/.test(dayList) && !/value="09:15"/.test(dayList));
+ok('so the list is half the height it was',
+   (dayList.match(/<option/g) || []).length <= 49,
+   'ninety six of them filled the screen');
+ok('and the last of the day is still reachable',  /value="23:45"/.test(dayList),
+   'no half hour lands on it, and prayer may run to the end of the day');
+ok('a quarter hour already saved is still offered and still chosen',
+   /<option value="09:45" selected>09:45<\/option>/.test(run("timeOptionsHTML('t','09:45')")),
+   'nothing anybody already has is moved by a shorter list');
+ok('and the shortest a list allows is offered even off the step',
+   /<option value="07:15"/.test(run("timeOptionsHTML('t','08:00',{ low: 435 })")),
+   'the prayer form may finish a quarter of an hour after it starts');
+
 as('Joy Mensah', 'leader', 2);
 const bookHTML = run("S.page='book'; viewBook()");
 ok('an option is a time and no more',

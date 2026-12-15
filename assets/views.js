@@ -1852,29 +1852,53 @@ function bookDatePickerHTML(selected){
   '</div>';
 }
 
+/* How far apart the times in a list are.
+ *
+ * A quarter of an hour gives ninety six of them, and a list that long fills
+ * the screen top to bottom when it opens. Ruth, 15 December: "im talking
+ * about how large it is across the screen, its a height problem, can be
+ * overwhelming for users." Half hours halve it.
+ *
+ * A quarter hour already saved on a booking is still offered and still
+ * chosen — see below — so nothing anybody already has is moved by this.
+ */
+const TIME_STEP = 30;
+
 function timeOptionsHTML(id, value, limit){
   const low = Math.max(0, (limit && limit.low) || 0);
   const high = Math.min(24 * 60 - 15,
     limit && limit.high != null ? limit.high : 24 * 60 - 15);
+  const step = (limit && limit.step) || TIME_STEP;
+
   /* Times and nothing else.
    *
    * Every option used to carry how long it made the booking, so a day's
-   * worth of quarter hours came with a column of '2 hours 45 minutes'
-   * beside it. Ruth, 15 December: "these times are very overwhelming in the
-   * screen, make it clean." The length is said once, under the box, by
-   * lengthNote. */
+   * worth of them came with a column of '2 hours 45 minutes' beside it.
+   * Ruth, 15 December: "make it clean." The length is said once, under the
+   * box, by lengthNote. */
+  const at = [];
+  /* The shortest thing this list allows, even when it is not on the step:
+     the prayer form's earliest finish is a quarter of an hour after the
+     start, and that has to stay offerable. */
+  if (low % step !== 0) at.push(low);
+  for (let m = Math.ceil(low / step) * step; m <= high; m += step) at.push(m);
+  /* And the very end of what is allowed, even when it is not on the step.
+     The last finish of the day is 23:45, which no half hour lands on, and
+     somebody praying until the end of the day has to be able to say so. */
+  if (at[at.length - 1] !== high) at.push(high);
+
   let out = '';
   let found = false;
-  for (let m = low; m <= high; m += 15){
+  for (const m of at){
     const v = hhmm(m);
     if (v === value) found = true;
     out += '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' +
       v + '</option>';
   }
-  /* A time already on the booking that is not on the quarter hour, or is
-     outside the range this list offers, is still that booking's time. It is
-     put in and kept selected, so opening a form never quietly moves a meeting
-     somebody already has. */
+  /* A time already on the booking that is not on the step, or is outside the
+     range this list offers, is still that booking's time. It is put in and
+     kept selected, so opening a form never quietly moves a meeting somebody
+     already has. */
   if (value && !found){
     out = '<option value="' + esc(value) + '" selected>' + esc(value) + '</option>' + out;
   }
