@@ -1129,14 +1129,18 @@ as('Esther Nwosu', 'member', 8);
 const scanHTML = run("S.page='scan'; viewScan()");
 ok('the scan screen does not offer a free room',
    !/free room becomes yours|free room is yours|takes a free room/.test(scanHTML));
-/* It is said where it matters: to somebody standing at a door with nothing
-   booked. The heading above used to carry it too, until Ruth asked for that
-   to be 'more simple and short' on 15 December. */
+/* Nothing is said about it on this screen any more. Ruth, 15 December,
+   pointing at the note: "remove this". The rule still holds — the API
+   refuses a scan with nothing booked, and routes.oneroom.test.js is what
+   keeps it true — but the screen no longer explains itself to somebody
+   holding up a phone. */
 const nothingOpen = run("const keep = BOOKINGS; BOOKINGS = []; " +
                         "const h = viewScan(); BOOKINGS = keep; h");
-ok('and somebody with nothing booked is told they have to book first',
-   /has to be booked before the code will open it/.test(nothingOpen));
-ok('while the heading stays short',
+ok('a scan screen with nothing open says nothing',
+   !/has to be booked before the code will open it/.test(nothingOpen));
+ok('and the camera line is gone, but the camera can still report itself',
+   /id="scanstate"><\/p>/.test(scanHTML) && /scanstate/.test(APP_SRC));
+ok('the heading stays short',
    /It opens a booking of yours\.<\/p>/.test(scanHTML) &&
    !/\u2014/.test(scanHTML.slice(0, scanHTML.indexOf('</p>'))));
 as('Samuel Boateng', 'admin', 9);

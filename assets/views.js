@@ -457,8 +457,7 @@ function viewScan(){
         ? '<div class="note warn"><strong>Not yet.</strong> Check-in for ' + esc(roomName(soon.room)) +
           ' opens at ' + hhmm(checkInOpensAt(soon)) + ', five minutes before it starts. ' +
           'You will get an email when it does.</div>'
-        : '<div class="note">No booking of yours is open. A room has to be booked before the ' +
-          'code will open it, even an empty one.</div>') +
+        : '') +
     '<div class="checkin">' +
     '<div class="card stack">' +
       '<div class="scanwrap" id="scanwrap"><video id="scanvideo" playsinline muted></video>' +
@@ -466,7 +465,9 @@ function viewScan(){
       '<div class="row scanacts">' +
         '<button class="btn" id="btn-camera">Use the camera</button>' +
         '<button class="btn ghost" id="btn-stopcam" hidden>Stop</button></div>' +
-      '<p class="dim" id="scanstate">Your browser will ask permission first. Nothing leaves this machine.</p>' +
+      /* Empty until the camera has something to say. It is still here
+         because startCamera and stopCamera write into it. */
+      '<p class="dim" id="scanstate"></p>' +
     '</div>' +
     '<form class="card stack typecode" id="typecode">' +
       '<span class="eyebrow">Or type the code</span>' +
@@ -480,7 +481,6 @@ function viewScan(){
           'maxlength="200" placeholder="Under the square, or paste the link" value="' +
           esc(S.scanCode || '') + '"></label>' +
       '<button class="btn" id="btn-typecode" type="submit">Check in with this code</button>' +
-      '<p class="dim">The letters change every minute. If you are standing at the door, what you type is the same as a scan.</p>' +
     '</form></div></div>';
 }
 
