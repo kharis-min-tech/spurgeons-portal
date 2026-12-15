@@ -1826,15 +1826,39 @@ function bookDatePickerHTML(selected){
   const days = new Date(y, m + 1, 0).getDate();
   const latest = shiftIso(TODAY_ISO, 365);
 
+  /* A day is greyed out when the room cannot be had at that hour.
+   *
+   * It used to carry a dot meaning 'something is booked somewhere in the
+   * building that day', which told nobody anything useful on a form about
+   * one room at one time. Ruth, 15 December: "dots are a bit confusing for
+   * this section so remove that, unless its unbookable for that day put it,
+   * and make sure its greyed out on any day that is unbookable due to the
+   * fact that it could hold another service on that day or time."
+   *
+   * Only where the Hub actually has the diary. Past the window it has
+   * loaded it does not know, and a day greyed out on a guess is worse than
+   * a day that turns out to be taken when they ask. */
+  const f = S.form;
+  const at = toMin(f.from), till = Math.max(toMin(f.to), at + 1);
+  const room = roomById(f.room) ? f.room : null;
+
   let cells = '';
   for (let i = 0; i < lead; i++) cells += '<span class="pday blank"></span>';
   for (let d = 1; d <= days; d++){
     const iso = y + '-' + pad2(m + 1) + '-' + pad2(d);
     // nothing is booked in the past, so the past is not offered
-    const off = iso < TODAY_ISO || iso > latest;
-    const has = !off && hasBookingsOn(iso);
+    const gone = iso < TODAY_ISO || iso > latest;
+    const clash = !gone && room && knowTheDiaryOn(iso)
+      ? (clashFor(room, at, till, null, iso) || askedFor(room, at, till, null, iso))
+      : null;
+    const off = gone || !!clash;
+    const why = clash
+      ? roomName(room) + ' is taken ' + hhmm(clash.from) + ' to ' + hhmm(endOf(clash)) +
+        (clash.dept ? ' for ' + clash.dept : '') + '.'
+      : '';
     cells += '<button type="button" class="pday' + (iso === selected ? ' sel' : '') +
-      (iso === TODAY_ISO ? ' today' : '') + (has ? ' has' : '') + '"' +
+      (iso === TODAY_ISO ? ' today' : '') + (clash ? ' taken' : '') + '"' +
+      (why ? ' title="' + esc(why) + '"' : '') +
       (off ? ' disabled' : ' data-bookdate="' + iso + '"') + '>' + d + '</button>';
   }
   const prev = isoOf(new Date(y, m - 1, 1)), next = isoOf(new Date(y, m + 1, 1));

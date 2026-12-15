@@ -1599,6 +1599,29 @@ ok('the prayer calendar has the same guard',
      run("S.prayMonth=TODAY_ISO.slice(0,7)+'-01'; S.prayPick=true; S.page='pray'; viewPray()")),
    'it is where the mistake was copied from');
 run("S.prayPick=false; S.page='book'; S.bookMonth=''");
+/* Ruth, 15 December: "dots are a bit confusing for this section so remove
+   that, unless its unbookable for that day put it, and make sure its greyed
+   out on any day that is unbookable due to the fact that it could hold
+   another service on that day or time." */
+run("S.form = Object.assign({}, S.form, { room:'hb', from:'09:00', to:'13:00', day: " +
+    JSON.stringify(day(3)) + " }); S.bookMonth=''; S.bookPick=true");
+const pick = run("S.page='book'; viewBook()");
+ok('no day carries a dot any more',
+   !/class="pday[^"]*has/.test(pick),
+   'something booked somewhere in the building told nobody anything here');
+ok('a day the room is taken on is struck out and cannot be chosen',
+   new RegExp('class="pday[^"]*taken"[^>]*disabled').test(pick),
+   'Hall B has Drama in it from 09:00 to 13:00 today, which is the hour asked for');
+ok('and it says who has it',
+   /title="Hall B is taken 09:00 to 13:00 for Drama\."/.test(pick));
+ok('a day the room is free on can still be chosen',
+   new RegExp('data-bookdate="' + day(5) + '"').test(pick));
+ok('nothing is greyed on a guess past what the Hub has loaded',
+   run("knowTheDiaryOn(shiftIso(TODAY_ISO, 400))") === false &&
+   !/class="pday[^"]*taken/.test(run("S.bookMonth=shiftIso(TODAY_ISO,400).slice(0,7)+'-01'; viewBook()")),
+   'a day greyed on a guess is worse than one that turns out to be taken');
+run("S.bookMonth=''");
+
 ok('the open calendar takes the whole row of the form',
    /class="field dayfield wide"/.test(run("S.bookPick=true; viewBook()")) &&
    /\.grid-form > \.field\.wide\{grid-column:1 \/ -1\}/.test(CSS),

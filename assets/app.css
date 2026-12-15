@@ -426,6 +426,10 @@ main{min-width:0}
 .pday.has::after{content:''; position:absolute; left:50%; bottom:5px; width:4px; height:4px; margin-left:-2px;
   border-radius:50%; background:var(--brand)}
 .pday.sel.has::after{background:#fff}
+/* A day the room cannot be had on. Greyed like the past, with a line
+   through it so it reads as 'taken' rather than 'not loaded yet'. */
+.pday.taken{color:var(--dim); opacity:.5; text-decoration:line-through;
+  cursor:not-allowed}
 
 /* How full each day is, for the room and time already chosen.
    Ruth, 11 December: "make sure its like highlight colours like the faded
