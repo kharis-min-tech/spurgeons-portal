@@ -898,10 +898,9 @@ function viewPeople(){
     (S.addingPerson
       ? '<div class="card stack"><span class="eyebrow">Somebody new</span>' +
         '<div class="row">' +
-          '<label class="field">Their name<input id="np-name" maxlength="80" ' +
-            'placeholder="Luke Mbanya"></label>' +
+          '<label class="field">Their name<input id="np-name" maxlength="80"></label>' +
           '<label class="field">Their email<input id="np-email" maxlength="120" ' +
-            'inputmode="email" placeholder="luke.mbanya@kharis.org"></label>' +
+            'inputmode="email"></label>' +
           '<label class="field">What they may do' +
             '<select id="np-role">' + roleOptions('member', owner) + '</select></label>' +
         '</div>' +
