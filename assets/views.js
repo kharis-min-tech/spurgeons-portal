@@ -420,7 +420,8 @@ function viewBook(){
         esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
       '<label class="field">Day<input id="f-day" type="text" value="' + esc(f.day) + '"></label>' +
       '<label class="field">From' + timeOptionsHTML('f-from', f.from) + '</label>' +
-      '<label class="field">Until' + timeOptionsHTML('f-to', f.to, { since: toMin(f.from) }) + '</label>' +
+      '<label class="field">Until' + timeOptionsHTML('f-to', f.to) +
+        lengthNote(f.from, f.to) + '</label>' +
       '<label class="field">What it is for<input id="f-dept" list="deptlist" autocomplete="off" ' +
         'placeholder="Youth, Alpha, a wedding rehearsal\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
       '<label class="field">Holder of the meeting<input id="f-holder" list="peoplelist" autocomplete="off" ' +
@@ -1453,7 +1454,8 @@ function viewSchedule(){
         '<label class="field">Every<select id="p-weekday">' + WEEKDAYS.map(d =>
           '<option' + (d === f.weekday ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></label>' +
         '<label class="field">From' + timeOptionsHTML('p-from', f.from) + '</label>' +
-        '<label class="field">Until' + timeOptionsHTML('p-to', f.to, { since: toMin(f.from) }) + '</label>' +
+        '<label class="field">Until' + timeOptionsHTML('p-to', f.to) +
+          lengthNote(f.from, f.to) + '</label>' +
         '<label class="field">What it is for<input id="p-dept" list="deptlist" autocomplete="off" ' +
           'placeholder="Youth, Alpha, a term of Bible study\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
         '<label class="field">Weeks<input id="p-weeks" type="number" min="1" max="26" value="' + f.weeks + '"></label>' +
@@ -1528,7 +1530,8 @@ function viewAsk(){
         'placeholder="Type or pick a room" value="' + esc(f.typedRoom || room.name) + '"></label>' +
       '<label class="field">Day<input id="a-day" type="text" value="' + esc(f.day) + '"></label>' +
       '<label class="field">From' + timeOptionsHTML('a-from', f.from) + '</label>' +
-      '<label class="field">Until' + timeOptionsHTML('a-to', f.to, { since: toMin(f.from) }) + '</label>' +
+      '<label class="field">Until' + timeOptionsHTML('a-to', f.to) +
+        lengthNote(f.from, f.to) + '</label>' +
       '<label class="field">Short name for it<input id="a-dept" maxlength="40" autocomplete="off" ' +
         'placeholder="Men’s breakfast" value="' + esc(f.dept) + '"></label>' +
       '<label class="field">Who will be running it<input id="a-holder" list="peoplelist" maxlength="40" ' +
@@ -1778,31 +1781,42 @@ function prayDatePickerHTML(selected){
    finishes that make a booking the office would accept — at least a quarter
    of an hour after the start and no longer than the office allows. The API
    refuses the rest as well; a list is a kindness, not the rule. */
+/* How long the two times make it, in a line under the box rather than on
+   every row of the list. A finish on or before the start is a meeting that
+   runs past midnight, which the Book screen has a tick for. */
+function lengthNote(fromStr, toStr){
+  const a = toMin(fromStr), b = toMin(toStr);
+  if (a == null || b == null || a === b) return '';
+  const mins = b > a ? b - a : (24 * 60 - a) + b;
+  return '<span class="dim">' + esc(spanWords(mins)) +
+         (b > a ? '' : ', past midnight') + '</span>';
+}
+
 function timeOptionsHTML(id, value, limit){
   const low = Math.max(0, (limit && limit.low) || 0);
   const high = Math.min(24 * 60 - 15,
     limit && limit.high != null ? limit.high : 24 * 60 - 15);
-  // `since` is the start time: given, each option also says how long that
-  // makes it, so nobody has to count quarter hours in their head.
-  const since = limit && limit.since;
+  /* Times and nothing else.
+   *
+   * Every option used to carry how long it made the booking, so a day's
+   * worth of quarter hours came with a column of '2 hours 45 minutes'
+   * beside it. Ruth, 15 December: "these times are very overwhelming in the
+   * screen, make it clean." The length is said once, under the box, by
+   * lengthNote. */
   let out = '';
   let found = false;
   for (let m = low; m <= high; m += 15){
     const v = hhmm(m);
     if (v === value) found = true;
-    const howLong = since != null && m > since ? ' \u00b7 ' + spanWords(m - since) : '';
     out += '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' +
-      v + howLong + '</option>';
+      v + '</option>';
   }
   /* A time already on the booking that is not on the quarter hour, or is
      outside the range this list offers, is still that booking's time. It is
      put in and kept selected, so opening a form never quietly moves a meeting
      somebody already has. */
   if (value && !found){
-    const m = toMin(value);
-    const howLong = since != null && m > since ? ' \u00b7 ' + spanWords(m - since) : '';
-    out = '<option value="' + esc(value) + '" selected>' + esc(value) + howLong +
-          '</option>' + out;
+    out = '<option value="' + esc(value) + '" selected>' + esc(value) + '</option>' + out;
   }
   return '<select id="' + id + '">' + out + '</select>';
 }
@@ -1867,7 +1881,8 @@ function viewPray(){
              has deliberately set a shorter one, and the line only appears
              when there is something to say. */
           timeOptionsHTML('pr-to', f.to,
-            { low: from + 15, high: from + S.prayMaxMin, since: from }) +
+            { low: from + 15, high: from + S.prayMaxMin }) +
+          lengthNote(f.from, f.to) +
           (S.prayMaxMin < 24 * 60
             ? '<span class="dim">Up to ' + esc(spanWords(S.prayMaxMin)) +
               ' at a time. Ask the office for longer.</span>' : '') + '</div>' +

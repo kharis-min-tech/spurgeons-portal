@@ -825,8 +825,12 @@ ok('the finish list starts a quarter of an hour after the start',
 ok('and runs to the end of the day',
    /value="23:45"/.test(until),
    'Ruth, 11 December: one can pray for longer than four hours, so do not restrict it');
-ok('each finish says how long that makes it',
-   /07:00 \u00b7 an hour/.test(until) && /10:00 \u00b7 4 hours/.test(until));
+/* It used to be on every row of the list. Ruth, 15 December: "these times
+   are very overwhelming in the screen, make it clean." Said once now, under
+   the box, by lengthNote. */
+ok('how long it makes it is said once, not on every row',
+   !/\d\d:\d\d \u00b7 an hour/.test(until) &&
+   /class="dim">an hour<\/span>/.test(prayHTML));
 ok('and the form does not nag about a limit there is not one of',
    !/Up to .* at a time/.test(prayHTML));
 const startList = (() => {
@@ -1505,6 +1509,33 @@ ok('and nothing else is on it',
    'no menu, no building, nothing a person at a door does not need');
 ok('there is a quiet way back out',
    /id="btn-leavedoor"/.test(INDEX_HTML) && /leaveDoorScreen/.test(APP_SRC));
+
+/* Ruth, 15 December: "these times are very overwhelming in the screen, make
+   it clean." Every option carried how long it made the booking, so a day of
+   quarter hours came with a column of '2 hours 45 minutes' beside it. */
+
+section('A list of times, and nothing else');
+as('Joy Mensah', 'leader', 2);
+const bookHTML = run("S.page='book'; viewBook()");
+ok('an option is a time and no more',
+   /<option value="10:30">10:30<\/option>/.test(bookHTML));
+ok('no option carries a length any more',
+   !/<option[^>]*>\d\d:\d\d \u00b7 /.test(bookHTML),
+   'that was most of what made it overwhelming');
+ok('the length is said once, under the box',
+   run("lengthNote('10:00','12:00')") === '<span class="dim">2 hours</span>');
+ok('and a quarter of an hour reads as minutes',
+   run("lengthNote('10:00','10:15')") === '<span class="dim">15 minutes</span>');
+ok('a finish before the start is a night that runs on',
+   /past midnight/.test(run("lengthNote('22:00','01:00')")) &&
+   /3 hours/.test(run("lengthNote('22:00','01:00')")));
+ok('and two times the same say nothing',   run("lengthNote('10:00','10:00')") === '');
+ok('the prayer form says it too',
+   /class="dim">an hour<\/span>/.test(run("S.pray=Object.assign({},S.pray,{from:'10:00',to:'11:00'}); S.page='pray'; viewPray()")));
+ok('a time already saved off the quarter hour is still offered',
+   /<option value="09:50" selected>09:50<\/option>/.test(
+     run("timeOptionsHTML('x', '09:50')")),
+   'so opening a form never moves a meeting somebody already has');
 
 /* ------------------------------------------------------- and the API's own */
 
