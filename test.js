@@ -1697,8 +1697,11 @@ ok('and from the office menu too',
 ok('there is no screen to land on either',  run("typeof VIEWS['schedule']") === 'undefined');
 run("SERIES = [{ id:1, room:'r5', dept:'Youth', weekday:'Tuesday', from:1080, to:1200," +
     " startDate:" + JSON.stringify(day(3)) + ", weeks:4, by:'Samuel Boateng' }]");
-const bookWithPlans = run("S.page='book'; viewBook()");
-ok('the plans already made are on the booking screen',
+ok('the plans are not shown under a one-off booking',
+   !/End the plan/.test(run("S.form=Object.assign({},S.form,{repeat:false}); S.page='book'; viewBook()")),
+   'Ruth: if its just once it shouldnt be here');
+const bookWithPlans = run("S.form=Object.assign({},S.form,{repeat:true}); viewBook()");
+ok('but they are under Scheduled booking',
    /Every Tuesday/.test(bookWithPlans) && /End the plan/.test(bookWithPlans));
 ok('with every week of it listed',  /Week 1/.test(bookWithPlans) && /Week 4/.test(bookWithPlans),
    'the sample building has no booked weeks against it, so they read as not booked');

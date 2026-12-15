@@ -477,8 +477,11 @@ function viewBook(){
     'Start typing in either box, or click it for the list.</p></div>' +
     /* The other half of a weekly booking: the ones already made. It used to
        be a screen of its own. Ruth, 15 December: "i dont need two
-       seperate." */
-    (SERIES.filter(sr => isAdmin() || sr.by === S.user.name).length ? plansHTML() : '') +
+       seperate" — and then, seeing them under a one-off booking: "if its
+       just once it shouldnt be here, only on this section." So they belong
+       to Scheduled booking and show only while that is the one chosen. */
+    (f.repeat && SERIES.filter(sr => isAdmin() || sr.by === S.user.name).length
+      ? plansHTML() : '') +
     '</div>';
 }
 
