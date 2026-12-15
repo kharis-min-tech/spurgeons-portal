@@ -517,8 +517,7 @@ function viewAdminRooms(){
         '<button class="btn ghost sm" data-editroom="' + r.id + '">Who may book</button> ' +
         '<button class="btn danger sm" data-delroom="' + r.id + '">Remove</button></td></tr>';
     }).join('') + '</tbody></table></div>' +
-    '<p class="dim">Anybody may ask for any room. Every booking in the building waits ' +
-    'for an admin, whoever made it \u2014 the answer is where the deciding happens.</p></div>' +
+    '</div>' +
     '</div>';
 }
 
@@ -791,8 +790,8 @@ function viewLogs(){
   const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
   const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'booked' : 'flat';
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Logs</h1>' +
-    '<p class="sub">Who did what, and what the room was doing. For when something has to be traced back — ' +
-    'a missing item, a room that should have been empty, a check-in that did not match the booking.</p></div>' +
+    '<p class="sub">Who did what, and what the room was doing. For when something has to be traced back. ' +
+    'A missing item, a room that should have been empty, a check-in that did not match the booking.</p></div>' +
     '<div class="logfilters">' +
       '<label class="field">Show<select id="f-logkind">' + kinds.map(([v, label]) =>
         '<option value="' + v + '"' + (v === kind ? ' selected' : '') + '>' + label + '</option>').join('') +
