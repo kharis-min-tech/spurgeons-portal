@@ -1940,16 +1940,23 @@ function bookDatePickerHTML(selected){
     const iso = y + '-' + pad2(m + 1) + '-' + pad2(d);
     // nothing is booked in the past, so the past is not offered
     const gone = iso < TODAY_ISO || iso > latest;
-    const clash = !gone && room && knowTheDiaryOn(iso)
+    /* Today, with that hour already behind us. It was being blamed on the
+       meeting that had it, which at 22:06 reads as nonsense: the room is
+       free, the hour is not. Ruth, 15 December: "its 22:06 so i dont know
+       whats going on." */
+    const past = !gone && iso === TODAY_ISO && till <= S.now;
+    const clash = !gone && !past && room && knowTheDiaryOn(iso)
       ? (clashFor(room, at, till, null, iso) || askedFor(room, at, till, null, iso))
       : null;
-    const off = gone || !!clash;
-    const why = clash
+    const off = gone || past || !!clash;
+    const why = past
+      ? 'That hour has already gone today.'
+      : clash
       ? roomName(room) + ' is taken ' + hhmm(clash.from) + ' to ' + hhmm(endOf(clash)) +
         (clash.dept ? ' for ' + clash.dept : '') + '.'
       : '';
     cells += '<button type="button" class="pday' + (iso === selected ? ' sel' : '') +
-      (iso === TODAY_ISO ? ' today' : '') + (clash ? ' taken' : '') + '"' +
+      (iso === TODAY_ISO ? ' today' : '') + (clash || past ? ' taken' : '') + '"' +
       (why ? ' title="' + esc(why) + '"' : '') +
       (off ? ' disabled' : ' data-bookdate="' + iso + '"') + '>' + d + '</button>';
   }

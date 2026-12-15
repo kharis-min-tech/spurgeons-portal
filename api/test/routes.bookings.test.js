@@ -95,6 +95,29 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       assert.doesNotMatch(body.message, /Joy|Mensah/, 'and never says whose it is');
     });
 
+    await t.test('AN HOUR THAT HAS BEEN AND GONE CANNOT BE BOOKED', async () => {
+      /* Ruth, 15 December, at 22:06, looking at today offered for a 19:00
+         to 21:00 slot: "its 22:06 so i dont know whats going on." The form
+         was wrong to offer it and nothing here would have stopped it. */
+      const { status, body } = await read('POST', '/bookings',
+        { room: 'r4', on: isoDay(), from: '00:00', to: '00:01', dept: 'Youth' }, token.admin);
+      if (minutesNow() < 1) return;      // the first minute of the day has no past hour
+      assert.equal(status, 400);
+      assert.match(body.message, /already gone today/);
+    });
+
+    await t.test('but the room somebody is standing in can still be booked', async () => {
+      // started, not finished: the register wants that booking to exist
+      const now = minutesNow();
+      if (now < 5 || now > 22 * 60) return;        // needs an hour either side
+      const hhmm = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' +
+                        String(n % 60).padStart(2, '0');
+      const { status } = await read('POST', '/bookings',
+        { room: 'r4', on: isoDay(), from: hhmm(now - 5), to: hhmm(now + 30), dept: 'Youth' },
+        token.admin);
+      assert.equal(status, 201, 'it has not finished, so it is not gone');
+    });
+
     await t.test('two groups cannot be given the same room at once', async () => {
       await read('POST', `/bookings/${joys}/approve`, {}, token.admin);
       const { status, body } = await read('POST', '/bookings',

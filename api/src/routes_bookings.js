@@ -185,6 +185,19 @@ export async function create(sql, request, who, body, env) {
     return refuse('That finishes the same evening, so it does not run past midnight.');
   }
 
+  /* An hour that has been and gone cannot be booked.
+   *
+   * Nothing stopped it. Ruth, 15 December, at 22:06, offered a 19:00 to
+   * 21:00 slot for today: "its 22:06 so i dont know whats going on." The
+   * form was wrong to offer it and the API would have taken it.
+   *
+   * Wholly past, not merely started: somebody booking the room they are
+   * already standing in is doing a reasonable thing, and the register wants
+   * that booking to exist. */
+  if (on === isoDay() && !overnight && minutesOf(to) <= minutesNow()) {
+    return refuse('That hour has already gone today.');
+  }
+
   // The hour March skips: refused rather than released as absent later.
   const trouble = clockTrouble(on, minutesOf(from), minutesOf(to), { overnight });
   if (trouble) return refuse(trouble);

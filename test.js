@@ -1783,6 +1783,41 @@ ok('a meeting still going does say in use',      /in use/.test(running2));
 ok('and is still red',                           /class="cev inuse"/.test(running2));
 run('S.now = ' + run('S.now'));
 
+/* Ruth, 15 December, at 22:06, shown today struck out with 'Room 5 is taken
+   19:00 to 21:00 for Prayer Meeting': "its 22:06 so i dont know whats going
+   on." The room was free. The hour was not. */
+
+const BOOKINGS_SRC = fs.readFileSync(path.join(dir, '..', 'api', 'src', 'routes_bookings.js'), 'utf8');
+section('A day shut because the hour has gone says so');
+const pickAt = (nowMin, from, to) => run(
+  'S.now = ' + nowMin + '; S.form = Object.assign({}, S.form, {room:"r5", from:"' + from +
+  '", to:"' + to + '"}); bookDatePickerHTML(TODAY_ISO)');
+
+const tonight = pickAt(22*60+6, '19:00', '21:00');
+const todayCell = (tonight.match(/<button[^>]*class="pday[^"]*today[^"]*"[^>]*>/) || [''])[0];
+ok('today is shut when the hour has been and gone',   / disabled/.test(todayCell));
+ok('and it blames the clock, not the meeting',
+   /That hour has already gone today\./.test(todayCell) && !/is taken/.test(todayCell));
+
+/* the same hour seen this morning: shut, but for the real reason — the
+   sample building has the Prayer Meeting in that room at that hour */
+const earlier = pickAt(9*60, '19:00', '21:00');
+const todayEarly = (earlier.match(/<button[^>]*class="pday[^"]*today[^"]*"[^>]*>/) || [''])[0];
+ok('this morning the same hour is shut by the meeting',
+   /is taken 19:00 to 21:00/.test(todayEarly) && !/already gone/.test(todayEarly));
+
+const stillToCome = pickAt(9*60, '15:00', '16:00');
+const todayFree = (stillToCome.match(/<button[^>]*class="pday[^"]*today[^"]*"[^>]*>/) || [''])[0];
+ok('and an hour still to come with nothing in it is open', !/ disabled/.test(todayFree));
+
+ok('and the API refuses it too, not only the form',
+   /already gone today/.test(BOOKINGS_SRC),
+   'the form was offering it and nothing in the API would have stopped it');
+ok('a room somebody is standing in can still be booked',
+   /minutesOf\(to\) <= minutesNow\(\)/.test(BOOKINGS_SRC),
+   'wholly past, not merely started');
+run('S.now = ' + run('S.now'));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

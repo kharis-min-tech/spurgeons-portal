@@ -11,7 +11,7 @@
 import { json, refuse } from './http.js';
 import { record } from './record.js';
 import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
-import { isAdmin, roomFor } from './shape.js';
+import { isAdmin, roomFor, isoDay, minutesNow, minutesOf } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
 import { tellTheirRole, tellRemoved } from './notify.js';
 
@@ -515,6 +515,35 @@ function standingOf(action, status) {
   return 'booked';
 }
 
+/* And what it is doing now, which is not the same question.
+ *
+ * A booking keeps the status 'in-use' for good once somebody has scanned
+ * in: that is the register's record that they came, not a statement about
+ * the present. The log was reading it as one. Ruth, 15 December, at 22:08,
+ * on a meeting that ended at 21:00: "not updated, its 22:08 now."
+ *
+ * The day first, then the time, and a meeting running past midnight ends on
+ * the following day. */
+function nowOf(r, today, clock) {
+  if (r.status === 'released') return 'freed';
+  if (r.status === 'cancelled') return 'cancelled';
+  if (!r.on_date) return r.status || '';
+
+  const lastDay = r.ends_next_day ? nextDay(r.on_date) : r.on_date;
+  const ended = lastDay < today ||
+    (lastDay === today && minutesOf(r.ends_at) <= clock);
+  if (ended) return 'finished';
+
+  if (r.status === 'in-use') return 'in use';
+  if (r.status === 'booked' || r.status === 'pending') return 'booked';
+  return r.status || '';
+}
+const nextDay = iso => {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
+
 export async function logs(sql, request, who) {
   const no = office(who, 'read the record'); if (no) return no;
   const url = new URL(request.url);
@@ -529,7 +558,7 @@ export async function logs(sql, request, who) {
            p.name as actor_name, p.email as actor_email,
            b.id as booking_id, b.on_date::text as on_date,
            b.starts_at::text as starts_at, b.ends_at::text as ends_at,
-           b.status, b.holder,
+           b.status, b.holder, b.ends_next_day,
            r.name as room_name, r.slug as room_slug,
            d.name as dept_name
       from public.booking_events e
@@ -542,15 +571,15 @@ export async function logs(sql, request, who) {
      order by e.at desc, e.id desc
      limit 200`;
 
+  const logToday = isoDay();
+  const logClock = minutesNow();
+
   return json({ ok: true, logs: rows.map(r => ({
     id: r.id,
     at: r.at,
     action: r.action,
     standing: standingOf(r.action, r.status),
-    now: r.status === 'in-use' ? 'in use'
-       : (r.status === 'booked' || r.status === 'pending') ? 'booked'
-       : r.status === 'released' ? 'freed'
-       : r.status || '',
+    now: nowOf(r, logToday, logClock),
     who: r.actor_name || 'The portal',
     email: r.actor_email || '',
     role: r.actor_role || 'system',
