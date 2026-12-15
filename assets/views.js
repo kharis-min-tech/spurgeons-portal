@@ -149,9 +149,14 @@ function dayViewHTML(roomId){
     '<div class="day">' + slots.map(s =>
       '<div class="slot"><span class="t">' + hhmm(s.from) + '–' + hhmm(s.to) + '</span>' +
       (s.free ? '<span class="b free">Free</span>'
-              : '<span class="b ' + (canSeeScan(s.b) && s.b.status === 'in-use' ? 'inuse' : 'held') + '">' +
+              : '<span class="b ' + (canSeeScan(s.b) && s.b.status === 'in-use' && !hasFinished(s.b)
+                                        ? 'inuse' : 'held') + '">' +
                 esc(s.b.dept) +
-                (canSeeScan(s.b) ? (s.b.status === 'in-use' ? ' · in use' : ' · booked, not scanned') : '') +
+                (canSeeScan(s.b)
+                  ? (s.b.status === 'in-use'
+                      ? (hasFinished(s.b) ? ' · finished' : ' · in use')
+                      : hasFinished(s.b) ? ' · nobody scanned' : ' · booked, not scanned')
+                  : '') +
                 (isAdmin() ? ' · ' + esc(s.b.by) : '') + '</span>') + '</div>').join('') + '</div>' +
     '<p class="dim">Booked slots show the department, the start and the end. ' +
     (isAdmin() ? 'Admins also see who made the booking, and whether anybody scanned.'
@@ -1001,13 +1006,18 @@ const VIEWS = {
 function calendarItemHTML(b, pub){
   const scan = !pub && canSeeScan(b);
   const running = b.from <= S.now && b.to > S.now && (b.when || S.dayLabel) === S.dayLabel;
+  /* A meeting that has ended is not in use, whatever its status still says,
+     and the room it was in is free. It reads as over and goes grey. */
+  const over = hasFinished(b);
   const tone = b.status === 'pending'  ? 'wait'
              : b.status === 'released' ? 'gone'
+             : over                    ? 'gone'
              : scan && b.status === 'in-use' ? 'inuse'
              : scan && running ? 'held' : 'book';
   /* one word each, because a column is only so wide — the legend says the rest */
   const say = b.status === 'pending'  ? 'waiting'
             : b.status === 'released' ? 'released'
+            : over ? (scan && b.status === 'in-use' ? 'finished' : '')
             : scan && b.status === 'in-use' ? 'in use'
             : scan && running ? 'not scanned' : '';
   /* two lines, not four: the time, then the room and what it is for */

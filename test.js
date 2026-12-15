@@ -1730,6 +1730,37 @@ ok('a browser that will not play is still not a failure',
 ok('and it waits for the sound card rather than firing into a suspended one',
    /ctx\.state === 'suspended'\) ctx\.resume\(\)\.then\(\(\) => playTick\(ctx\)\)/.test(APP_SRC));
 
+/* Ruth, 15 December, looking at a meeting that ran 19:00 to 21:00 and still
+   said 'in use' in red: "fix this, its 21:03 right now." A booking keeps the
+   status 'in-use' for good once somebody scans in, which is the register's
+   record that they came. It was being read as a statement about now. */
+
+section('A meeting that has ended is not in use');
+ok('it is over when its end time has gone',
+   run('S.now = 21*60+3; hasFinished({on:TODAY_ISO, from:19*60, to:21*60, status:"in-use"})') === true);
+ok('but not one minute before',
+   run('S.now = 20*60+59; hasFinished({on:TODAY_ISO, from:19*60, to:21*60, status:"in-use"})') === false);
+ok('a meeting on an earlier day is over whatever the clock says',
+   run('S.now = 9*60; hasFinished({on:shiftIso(TODAY_ISO,-7), from:19*60, to:21*60, status:"in-use"})') === true);
+ok('and one on a later day is not over at 23:59',
+   run('S.now = 23*60+59; hasFinished({on:shiftIso(TODAY_ISO,7), from:19*60, to:21*60, status:"in-use"})') === false);
+ok('a meeting running past midnight is not over at one past its start',
+   run('S.now = 23*60+10; hasFinished({on:TODAY_ISO, from:23*60, to:60, endsNextDay:true, status:"in-use"})') === false,
+   'endOf carries it over the night');
+
+const ended = run('S.now = 21*60+3; calendarItemHTML({id:91, on:TODAY_ISO, room:"r5", dept:"Prayer",' +
+                  ' by:S.user.name, from:19*60, to:21*60, status:"in-use"})');
+ok('the calendar does not call it in use',       !/>in use</.test(ended));
+ok('it says finished instead',                   /finished/.test(ended));
+ok('and it is grey, not red',
+   /class="cev gone"/.test(ended) && !/cev inuse/.test(ended));
+
+const running = run('S.now = 20*60; calendarItemHTML({id:91, on:TODAY_ISO, room:"r5", dept:"Prayer",' +
+                    ' by:S.user.name, from:19*60, to:21*60, status:"in-use"})');
+ok('a meeting still going does say in use',      /in use/.test(running));
+ok('and is still red',                           /class="cev inuse"/.test(running));
+run('S.now = ' + run('S.now'));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

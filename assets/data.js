@@ -939,6 +939,26 @@ function checkInOpensAt(b){ return b ? b.from - S.openEarlyMin : 0; }
 /* Which day a booking is on. Today's carry no date of their own. */
 const bookingIso = b => (b && (b.on || (b.when ? isoFromLabel(b.when) : null))) || TODAY_ISO;
 
+/* Has it finished?
+ *
+ * A booking's status stays 'in-use' once somebody has scanned in, and
+ * nothing ever moves it on — which is right, because that is the register's
+ * record that they turned up. It is not a statement about now. Ruth, 15
+ * December, looking at a 19:00 to 21:00 meeting at 21:03: "fix this, its
+ * 21:03 right now."
+ *
+ * The clock alone will not do: 21:00 on Saturday is not over because it is
+ * gone 21:00 on Wednesday. The day first, then the time, and endOf so a
+ * meeting running past midnight is not called finished at one minute past
+ * its start. */
+function hasFinished(b){
+  if (!b) return false;
+  const day = bookingIso(b);
+  if (day < TODAY_ISO) return true;
+  if (day > TODAY_ISO) return false;
+  return endOf(b) <= S.now;
+}
+
 function checkInState(b){
   if (!b) return 'none';
   if (b.status === 'pending') return 'unapproved';
