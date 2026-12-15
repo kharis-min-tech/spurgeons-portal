@@ -663,16 +663,19 @@ ok('somebody waiting still takes a space',
 ok('a time nobody has asked for is empty',
    run('prayerRoomLoad("r5", TODAY_ISO, 1380, 1440).taken') === 0);
 ok('how many are left is said plainly',
-   /^2 more spaces left in Room 5\.$/.test(
+   /^2 more spaces\.$/.test(
      run('roomSpaceWords({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:13, left:2, known:true })')));
 ok('and one is one, not 1 spaces',
-   /^1 more space left in Room 5\.$/.test(
+   /^1 more space\.$/.test(
      run('roomSpaceWords({ room:{name:"Room 5"}, spaces:15, meetings:[], taken:14, left:1, known:true })')));
-/* Ruth, 11 December: "instead of the term 'empty' put theres still space." */
+/* Ruth, 11 December: "instead of the term 'empty' put theres still space."
+   And on 15 December: "just say 15 more spaces, users dont need to know that
+   the room contains 15 spaces." So an empty room counts the same way a
+   half-full one does, and how big the room is stays the church's business. */
 ok('a room nobody has asked for is not called empty',
    !/empty/.test(run('roomSpaceWords(' + free('taken:0, left:300, known:true') + ')')));
-ok('it says there is still space',
-   /^There is still space in Main Hall\. All 300 are free\.$/.test(
+ok('an empty room just counts the places left',
+   /^300 more spaces\.$/.test(
      run('roomSpaceWords(' + free('taken:0, left:300, known:true') + ')')));
 ok('full says so',
    /^Full\. All 300 spaces in Main Hall are taken\./.test(
@@ -878,7 +881,7 @@ ok('the calendar colours its days',          /class="pday[^"]*is-good/.test(pick
 ok('and says what the colours mean',         /class="key good"/.test(pickHTML) &&
                                              /class="key warn"/.test(pickHTML) &&
                                              /class="key bad"/.test(pickHTML));
-ok('each day carries how full it is',        /title="There is still space in Room 5/.test(pickHTML));
+ok('each day carries how full it is',        /title="15 more spaces\./.test(pickHTML));
 ok('and the colours are a wash, not a block',
    /\.pday\.is-good\{background:rgba\(/.test(CSS) &&
    /\.pday\.is-warn\{background:rgba\(/.test(CSS) &&

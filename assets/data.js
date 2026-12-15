@@ -486,10 +486,11 @@ function roomSpaceWords(load){
                           'diary for that day when you send this.';
   /* Ruth, 11 December: "instead of the term 'empty' put theres still space".
      Nobody wants to be told the room they are about to pray in is empty. */
-  if (taken === 0) return 'There is still space in ' + load.room.name +
-                          '. All ' + spaces + ' are free.';
-  return left + ' more space' + (left === 1 ? '' : 's') + ' left in ' +
-         load.room.name + '.';
+  /* An empty room is counted the same way as a half-full one. Ruth,
+     15 December: "just say 15 more spaces, users dont need to know that the
+     room contains 15 spaces." How big the room is, is the church's business;
+     how many places are left is theirs. */
+  return left + ' more space' + (left === 1 ? '' : 's') + '.';
 }
 
 /* 'Room 2 is in use then — there is a meeting for Youth from 10:00 to 12:00.' */

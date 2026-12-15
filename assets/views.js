@@ -419,8 +419,8 @@ function viewBook(){
       '<label class="field">Room<input id="f-room" list="roomlist" autocomplete="off" placeholder="Type or pick a room" value="' +
         esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
       '<label class="field">Day<input id="f-day" type="text" value="' + esc(f.day) + '"></label>' +
-      '<label class="field">From<input id="f-from" type="time" value="' + esc(f.from) + '"></label>' +
-      '<label class="field">Until<input id="f-to" type="time" value="' + esc(f.to) + '"></label>' +
+      '<label class="field">From' + timeOptionsHTML('f-from', f.from) + '</label>' +
+      '<label class="field">Until' + timeOptionsHTML('f-to', f.to, { since: toMin(f.from) }) + '</label>' +
       '<label class="field">What it is for<input id="f-dept" list="deptlist" autocomplete="off" ' +
         'placeholder="Youth, Alpha, a wedding rehearsal\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
       '<label class="field">Holder of the meeting<input id="f-holder" list="peoplelist" autocomplete="off" ' +
@@ -1510,8 +1510,8 @@ function viewSchedule(){
           esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
         '<label class="field">Every<select id="p-weekday">' + WEEKDAYS.map(d =>
           '<option' + (d === f.weekday ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></label>' +
-        '<label class="field">From<input id="p-from" type="time" value="' + esc(f.from) + '"></label>' +
-        '<label class="field">Until<input id="p-to" type="time" value="' + esc(f.to) + '"></label>' +
+        '<label class="field">From' + timeOptionsHTML('p-from', f.from) + '</label>' +
+        '<label class="field">Until' + timeOptionsHTML('p-to', f.to, { since: toMin(f.from) }) + '</label>' +
         '<label class="field">What it is for<input id="p-dept" list="deptlist" autocomplete="off" ' +
           'placeholder="Youth, Alpha, a term of Bible study\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
         '<label class="field">Weeks<input id="p-weeks" type="number" min="1" max="26" value="' + f.weeks + '"></label>' +
@@ -1585,8 +1585,8 @@ function viewAsk(){
       '<label class="field">Room<input id="a-room" list="roomlist" autocomplete="off" ' +
         'placeholder="Type or pick a room" value="' + esc(f.typedRoom || room.name) + '"></label>' +
       '<label class="field">Day<input id="a-day" type="text" value="' + esc(f.day) + '"></label>' +
-      '<label class="field">From<input id="a-from" type="time" value="' + esc(f.from) + '"></label>' +
-      '<label class="field">Until<input id="a-to" type="time" value="' + esc(f.to) + '"></label>' +
+      '<label class="field">From' + timeOptionsHTML('a-from', f.from) + '</label>' +
+      '<label class="field">Until' + timeOptionsHTML('a-to', f.to, { since: toMin(f.from) }) + '</label>' +
       '<label class="field">Short name for it<input id="a-dept" maxlength="40" autocomplete="off" ' +
         'placeholder="Men’s breakfast" value="' + esc(f.dept) + '"></label>' +
       '<label class="field">Who will be running it<input id="a-holder" list="peoplelist" maxlength="40" ' +
@@ -1844,11 +1844,23 @@ function timeOptionsHTML(id, value, limit){
   // makes it, so nobody has to count quarter hours in their head.
   const since = limit && limit.since;
   let out = '';
+  let found = false;
   for (let m = low; m <= high; m += 15){
     const v = hhmm(m);
+    if (v === value) found = true;
     const howLong = since != null && m > since ? ' \u00b7 ' + spanWords(m - since) : '';
     out += '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' +
       v + howLong + '</option>';
+  }
+  /* A time already on the booking that is not on the quarter hour, or is
+     outside the range this list offers, is still that booking's time. It is
+     put in and kept selected, so opening a form never quietly moves a meeting
+     somebody already has. */
+  if (value && !found){
+    const m = toMin(value);
+    const howLong = since != null && m > since ? ' \u00b7 ' + spanWords(m - since) : '';
+    out = '<option value="' + esc(value) + '" selected>' + esc(value) + howLong +
+          '</option>' + out;
   }
   return '<select id="' + id + '">' + out + '</select>';
 }
