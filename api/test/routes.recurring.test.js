@@ -43,7 +43,7 @@ test('booking a term', { skip: skipWithoutPostgres }, async t => {
       assert.equal(n, 0, 'A PREVIEW MUST NOT BOOK ANYTHING');
     });
 
-    await t.test('FOUR WEEKS IS THE MOST ANYBODY BUT THE OFFICE MAY PLAN', async () => {
+    await t.test('FOUR WEEKS IS THE MOST ANYBODY MAY PLAN, OFFICE INCLUDED', async () => {
       /* Ruth, 15 December: "can the limit for check in bookings be up to 4
          weeks so people dont take advantage." A plan is the one way to hold
          a room for a long time in a single press. */
@@ -51,15 +51,19 @@ test('booking a term', { skip: skipWithoutPostgres }, async t => {
         { room: 'r4', startDate: wed, from: 600, to: 660, weeks: 5, dept: 'Youth' }, token.leader);
       assert.equal(tooLong.status, 400);
       assert.match(tooLong.body.message, /Between 1 and 4/);
-      assert.match(tooLong.body.message, /Ask the office for a longer term/);
+      assert.match(tooLong.body.message, /Book the next four when these are done/);
 
       const fine = await read('POST', '/recurring',
         { room: 'r4', startDate: wed, from: 600, to: 660, weeks: 4, dept: 'Youth' }, token.leader);
       assert.equal(fine.status, 201, 'four is allowed');
 
+      /* The office too. I had let it past the cap on my own reckoning;
+         Ruth, seeing eleven weeks in the dropdown: "i said max one can book
+         is 4 weeks." */
       const office = await read('POST', '/recurring',
         { room: 'hb', startDate: wed, from: 1300, to: 1360, weeks: 12, dept: 'Choir' }, token.admin);
-      assert.equal(office.status, 201, 'and the office may still plan a term');
+      assert.equal(office.status, 400, 'FOUR IS FOUR, FOR THE OFFICE AS WELL');
+      assert.match(office.body.message, /Between 1 and 4/);
     });
 
     await t.test('a preview is held to the same cap', async () => {
@@ -71,15 +75,15 @@ test('booking a term', { skip: skipWithoutPostgres }, async t => {
 
     await t.test('a term becomes real bookings, one a week', async () => {
       const { status, body } = await read('POST', '/recurring',
-        { room: 'r5', startDate: wed, from: 1080, to: 1200, weeks: 6, dept: 'Youth' }, token.admin);
+        { room: 'r5', startDate: wed, from: 1080, to: 1200, weeks: 4, dept: 'Youth' }, token.admin);
       assert.equal(status, 201);
-      assert.equal(body.booked, 6);
+      assert.equal(body.booked, 4);
 
       const rows = await sql`select on_date, series_week, status from public.bookings
                               where series_id = ${body.seriesId} order by series_week`;
-      assert.equal(rows.length, 6);
+      assert.equal(rows.length, 4);
       assert.equal(rows[0].status, 'booked', 'the office books it outright');
-      assert.deepEqual(rows.map(r => r.series_week), [1, 2, 3, 4, 5, 6],
+      assert.deepEqual(rows.map(r => r.series_week), [1, 2, 3, 4],
         'each week knows which week it is');
     });
 
@@ -106,7 +110,7 @@ test('booking a term', { skip: skipWithoutPostgres }, async t => {
         { room: 'r2', on: third, from: 1100, to: 1300, dept: 'Hospitality' }, token.admin);
 
       const { status, body } = await read('POST', '/recurring',
-        { room: 'r2', startDate: wed, from: 1140, to: 1260, weeks: 6, dept: 'Music' }, token.admin);
+        { room: 'r2', startDate: wed, from: 1140, to: 1260, weeks: 4, dept: 'Music' }, token.admin);
       assert.equal(status, 409);
       assert.equal(body.clashes.length, 1);
       assert.equal(body.clashes[0].on, third);
@@ -119,15 +123,15 @@ test('booking a term', { skip: skipWithoutPostgres }, async t => {
     await t.test('asked again, it books the rest and writes down what it skipped', async () => {
       const third = dayShift(wed, 14);
       const { status, body } = await read('POST', '/recurring',
-        { room: 'r2', startDate: wed, from: 1140, to: 1260, weeks: 6, dept: 'Music',
+        { room: 'r2', startDate: wed, from: 1140, to: 1260, weeks: 4, dept: 'Music',
           skipClashes: true }, token.admin);
       assert.equal(status, 201);
-      assert.equal(body.booked, 5);
+      assert.equal(body.booked, 3);
       assert.deepEqual(body.skipped, [third]);
 
       const rows = await sql`select series_week from public.bookings
                               where series_id = ${body.seriesId} order by series_week`;
-      assert.deepEqual(rows.map(r => r.series_week), [1, 2, 4, 5, 6],
+      assert.deepEqual(rows.map(r => r.series_week), [1, 2, 4],
         'week three is simply not there, and the others keep their numbers');
 
       const [ev] = await sql`select note, changes from public.booking_events
@@ -160,7 +164,7 @@ test('booking a term', { skip: skipWithoutPostgres }, async t => {
       past = dayShift(past, -14);
 
       const { body } = await read('POST', '/recurring',
-        { room: 'r4', startDate: past, from: 540, to: 600, weeks: 8, dept: 'Music' }, token.admin);
+        { room: 'r4', startDate: past, from: 540, to: 600, weeks: 4, dept: 'Music' }, token.admin);
 
       const out = await read('POST', `/recurring/${body.seriesId}/cancel`,
         { reason: 'The group has finished for the year.' }, token.admin);

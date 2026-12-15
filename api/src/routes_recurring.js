@@ -22,15 +22,14 @@ const isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 /* How many weeks a plan may run for.
  *
  * Ruth, 15 December: "can the limit for check in bookings be up to 4 weeks
- * so people dont take advantage."
+ * so people dont take advantage" — and, seeing an office dropdown offering
+ * eleven: "i said max one can book is 4 weeks."
  *
- * Anybody may plan four weeks. Only the office may plan a term, because a
- * plan is the one way to hold a room for a long time in a single press, and
- * four weeks is long enough to be useful and short enough that a room comes
- * back to the church regularly. Asking again is a renewal, and a renewal is
- * also how the office finds out a group has stopped coming. */
-const MAX_WEEKS = 104;
-const MAX_WEEKS_ASKED = 4;
+ * Four, for everybody, the office included. I had let the office past it on
+ * my own reckoning and she had not asked for that. Asking again is a
+ * renewal, and a renewal is also how the office finds out a group has
+ * stopped coming. */
+const MAX_WEEKS = 4;
 
 function asTime(v) {
   if (v == null || v === '') return null;
@@ -56,10 +55,9 @@ async function readPlan(sql, body, who) {
   if (!startDate) return { bad: 'Which day does it start?' };
   if (!from || !to) return { bad: 'What time does it start and finish?' };
   if (to <= from) return { bad: 'The finish time has to be after the start time.' };
-  const cap = isAdmin(who) ? MAX_WEEKS : MAX_WEEKS_ASKED;
-  if (!Number.isInteger(weeks) || weeks < 1 || weeks > cap) {
-    return { bad: `How many weeks? Between 1 and ${cap}.` +
-                  (cap < MAX_WEEKS ? ' Ask the office for a longer term.' : '') };
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_WEEKS) {
+    return { bad: `How many weeks? Between 1 and ${MAX_WEEKS}. ` +
+                  `Book the next four when these are done.` };
   }
 
   const weekday = isoWeekday(startDate);

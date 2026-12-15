@@ -1670,13 +1670,14 @@ ok('switching keeps what is already typed',
 ok('it works the weekday out from the day already chosen',
    /Every Wednesday/.test(weekly), '16 December 2026 is a Wednesday');
 ok('and says which day it starts',               /from Wednesday 16 December/.test(weekly));
-ok('a leader is offered four weeks at most',
+ok('four weeks is the most offered',
    /<option value="4"/.test(weekly) && !/<option value="5"/.test(weekly));
-ok('and is told why',                            /Ask the office for a whole term/.test(weekly));
+ok('and it says what to do after that',          /Book the next four when these are done/.test(weekly));
 ok('the button says it is booking every week',   /Check every week/.test(weekly));
 as('Samuel Boateng', 'admin', 9);
-ok('the office may plan further ahead',
-   /<option value="12"/.test(run('viewBook()')));
+ok('and the office gets four as well, not more',
+   !/<option value="5"/.test(run('viewBook()')),
+   'Ruth: i said max one can book is 4 weeks');
 as('Joy Mensah', 'leader', 2);
 ok('sending it goes to the series route, not one booking',
    /if \(f\.repeat\)\{[\s\S]{0,400}API\.bookSeries/.test(APP_SRC));

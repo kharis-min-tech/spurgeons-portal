@@ -465,8 +465,8 @@ function viewBook(){
               esc(WEEKDAYS[(dateOf(bookDay(f)).getDay() + 6) % 7]) + '</b>' +
               '<span>from ' + esc(longDate(bookDay(f))) + '</span></div></div>' +
         '</div>' +
-        (maxPlanWeeks() < 52
-          ? '<p class="dim">Four weeks at a time. Ask the office for a whole term.</p>' : '')
+        '<p class="dim">Four weeks at a time. Book the next four when these ' +
+        'are done.</p>'
       : '') +
     datalistsHTML() +
     '<button class="btn" id="btn-check">' +
@@ -1856,9 +1856,10 @@ function lengthNote(fromStr, toStr){
 /* The day the booking form is on, as an ISO date. The form has always kept
    it as whatever was in the box, which could be a long label or a date, so
    this is the one place that settles it. */
-/* The most weeks this person may plan in one go. The API decides; this only
-   offers. Ruth, 15 December: "up to 4 weeks so people dont take advantage." */
-const maxPlanWeeks = () => (isAdmin() ? 52 : 4);
+/* The most weeks anybody may plan in one go, the office included. Ruth,
+   15 December: "i said max one can book is 4 weeks." The API holds it; this
+   only offers it. */
+const maxPlanWeeks = () => 4;
 
 function bookDay(f){
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(String(f.day || '')) ? f.day : isoFromLabel(f.day);

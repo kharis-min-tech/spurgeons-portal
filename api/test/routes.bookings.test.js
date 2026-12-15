@@ -505,10 +505,11 @@ test('the clocks changing', { skip: skipWithoutPostgres }, async t => {
     });
 
     await t.test('a term of weeks is refused if one of its weeks is that hour', async () => {
-      // Three weeks before, same weekday, so week four lands on it.
+      // Three weeks before, same weekday, so week four lands on it — and
+      // four weeks is the most anybody may plan.
       const start = addDays(forward, -21);
       const { status, body } = await read('POST', '/recurring',
-        { room: 'hb', startDate: start, from: '01:30', to: '02:30', weeks: 5,
+        { room: 'hb', startDate: start, from: '01:30', to: '02:30', weeks: 4,
           dept: 'Prayer' }, admin);
       assert.equal(status, 400);
       assert.match(body.message, /clocks go forward/,
@@ -518,14 +519,14 @@ test('the clocks changing', { skip: skipWithoutPostgres }, async t => {
     await t.test('and a term at a sensible hour runs straight through it', async () => {
       const start = addDays(forward, -21);
       const { status, body } = await read('POST', '/recurring',
-        { room: 'hb', startDate: start, from: '19:00', to: '20:30', weeks: 5,
+        { room: 'hb', startDate: start, from: '19:00', to: '20:30', weeks: 4,
           dept: 'Youth' }, admin);
       assert.equal(status, 201);
-      assert.equal(body.booked, 5);
+      assert.equal(body.booked, 4);
       const weeks = await sql`
         select on_date, starts_at from public.bookings
           where series_id = ${body.seriesId} order by on_date`;
-      assert.equal(weeks.length, 5);
+      assert.equal(weeks.length, 4);
       for (const w of weeks) {
         assert.equal(String(w.starts_at).slice(0, 5), '19:00',
           'every week at seven, whatever the clocks did in between');
