@@ -561,7 +561,7 @@ function viewRequests(){
         'room at the same time. Approving one refuses the other.</div>' : '') +
       '<label class="field">A note back to them, if you want one' +
         '<input class="reqnote" data-note="' + q.id + '" maxlength="200" autocomplete="off" ' +
-        'placeholder="Yes, that is fine — speak to Samuel about the key." value="' + esc(q.note || '') + '"></label>' +
+        'value="' + esc(q.note || '') + '"></label>' +
       '<div class="row"><button class="btn" data-rule="approved:' + q.id + '">Approve</button>' +
         '<button class="btn ghost sm" data-rule="waiting:' + q.id + '">Waiting list</button>' +
         '<button class="btn danger sm" data-rule="declined:' + q.id + '">Decline</button></div>' +
@@ -624,7 +624,7 @@ function viewRequests(){
         (b.holder ? '<p class="dim">Running it: ' + esc(b.holder) + '</p>' : '') +
         '<label class="field">A note back to them, if you want one' +
           '<input class="reqnote" data-bookingnote="' + b.id + '" maxlength="200" ' +
-          'autocomplete="off" placeholder="Yes, that is fine — the key is in the office."></label>' +
+          'autocomplete="off"></label>' +
         '<div class="row"><button class="btn" data-approvelater="' + b.id + '">Approve</button>' +
           '<button class="btn danger sm" data-declinelater="' + b.id + '">Decline</button></div>' +
       '</div>').join('') + '</div>' : '') +
