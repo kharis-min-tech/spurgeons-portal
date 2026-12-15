@@ -328,6 +328,33 @@ const WHAT_THEY_CAN_DO = {
     'As a Member you ask for a room and the office answers.',
 };
 
+/* Their account has been closed.
+ *
+ * Sent after the row has gone, from what was read off it first, because
+ * there is nothing left to read afterwards. Short: somebody who has just
+ * been removed does not want a page about it, and the office is the place
+ * to take it up.
+ */
+export async function tellRemoved(sql, env, person) {
+  try {
+    if (!person || !person.email) return { sent: false, why: 'no address' };
+    return await sendAndRecord(sql, env, {
+      kind: 'removed',
+      to: person.email,
+      subject: 'Your Spurgeons Hub account has been closed',
+      text:
+        `Your account on Spurgeons Hub has been closed by the church ` +
+        `office.\n\n` +
+        `You can no longer sign in or book a room.\n\n` +
+        `If you think this is a mistake, please speak to the church ` +
+        `office.` + SIGN_OFF,
+    });
+  } catch (e) {
+    console.error('Hub API could not send a removal email:', e && (e.message || e));
+    return { sent: false, why: 'failed' };
+  }
+}
+
 export async function tellTheirRole(sql, env, personId, was) {
   try {
     const [row] = await sql`

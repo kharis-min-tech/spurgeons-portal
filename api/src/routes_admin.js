@@ -13,7 +13,7 @@ import { record } from './record.js';
 import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
 import { isAdmin, roomFor } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
-import { tellTheirRole } from './notify.js';
+import { tellTheirRole, tellRemoved } from './notify.js';
 
 const isOwner = who => who?.role === 'owner';
 
@@ -322,6 +322,76 @@ export async function editPerson(sql, request, who, id, body, env) {
     signsIn: after.signs_in, barred: after.barred_at != null,
     hasPassword: after.has_password,
   }, ...(told ? { emailed: told.sent === true } : {}) });
+}
+
+/* Taking somebody out of the Hub altogether.
+ *
+ * Ruth, 15 December: "give admin the ability to delete user, put an are you
+ * sure button first, then if deleted send an email to the user."
+ *
+ * Five tables will not let a person go: bookings, requests, prayer sign-ups,
+ * term plans and share links all point at who made them with RESTRICT. That
+ * is on purpose. The building's record of who booked what is the point of
+ * having a register at all, and a church that can erase a person can erase
+ * the evidence of a room being used. So somebody with any history is
+ * refused, in words, with the count in them, and the office is pointed at
+ * the thing it actually wants: taking their way in away and leaving the
+ * record alone.
+ */
+export async function removePerson(sql, request, who, id, env) {
+  const no = office(who, 'remove somebody'); if (no) return no;
+
+  const [person] = await sql`
+    select id, name, email, role from public.people where id = ${id}`;
+  if (!person) return refuse('There is nobody with that number.', 404);
+
+  if (person.id === who.id) {
+    return refuse('You cannot remove yourself. Ask another Owner.', 409);
+  }
+  /* The same rule as changing a role: only an Owner decides what the people
+     who run the Hub may do, and removing one is the strongest version of
+     that. */
+  if ((person.role === 'admin' || person.role === 'owner') && !isOwner(who)) {
+    return refuse('Only an Owner can remove an Admin or an Owner.', 403);
+  }
+  if (person.role === 'owner') {
+    const [{ count }] = await sql`select count(*)::int from public.people where role = 'owner'`;
+    if (count <= 1) return refuse('That is the last Owner. Appoint another one first.', 409);
+  }
+
+  const [held] = await sql`
+    select (select count(*) from public.bookings           where booked_by    = ${id})::int as bookings,
+           (select count(*) from public.requests           where requested_by = ${id})::int as requests,
+           (select count(*) from public.prayer_signups     where person_id    = ${id})::int as prayer,
+           (select count(*) from public.recurring_bookings where created_by   = ${id})::int as plans,
+           (select count(*) from public.share_links        where created_by   = ${id})::int as links`;
+  const kept = [
+    [held.bookings, 'booking'], [held.requests, 'request'],
+    [held.prayer, 'prayer booking'], [held.plans, 'term plan'], [held.links, 'shared link'],
+  ].filter(([n]) => n > 0);
+
+  if (kept.length) {
+    const words = kept.map(([n, w]) => `${n} ${w}${n === 1 ? '' : 's'}`);
+    const list = words.length === 1 ? words[0]
+      : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
+    return refuse(
+      `${person.name} cannot be removed: the building's record has ${list} ` +
+      `against them, and the register would lose who booked what. Untick ` +
+      `'They may sign in' instead. That stops them getting in and leaves the ` +
+      `record as it is.`, 409);
+  }
+
+  await sql.begin(async sql => {
+    await sql`update public.sessions set ended_at = now(), ended_reason = 'access-removed'
+               where person_id = ${id} and ended_at is null`;
+    await forgetDevices(sql, id, 'access-removed');
+    await sql`delete from public.people where id = ${id}`;
+  });
+
+  // Read before the row went, because there is nothing to read now.
+  const told = await tellRemoved(sql, env, person);
+  return json({ ok: true, removed: { name: person.name, email: person.email },
+                emailed: told.sent === true });
 }
 
 /* Setting a password. Your own, always. Somebody else's, only an Owner — and

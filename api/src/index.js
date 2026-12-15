@@ -202,6 +202,7 @@ async function handle(request, env, ctx) {
     if (person) {
       const id = Number(person[1]), what = person[2] || '';
       if (method === 'PATCH' && !what) return admin.editPerson(sql, request, who, id, body, env);
+      if (method === 'DELETE' && !what) return admin.removePerson(sql, request, who, id, env);
       if (method === 'POST' && what === 'password') return admin.setPassword(sql, request, who, id, body);
     }
 

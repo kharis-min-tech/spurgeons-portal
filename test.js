@@ -1441,6 +1441,29 @@ ok('with a name, an address and a role',
    /id="np-name"/.test(adding) && /id="np-email"/.test(adding) && /id="np-role"/.test(adding));
 ok('and a button that saves them',           /id="btn-savenewperson"/.test(adding));
 
+/* Ruth, 15 December: "give admin the ability to delete user, put an are you
+   sure button first, then if deleted send an email to the user." */
+run("S.openPerson=2");
+const joyOpen = run('viewPeople()');
+ok('somebody can be removed from their entry',   /data-personremove="2"/.test(joyOpen));
+ok('and nobody is offered a button to remove themselves',
+   !/data-personremove="1"/.test(run("S.openPerson=1; viewPeople()")) &&
+   /This is you/.test(run("S.openPerson=1; viewPeople()")));
+run("S.openPerson=2");
+ok('it asks before it does it',
+   /function confirmRemovePerson/.test(APP_SRC) &&
+   /data-doremoveperson/.test(APP_SRC));
+ok('the asking says it cannot be undone and that they are emailed',
+   /It cannot be undone/.test(APP_SRC) && /emailed to say their account has been closed/.test(APP_SRC));
+ok('and warns that somebody who has booked cannot go',
+   /the register would lose who booked what/.test(APP_SRC));
+ok('only the second press removes anybody',
+   /case 'btn-dokeep'|data-doremoveperson/.test(APP_SRC) &&
+   /API\.removePerson\(id\)/.test(APP_SRC));
+ok('and the screen says whether they were told',
+   /They have been emailed to say so/.test(APP_SRC) &&
+   /The email did not go, so tell them yourself/.test(APP_SRC));
+
 ok('saving reaches the API, not the array in memory',
    /API\.editPerson\(id, body\)/.test(APP_SRC) && /API\.addPerson\(body\)/.test(APP_SRC));
 ok('and the screen says whether they were emailed',

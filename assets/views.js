@@ -886,6 +886,13 @@ function viewPeople(){
             '<div class="row">' +
               '<button class="btn" data-personsave="' + p.id + '">Save</button>' +
               '<button class="btn ghost sm" data-personopen="' + p.id + '">Close</button>' +
+              '<span class="spacer"></span>' +
+              /* The office can take somebody out of the Hub. Whether it is
+                 allowed, and whether the record will let them go, is the
+                 API's to decide; this only asks. */
+              (p.id === (S.user && S.user.id)
+                ? '<span class="dim">This is you</span>'
+                : '<button class="btn danger sm" data-personremove="' + p.id + '">Remove</button>') +
             '</div>' +
           '</div>'
         : '') +

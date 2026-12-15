@@ -576,6 +576,35 @@ function savePerson(id){
     'good');
 }
 
+/* Taking somebody out of the Hub. Asked first, because it cannot be undone
+   and because the person is emailed when it happens. */
+function confirmRemovePerson(id){
+  const p = PEOPLE.find(x => x.id === id);
+  if (!p) return;
+  openModal('<h2>Remove ' + esc(p.name) + '?</h2>' +
+    '<p class="muted">' + esc(p.name) + ' comes out of the Hub altogether. They ' +
+    'cannot sign in, and their name goes off every list. It cannot be undone.</p>' +
+    '<div class="note">They will be emailed to say their account has been closed.</div>' +
+    '<p class="dim">Somebody who has booked a room before cannot be removed, because ' +
+    'the register would lose who booked what. The Hub will say so if that is the case.</p>' +
+    '<div class="row"><button class="btn danger" data-doremoveperson="' + p.id + '">' +
+      'Yes, remove ' + esc(p.name) + '</button>' +
+      '<button class="btn ghost" data-closemodal="1">Keep them</button></div>');
+}
+
+function removePerson(id){
+  const p = PEOPLE.find(x => x.id === id);
+  closeModal();
+  if (!p) return;
+  S.openPerson = null;
+  return thenRefresh(
+    () => API.removePerson(id),
+    out => out && out.emailed
+      ? p.name + ' has been removed. They have been emailed to say so.'
+      : p.name + ' has been removed. The email did not go, so tell them yourself.',
+    'bad');
+}
+
 function saveNewPerson(){
   const name = (($('np-name') || {}).value || '').trim();
   const email = (($('np-email') || {}).value || '').trim();
@@ -1771,6 +1800,8 @@ document.addEventListener('click', e => {
   if (d.personopen){ const n = +d.personopen;
       S.openPerson = (S.openPerson === n) ? null : n; render(); return; }
   if (d.personsave){ savePerson(+d.personsave); return; }
+  if (d.personremove){ confirmRemovePerson(+d.personremove); return; }
+  if (d.doremoveperson){ removePerson(+d.doremoveperson); return; }
   if (d.addperson){ S.addingPerson = d.addperson === '1'; render(); return; }
   if (d.prayopen){ S.prayOpen = (S.prayOpen === +d.prayopen) ? null : +d.prayopen; render(); return; }
   if (d.praypick){ S.prayPick = !S.prayPick; render(); return; }
