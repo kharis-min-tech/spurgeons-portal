@@ -5,22 +5,7 @@ const API = (function () {
   const LIVE = 'https://kharis-seats-api.itadmin-a94.workers.dev';
   const LOCAL = 'http://localhost:8787';
 
-  /* Which API the page is talking to.
-   *
-   * On localhost it is the one running on this machine, which is what you
-   * want while changing it. But the church's database sits behind port 6543,
-   * and a network that blocks that port leaves the local API unable to reach
-   * it at all — the page loads and nothing on it works, which looks like a
-   * broken portal rather than a blocked port.
-   *
-   * So localhost can be pointed at the live API instead: open the page with
-   * ?api=live, and it is remembered until ?api=local puts it back. Nothing is
-   * automatic and nothing is silent — the choice is made in the address bar,
-   * and the footer says which one is answering.
-   *
-   * It is no more dangerous than the usual arrangement: the local API writes
-   * to the live church database too. It is the same building either way.
-   */
+ 
   const WHICH = 'kharis-seats-api-choice';
   const base = (function () {
     const here = (typeof location !== 'undefined' && location.hostname) || '';
