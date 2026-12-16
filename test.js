@@ -1851,6 +1851,28 @@ ok('a room somebody is standing in can still be booked',
    'wholly past, not merely started');
 run('S.now = ' + run('S.now'));
 
+/* Ruth, 16 December, at the bottom of a list of thirty: "we need an other
+   section so users can type." The box always took anything typed into it
+   and the API makes a department out of whatever it is given. Nothing said
+   so, and a list with no way out of it looks like the whole of it. */
+
+section('A way out of the list of what a room is for');
+const lists = run('datalistsHTML()');
+const OTHER = run('OTHER_PURPOSE');
+ok('Other is the last thing in the list',
+   lists.indexOf(OTHER) > lists.lastIndexOf('<option value="Youth"'),
+   'after the real ones, not among them');
+ok('and it says what it is for',  /something not on this list/.test(lists));
+ok('picking it empties the box and leaves the caret there',
+   /e\.target\.value === OTHER_PURPOSE\)\{[\s\S]{0,160}e\.target\.value = '';[\s\S]{0,80}focus\(\)/.test(APP_SRC));
+ok('it is never a purpose itself',
+   run('purposeTyped(OTHER_PURPOSE)') === '' &&
+   run('purposeTyped("  Youth  ")') === 'Youth',
+   'picked and sent straight off it would have made a department of that name');
+ok('and both forms strip it, not only the booking one',
+   /dept: purposeTyped\(\$\('f-dept'\)/.test(APP_SRC) &&
+   /dept: purposeTyped\(\$\('p-dept'\)/.test(APP_SRC));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

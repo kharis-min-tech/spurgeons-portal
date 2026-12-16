@@ -238,8 +238,18 @@ function datalistsHTML(){
   return '<datalist id="roomlist">' + ROOMS.map(r =>
       '<option value="' + esc(r.name) + '" label="' + r.seats + ' seats' +
       (r.facilities && r.facilities !== '\u2014' ? ', ' + esc(r.facilities) : '') + '"></option>').join('') +
+    /* A way out of the list.
+     *
+     * The box has always taken anything typed into it, and the API makes a
+     * new department out of whatever it is given. Nobody could tell. Scroll
+     * to the bottom of thirty choices and the list looks like the whole of
+     * it. Ruth, 16 December: "we need an other section so users can type."
+     *
+     * Picking it empties the box and puts the caret in it, so the thing
+     * that happens next is typing. */
     '</datalist><datalist id="deptlist">' + knownPurposes().map(d =>
       '<option value="' + esc(d) + '"></option>').join('') +
+      '<option value="' + OTHER_PURPOSE + '" label="something not on this list"></option>' +
     '</datalist><datalist id="peoplelist">' + suggestedHolders(S.user.name).map(n =>
       '<option value="' + esc(n) + '"></option>').join('') + '</datalist>';
 }

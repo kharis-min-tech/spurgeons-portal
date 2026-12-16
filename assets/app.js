@@ -686,7 +686,7 @@ function readForm(){
   S.form = {
     room: r ? r.id : S.form.room, typedRoom,
     day: $('f-day').value, from: $('f-from').value, to: $('f-to').value,
-    dept: ($('f-dept').value || '').trim(), holder: $('f-holder').value,
+    dept: purposeTyped($('f-dept').value), holder: $('f-holder').value,
     repeat: S.form.repeat === true,
     // kept, so changing anything else does not reset how many weeks they asked for
     weeks: $('f-weeks') ? +$('f-weeks').value : (S.form.weeks || 4),
@@ -1118,7 +1118,7 @@ function readPlan(){
   const r = resolveRoom(typedRoom);
   S.plan = Object.assign({}, S.plan, {
     room: r ? r.id : S.plan.room, typedRoom, weekday: $('p-weekday').value,
-    from: $('p-from').value, to: $('p-to').value, dept: ($('p-dept').value || '').trim(),
+    from: $('p-from').value, to: $('p-to').value, dept: purposeTyped($('p-dept').value),
     weeks: Math.min(Math.max(+$('p-weeks').value || 1, 1), 26)
   });
   return S.plan;
@@ -2162,6 +2162,16 @@ document.addEventListener('change', e => {
   if (e.target.id === 'f-overnight'){
     S.form.overnight = e.target.checked;
     if (e.target.checked) tryBook();
+    return;
+  }
+  /* 'Other' is not a department. Picking it clears the box and leaves the
+     caret there, which is the whole point of it. */
+  if ((e.target.id === 'f-dept' || e.target.id === 'p-dept') &&
+      e.target.value === OTHER_PURPOSE){
+    e.target.value = '';
+    e.target.focus();
+    if (e.target.id === 'f-dept'){ const k = S.form.overnight; readForm(); S.form.overnight = k; }
+    else readPlan();
     return;
   }
   if (['f-room','f-dept','f-day','f-from','f-to','f-holder'].includes(e.target.id)){

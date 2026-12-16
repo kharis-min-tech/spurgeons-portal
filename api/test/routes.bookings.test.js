@@ -113,7 +113,7 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       const hhmm = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' +
                         String(n % 60).padStart(2, '0');
       const { status } = await read('POST', '/bookings',
-        { room: 'r4', on: isoDay(), from: hhmm(now - 5), to: hhmm(now + 30), dept: 'Youth' },
+        { room: 'main', on: isoDay(), from: hhmm(now - 4), to: hhmm(now + 9), dept: 'Youth' },
         token.admin);
       assert.equal(status, 201, 'it has not finished, so it is not gone');
     });

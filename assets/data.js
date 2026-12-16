@@ -959,6 +959,16 @@ function hasFinished(b){
   return endOf(b) <= S.now;
 }
 
+/* The last entry in the list of what a room is for, which is not a purpose
+   at all but a way out of the list. */
+const OTHER_PURPOSE = 'Other \u2014 type your own';
+/* and it is never itself a purpose: picked and sent straight off, it would
+   otherwise become a department named 'Other — type your own' */
+const purposeTyped = v => {
+  const t = String(v || '').trim();
+  return t === OTHER_PURPOSE ? '' : t;
+};
+
 /* What the booking form should open with.
  *
  * It opened on 19:00 to 21:00 every time, whatever the clock said. At 23:33
