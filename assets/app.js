@@ -213,6 +213,17 @@ function toggleDrawer(){
   $('btn-burger').setAttribute('aria-expanded', String(open));
 }
 
+/* An hour that has already gone is no way to greet somebody. Only a form
+   nobody has touched is moved, so going back to a half-filled one keeps
+   what was typed, and a clock of 0 means the API has not said what time it
+   is yet, so nothing is decided on it. */
+function openOnAnHourThatIsLeft(){
+  if (!S.now) return;
+  if (!formIsUntouched(S.form) || !hourHasGone(S.form)) return;
+  S.form = Object.assign({}, S.form, openingSlot());
+  S.bookResult = null;
+}
+
 function go(p){
   closeDrawer();
   if (p === 'foyer'){ showFoyer(); return; }
@@ -223,14 +234,19 @@ function go(p){
   if (p === 'mail') refreshEmails().then(render);
   if (p === 'logs') refreshLogs().then(render);
   if (p === 'book'){
-    /* An hour that has already gone is no way to greet somebody. Only a
-       form nobody has touched is moved, so going back to a half-filled one
-       keeps what was typed. */
-    if (formIsUntouched(S.form) && hourHasGone(S.form)) {
-      S.form = Object.assign({}, S.form, openingSlot());
-      S.bookResult = null;
-    }
-    refreshBuilding(scheduleWindow()).then(() => { if (S.page === 'book') render(); });
+    openOnAnHourThatIsLeft();
+    /* And again once the building has answered.
+     *
+     * S.now starts at 0 and is only the real time of day after the API has
+     * said so. On a fresh load the move above asked whether 19:00 had gone
+     * when it believed the time was midnight, decided it had not, and left
+     * the form sitting on a dead hour until the clock arrived and the
+     * warning with it. Ruth, 16 December, at 21:56: "bug." */
+    refreshBuilding(scheduleWindow()).then(() => {
+      if (S.page !== 'book') return;
+      openOnAnHourThatIsLeft();
+      render();
+    });
   }
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
   if (p !== 'people'){ S.openPerson = null; S.peopleFind = ''; S.addingPerson = false; }

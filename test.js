@@ -1816,7 +1816,16 @@ ok('one with anything typed in it is left alone',
    run('formIsUntouched({room:"", typedRoom:"", dept:"Youth", holder:""})') === false,
    'going back to a half-filled form must keep what was typed');
 ok('and opening Book a room does the moving, not the view',
-   /formIsUntouched\(S\.form\) && hourHasGone\(S\.form\)/.test(APP_SRC));
+   /formIsUntouched\(S\.form\) \|\| !hourHasGone\(S\.form\)/.test(APP_SRC));
+/* Ruth, 16 December, at 21:56, greeted by the warning anyway: "bug."
+   S.now is 0 until the API says what time it is, so on a fresh load the
+   move asked whether 19:00 had gone while it believed the time to be
+   midnight, and left the form on a dead hour. */
+ok('NOTHING IS DECIDED BEFORE THE CLOCK IS KNOWN',
+   /function openOnAnHourThatIsLeft\(\)\{\s*\n\s*if \(!S\.now\) return;/.test(APP_SRC));
+ok('and the form is moved again once the building has answered',
+   /refreshBuilding\(scheduleWindow\(\)\)\.then\([\s\S]{0,200}openOnAnHourThatIsLeft\(\);/.test(APP_SRC),
+   'the first go runs while the clock still reads midnight');
 
 /* and the form says so where the times are, which is where the fix is */
 const lateForm = run('S.now = 22*60+6; S.form = Object.assign({}, S.form,' +
