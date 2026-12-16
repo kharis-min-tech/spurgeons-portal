@@ -1,14 +1,3 @@
-/* The portal's own scripts, loaded the way a browser loads them.
- *
- * This catches the thing that is otherwise only found by somebody opening the
- * page: a function that was taken out and is still being called, a name that
- * was renamed in one file and not another. The scripts are run in order
- * against a stand-in for a browser, and anything that throws on the way up is
- * a portal that would have shown a blank screen.
- *
- * It does not test what the screens look like. It tests that they load, and
- * that every name they reach for exists.
- */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
