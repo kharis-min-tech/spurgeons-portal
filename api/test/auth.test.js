@@ -1,7 +1,4 @@
-/* Signing in — what it lets through, and what it does not.
- *
- * The half that needs no database runs anywhere. The half that does builds a
- * scratch one, the same way the schema tests do, and throws it away after.
+ch one, the same way the schema tests do, and throws it away after.
  */
 
 import { test } from 'node:test';
