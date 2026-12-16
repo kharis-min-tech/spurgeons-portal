@@ -1,5 +1,4 @@
-ch one, the same way the schema tests do, and throws it away after.
- */
+/* Signing in — what it lets through, and what it does not. */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1882,6 +1882,38 @@ ok('and both forms strip it, not only the booking one',
    /dept: purposeTyped\(\$\('f-dept'\)/.test(APP_SRC) &&
    /dept: purposeTyped\(\$\('p-dept'\)/.test(APP_SRC));
 
+/* The Worker configs, which no test ever read.
+ *
+ * 16 December: a commit that removed a comment from api/wrangler.jsonc took
+ * the closing brace of the vars block with it. Six braces open, five shut.
+ * Nothing here noticed, because nothing here looked; it would have come out
+ * as a failed deploy. A sibling commit did the same to the opening of a
+ * comment in auth.test.js, and that whole suite stopped running — 29 checks
+ * that said nothing while appearing to pass. */
+
+section('The Worker configs still parse');
+for (const cfg of ['wrangler.jsonc', 'api/wrangler.jsonc']){
+  const text = fs.readFileSync(path.join(dir, '..', cfg), 'utf8');
+  /* Comments out, strings left alone — a careless // sweep eats the one in
+     https:// and reports a broken file that is perfectly fine. */
+  let bare = '', inStr = false, inLine = false, inBlock = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i], nxt = text[i + 1];
+    if (inLine){ if (c === '\n'){ inLine = false; bare += c; } continue; }
+    if (inBlock){ if (c === '*' && nxt === '/'){ inBlock = false; i++; } continue; }
+    if (inStr){ bare += c; if (c === '\\'){ bare += text[++i] || ''; } else if (c === '"') inStr = false; continue; }
+    if (c === '"'){ inStr = true; bare += c; continue; }
+    if (c === '/' && nxt === '/'){ inLine = true; i++; continue; }
+    if (c === '/' && nxt === '*'){ inBlock = true; i++; continue; }
+    bare += c;
+  }
+  bare = bare.replace(/,(\s*[}\]])/g, '$1');
+  let read = null, why = '';
+  try { read = JSON.parse(bare); } catch (e){ why = e.message; }
+  ok(cfg + ' is readable', !!read, why);
+  ok(cfg + ' names a worker', !!(read && read.name));
+}
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');
