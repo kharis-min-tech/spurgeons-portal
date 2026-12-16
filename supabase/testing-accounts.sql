@@ -1,27 +1,4 @@
--- Spurgeons Hub — accounts for showing the portal to somebody.
---
--- NOT a migration, and deliberately not in supabase/migrations/. Migrations
--- are the shape of the church's database; this is three people who do not
--- really exist, and it should be possible to remove them without a hole in
--- the numbering.
---
--- The difference from the prototype's demo accounts, which this replaces:
---
---   they are real rows      an Owner can see them on the People screen, change
---                           them, and switch them off in one tick
---   no password anywhere    they sign in with a 6-digit code like any member
---                           or leader. The prototype had `password: 'demo'`
---                           sitting in a public file
---   nothing advertises them the sign-in screen does not list them. Somebody
---                           has to be told the address
---
--- One honest limitation: a code is emailed. demo@kharis.org and member@kharis.org
--- need to be real mailboxes — or aliases to one — for anybody to sign in with
--- them on the live portal. On your own machine the code is shown on screen
--- (SEATS_SHOW_CODES in api/.dev.vars), so they work there without any mailbox.
---
--- To run:  paste into the Supabase SQL Editor.
--- To take them away afterwards: the last statement in this file, on its own.
+
 
 begin;
 
