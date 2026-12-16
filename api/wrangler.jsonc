@@ -50,10 +50,5 @@
     "IKHARIS_ISSUER": "https://staging.kairos.kharis.org/api/oauth",
     "IKHARIS_REDIRECT_URI": "https://kharis-seats-api.itadmin-a94.workers.dev/auth/sso/callback",
 
-    // IKHARIS_CLIENT_ID is not secret, but it is handed out by iKharis when
-    // the Hub is registered there, so it is set alongside the secret rather
-    // than guessed at here:
-    //   npx wrangler secret put IKHARIS_CLIENT_ID
-    //   npx wrangler secret put IKHARIS_CLIENT_SECRET
-  }
+   
 }
