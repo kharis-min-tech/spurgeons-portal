@@ -309,7 +309,7 @@ function viewMine(){
   awaiting.forEach(b => {
     html += '<div class="card stack" style="border-color:rgba(245,158,11,.5)">' +
       '<div class="row"><span class="pill held">waiting for your scan</span><span class="spacer"></span>' +
-      '<span class="tnum" style="color:var(--held)" data-countdown="' + b.id + '">' + graceLeftText(b) + '</span></div>' +
+      '<span class="tnum" style="color:var(--held-ink)" data-countdown="' + b.id + '">' + graceLeftText(b) + '</span></div>' +
       '<h2>' + esc(roomName(b.room)) + ' · ' + esc(b.dept) + '</h2>' +
       '<p class="muted tnum">' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</p>' +
       '<p class="muted">Scan the code by the door to confirm you are in. If nobody scans within the ' +
@@ -549,7 +549,7 @@ function viewAdminRooms(){
     '<span class="spacer"></span><button class="btn" id="btn-addroom">Add a room</button></div>' +
     '<div class="card stack"><div class="scroller"><table>' +
     '<thead><tr><th>Room</th><th style="text-align:right">Seats</th>' +
-    '<th style="text-align:right">Now</th><th></th></tr></thead><tbody>' +
+    '<th style="text-align:right">Now</th><th><span class="vh">Actions</span></th></tr></thead><tbody>' +
     /* Ruth, 21 December: every room can be retired, so the table can be empty.
        An empty table with headings on it looks broken; this says what it is. */
     (ROOMS.length ? '' : '<tr><td colspan="5" class="muted">No rooms. ' +
@@ -769,7 +769,7 @@ function viewCodes(){
     '<div class="card stack"><span class="eyebrow">Grace period</span>' +
       '<p class="muted">How long after the start a booking waits for a scan before it is released. ' +
       'One setting for the whole building. How early a scan is accepted is set under Admin, Configurations.</p>' +
-      '<div class="row"><select id="f-grace" style="max-width:240px">' +
+      '<div class="row"><select id="f-grace" aria-label="Grace period" style="max-width:240px">' +
         [5,10,15,20,30].map(m => '<option value="' + m + '"' + (m === S.graceMin ? ' selected' : '') + '>' +
         m + ' minutes after the start</option>').join('') + '</select>' +
       '<span class="dim">applies to every room, and to the countdowns running now</span></div></div>' +
@@ -1274,11 +1274,11 @@ function publicCalendarHTML(out){
    room went unused.                                                          */
 function filterBarHTML(f, total, shown){
   return '<div class="filters">' +
-    '<input id="r-q" type="search" placeholder="Search room, group or person" value="' + esc(f.q) + '" autocomplete="off">' +
-    '<select id="r-mark"><option value="">Every mark</option>' +
+    '<input id="r-q" type="search" aria-label="Search the register" placeholder="Search room, group or person" value="' + esc(f.q) + '" autocomplete="off">' +
+    '<select id="r-mark" aria-label="Show bookings with this mark"><option value="">Every mark</option>' +
       Object.keys(MARKS).map(k => '<option value="' + k + '"' + (f.mark === k ? ' selected' : '') + '>' +
         esc(MARKS[k].aria) + '</option>').join('') + '</select>' +
-    '<select id="r-room"><option value="">Every room</option>' +
+    '<select id="r-room" aria-label="Show bookings in this room"><option value="">Every room</option>' +
       ROOMS.map(r => '<option value="' + r.id + '"' + (f.room === r.id ? ' selected' : '') + '>' +
         esc(r.name) + '</option>').join('') + '</select>' +
     (f.q || f.mark || f.room ? '<button class="btn ghost sm" id="btn-clearfilter">Clear</button>' : '') +
@@ -1455,7 +1455,7 @@ function viewRegister(){
           '<span class="ra">' +
           /* an unscanned room that is running now is the one thing that needs somebody */
           (k === 'scheduled' && running
-            ? '<span class="tnum" style="color:var(--held)" data-countdown="' + b.id + '">' +
+            ? '<span class="tnum" style="color:var(--held-ink)" data-countdown="' + b.id + '">' +
               graceLeftText(b) + '</span>' +
               '<button class="btn ghost sm" data-adminscan="' + b.id + '">Check in</button>' +
               '<button class="btn danger sm" data-release="' + b.id + '">Release</button>'
@@ -2173,11 +2173,11 @@ function viewPray(){
           esc(prayDayNote(load)) + '</p>' : '') +
 
       '<div class="prayrow2">' +
-        '<div class="prayfield"><span class="plabel">From</span>' +
+        '<div class="prayfield"><label class="plabel" for="pr-from">From</label>' +
           /* Not so late in the evening that no legal finish is left: a start
              of 23:45 has nowhere to finish before midnight. */
           timeOptionsHTML('pr-from', f.from, { high: 24 * 60 - 30 }) + '</div>' +
-        '<div class="prayfield"><span class="plabel">Until</span>' +
+        '<div class="prayfield"><label class="plabel" for="pr-to">Until</label>' +
           /* Only finishes that make a booking the office would accept: a
              quarter of an hour at the least, and no longer than the office
              allows. Ruth: the slots have to be managed. */
@@ -2193,7 +2193,9 @@ function viewPray(){
               ' at a time. Ask the office for longer.</span>' : '') + '</div>' +
       '</div>' +
 
-      '<div class="prayfield"><span class="plabel">Which room</span>' +
+      '<div class="prayfield">' + (ROOMS.length
+          ? '<label class="plabel" for="pr-room">Which room</label>'
+          : '<span class="plabel">Which room</span>') +
         /* Ruth, 22 December, at an empty box under Which room: "if theres no
            room say theres no room so the user knows". A sign-up has to name a
            room \u2014 the office counts the spaces \u2014 so with none there is nothing

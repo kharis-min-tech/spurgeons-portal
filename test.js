@@ -1174,26 +1174,26 @@ section('A room says what it is, in a colour');
    green." The hours in an availability row say the same word about the same
    thing, so they went with it rather than being left the odd one out. */
 ok('anyone can use it \u2014 green',
-   /\.pill\.roomfree\{color:var\(--free\)/.test(CSS) &&
-   /\.availrow \.when\.isfree\{color:var\(--free\)\}/.test(CSS));
+   /\.pill\.roomfree\{color:var\(--free(?:-ink)?\)/.test(CSS) &&
+   /\.availrow \.when\.isfree\{color:var\(--free(?:-ink)?\)\}/.test(CSS));
 ok('waiting for the office is amber',
    /\.dot\.held\{background:var\(--held\)/.test(CSS) &&
-   /\.availrow \.when\.isasked\{color:var\(--held\)\}/.test(CSS));
+   /\.availrow \.when\.isasked\{color:var\(--held(?:-ink)?\)\}/.test(CSS));
 ok('taken is red, booked and in use alike',
    /\.dot\.booked\{background:var\(--gone\)/.test(CSS) &&
    /\.dot\.inuse\{background:var\(--gone\)/.test(CSS) &&
-   /\.pill\.booked\{color:var\(--gone\)/.test(CSS) &&
-   /\.pill\.inuse\{color:var\(--gone\)/.test(CSS) &&
-   /\.availrow \.when\.isbooked\{color:var\(--gone\)\}/.test(CSS) &&
-   /\.availrow \.when\.isinuse\{color:var\(--gone\)\}/.test(CSS));
+   /\.pill\.booked\{color:var\(--gone(?:-ink)?\)/.test(CSS) &&
+   /\.pill\.inuse\{color:var\(--gone(?:-ink)?\)/.test(CSS) &&
+   /\.availrow \.when\.isbooked\{color:var\(--gone(?:-ink)?\)\}/.test(CSS) &&
+   /\.availrow \.when\.isinuse\{color:var\(--gone(?:-ink)?\)\}/.test(CSS));
 ok('booked and in use are never told apart by colour',
    !/\.(pill|dot)\.inuse\{[^}]*var\(--free\)/.test(CSS) &&
-   !/\.availrow \.when\.isinuse\{color:var\(--free\)\}/.test(CSS),
+   !/\.availrow \.when\.isinuse\{color:var\(--free(?:-ink)?\)\}/.test(CSS),
    'Ruth: booked and in use shouldnt be seperate');
 ok('three colours and no fourth',
    !/--inuse:/.test(CSS) && !/\.cev\.inuse\{[^}]*var\(--free\)/.test(CSS));
 ok('a room\u2019s own day agrees, slot by slot',
-   /\.slot \.b\.free\{[^}]*var\(--free\)/.test(CSS) &&
+   /\.slot \.b\.free\{[^}]*var\(--free(?:-ink)?\)/.test(CSS) &&
    /\.slot \.b\.held\{[^}]*204,41,54/.test(CSS) &&
    /\.slot \.b\.inuse\{[^}]*204,41,54/.test(CSS));
 /* Ruth, 20 December, pointing at the amber dot beside 'waiting for the
@@ -1214,7 +1214,7 @@ as('Joy Mensah', 'leader', 2);
 ok('a room given back stays grey',
    /\.cev\.gone\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
 ok('the register\u2019s own marks are left alone',
-   /\.pill\.free\{color:var\(--free\)/.test(CSS),
+   /\.pill\.free\{color:var\(--free(?:-ink)?\)/.test(CSS),
    'Attended is still green, which is a different question');
 
 as('Samuel Boateng', 'admin', 9);
@@ -2080,11 +2080,11 @@ ok('late is not caught up in it',
    thing should not change colour depending on the screen. */
 
 section('Free is green, everywhere it is said');
-ok('the pill on the room list',    /\.pill\.roomfree\{color:var\(--free\)/.test(CSS));
+ok('the pill on the room list',    /\.pill\.roomfree\{color:var\(--free(?:-ink)?\)/.test(CSS));
 ok('the hours in an availability row',
-   /\.availrow \.when\.isfree\{color:var\(--free\)\}/.test(CSS));
+   /\.availrow \.when\.isfree\{color:var\(--free(?:-ink)?\)\}/.test(CSS));
 ok('and the slot on a room\u2019s own day',
-   /\.slot \.b\.free\{[^}]*color:var\(--free\)/.test(CSS));
+   /\.slot \.b\.free\{[^}]*color:var\(--free(?:-ink)?\)/.test(CSS));
 ok('nothing still says free in purple',
    !/(\.pill\.roomfree|\.availrow \.when\.isfree|\.slot \.b\.free)\{[^}]*var\(--brand\)/.test(CSS));
 
@@ -2297,7 +2297,7 @@ const logged = run("LOGS = [" +
 ok('a freed room gets the green pill',
    /<span class="pill free">freed<\/span>/.test(logged));
 ok('and green is what free is everywhere else',
-   /\.pill\.free\{color:var\(--free\)/.test(CSS));
+   /\.pill\.free\{color:var\(--free(?:-ink)?\)/.test(CSS));
 ok('it is not the grey one any more',
    !/<span class="pill flat">freed<\/span>/.test(logged));
 ok('a room in use is still red',

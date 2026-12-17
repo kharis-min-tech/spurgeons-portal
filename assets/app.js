@@ -394,22 +394,27 @@ function shareCalendar(){
 }
 
 /* ---------- QR codes ---------- */
-function makeQR(el, text, size){
+function makeQR(el, text, size, label){
   el.innerHTML = '';
   try {
     new QRCode(el, { text, width:size||160, height:size||160,
       colorDark:'#07060B', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M });
+    /* The library draws a canvas and an image of the same square. A screen
+       reader is told once what the square is for, and the canvas is quiet. */
+    el.querySelectorAll('img').forEach(i => { i.alt = label || 'QR code'; });
+    el.querySelectorAll('canvas').forEach(c => c.setAttribute('aria-hidden', 'true'));
   } catch (e){
     el.textContent = text;
   }
 }
 function paintQRs(){
-  document.querySelectorAll('[data-qrfor]').forEach(el => makeQR(el, payloadFor(el.dataset.qrfor)));
+  document.querySelectorAll('[data-qrfor]').forEach(el =>
+    makeQR(el, payloadFor(el.dataset.qrfor), undefined, 'Door code for ' + roomName(el.dataset.qrfor)));
   document.querySelectorAll('[data-qrlink]').forEach(el => {
     const b = BOOKINGS.find(x => x.id === +el.dataset.qrlink) || LATER.find(x => x.id === +el.dataset.qrlink);
-    if (b) makeQR(el, inviteUrl(b), 104);
+    if (b) makeQR(el, inviteUrl(b), 104, 'Invitation link for ' + roomName(b.room));
   });
-  document.querySelectorAll('[data-qrcal]').forEach(el => makeQR(el, calendarUrl(calendarScope()), 104));
+  document.querySelectorAll('[data-qrcal]').forEach(el => makeQR(el, calendarUrl(calendarScope()), 104, 'Link to this calendar'));
 }
 
 /* ---------- booking actions ---------- */
@@ -1625,7 +1630,8 @@ async function printCodes(only){
     'If nobody scans within ' + S.graceMin + ' minutes, the room goes back to free.</p>' +
     '<p style="font-size:.8rem">Spurgeons Hub \u00b7 Spurgeons Road</p></div>').join('');
   $('printsheet').querySelectorAll('[data-printqr]').forEach(el =>
-    makeQR(el, cardPayloadFor(el.dataset.printqr, made[el.dataset.printqr]), 190));
+    makeQR(el, cardPayloadFor(el.dataset.printqr, made[el.dataset.printqr]), 190,
+      'Door card for ' + roomName(el.dataset.printqr)));
   toast(list.length === 1
     ? 'A new card. Any card printed for that room before has stopped working.'
     : 'New cards. Any printed before have stopped working. Take the old ones down.', 'good');
@@ -2576,6 +2582,15 @@ async function start(){
 }
 
 window.addEventListener('hashchange', route);
+
+/* Skip to content moves focus, and leaves the address alone: the part after
+   the # is how a scan, a shared calendar and Kharis sign-in arrive. */
+document.addEventListener('click', e => {
+  const skip = e.target.closest && e.target.closest('a.skip');
+  if (!skip) return;
+  e.preventDefault();
+  $('view').focus();
+});
 
 /* Coming back with the browser's Back button.
  *
