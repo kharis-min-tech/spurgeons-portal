@@ -1849,7 +1849,7 @@ ok('the three forms are done together, in one place',
 ok('and only the first time, so it never overwrites what somebody is typing',
    /const clockWasUnknown = !S\.now;/.test(DATA_SRC));
 ok('and prayer keeps what is already picked',
-   /if \(!S\.now \|\| S\.pray\.room \|\| S\.pray\.day\) return;/.test(APP_SRC));
+   /if \(!S\.now \|\| S\.timesSet\.pr \|\| S\.pray\.room \|\| S\.pray\.day\) return;/.test(APP_SRC));
 ok('a form nobody has touched is moved',
    run('formIsUntouched({room:"", typedRoom:"", dept:"", holder:""})') === true);
 ok('one with anything typed in it is left alone',
@@ -1857,13 +1857,13 @@ ok('one with anything typed in it is left alone',
    run('formIsUntouched({room:"", typedRoom:"", dept:"Youth", holder:""})') === false,
    'going back to a half-filled form must keep what was typed');
 ok('and opening Book a room does the moving, not the view',
-   /formIsUntouched\(S\.form\) \|\| !hourHasGone\(S\.form\)/.test(APP_SRC));
+   /if \(!formIsUntouched\(S\.form\)\) return;/.test(APP_SRC));
 /* Ruth, 16 December, at 21:56, greeted by the warning anyway: "bug."
    S.now is 0 until the API says what time it is, so on a fresh load the
    move asked whether 19:00 had gone while it believed the time to be
    midnight, and left the form on a dead hour. */
 ok('NOTHING IS DECIDED BEFORE THE CLOCK IS KNOWN',
-   /function openOnAnHourThatIsLeft\(\)\{\s*\n\s*if \(!S\.now\) return;/.test(APP_SRC));
+   /function openOnAnHourThatIsLeft\(\)\{\s*\n\s*if \(!S\.now \|\| S\.timesSet\.f\) return;/.test(APP_SRC));
 ok('and the form is moved again once the building has answered',
    /refreshBuilding\(scheduleWindow\(\)\)\.then\([\s\S]{0,200}openOnAnHourThatIsLeft\(\);/.test(APP_SRC),
    'the first go runs while the clock still reads midnight');
@@ -2079,6 +2079,25 @@ ok('and the slot on a room\u2019s own day',
    /\.slot \.b\.free\{[^}]*color:var\(--free\)/.test(CSS));
 ok('nothing still says free in purple',
    !/(\.pill\.roomfree|\.availrow \.when\.isfree|\.slot \.b\.free)\{[^}]*var\(--brand\)/.test(CSS));
+
+/* Ruth, 20 December, at noon, shown a booking form offering 19:00 to
+   21:00: "this too on book a room section." The rule was 'move it if the
+   hour has gone'. At noon 19:00 has not gone, so it sat there. What she
+   asked for was simpler: always start from now. */
+
+section('A form the Hub filled in always starts from now');
+ok('it no longer waits for the hour to have gone',
+   !/hourHasGone\(S\.form\)/.test(APP_SRC) && !/hourHasGone\(S\.pray\)/.test(APP_SRC),
+   'at noon a 19:00 form was left alone, because 19:00 had not passed');
+ok('a time somebody has typed is theirs, and is left alone',
+   /S\.timesSet\[el\.id\.split\('-'\)\[0\]\] = true;/.test(APP_SRC));
+ok('and picking one from the list counts as typing it',
+   /TIME_BOXES\.includes\(e\.target\.id\)\) S\.timesSet/.test(APP_SRC),
+   'picking from a datalist fires input and never a blur');
+ok('each form is remembered on its own',
+   /S\.timesSet\.f\b/.test(APP_SRC) && /S\.timesSet\.pr\b/.test(APP_SRC) &&
+   /S\.timesSet\.a\b/.test(APP_SRC),
+   'setting a prayer time must not freeze the booking form');
 
 /* ------------------------------------------------------- and the API's own */
 

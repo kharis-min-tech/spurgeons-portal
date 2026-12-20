@@ -14,6 +14,10 @@ const S = {
   registerKeepDays: 400,   // how far back the register goes
   prayMaxMin: 24 * 60,     // the longest one time of prayer may be — no limit until the office sets one
   now: 0,                  // minutes since midnight, where the church is
+  /* Which forms somebody has set a time on themselves. A form the Hub
+     filled in may be moved to the live hour; one a person has typed into
+     is theirs and is left alone. */
+  timesSet: {},
   todayNum: 0,             // the day of the month, for anything counted in days
   regDay: null,            // which day the register is showing (null = today)
   pickMonth: null,         // which month the date picker is open on

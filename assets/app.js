@@ -221,6 +221,7 @@ function toggleDrawer(){
 const TIME_BOXES = ['f-from','f-to','p-from','p-to','a-from','a-to','pr-from','pr-to'];
 function tidyTimeBox(el){
   if (!el || !TIME_BOXES.includes(el.id)) return false;
+  S.timesSet[el.id.split('-')[0]] = true;
   const tidy = tidyTime(el.value);
   if (tidy) el.value = tidy;
   return true;
@@ -254,8 +255,8 @@ function formsFollowTheClock(){
    what was typed, and a clock of 0 means the API has not said what time it
    is yet, so nothing is decided on it. */
 function openOnAnHourThatIsLeft(){
-  if (!S.now) return;
-  if (!formIsUntouched(S.form) || !hourHasGone(S.form)) return;
+  if (!S.now || S.timesSet.f) return;
+  if (!formIsUntouched(S.form)) return;
   S.form = Object.assign({}, S.form, openingSlot(120, '19:00'));
   S.bookResult = null;
 }
@@ -264,14 +265,13 @@ function openOnAnHourThatIsLeft(){
    "these times should always be in accordance to the live time now." The
    prayer hour is an hour; the office's own ask is two, like a booking. */
 function openPrayOnAnHourThatIsLeft(){
-  if (!S.now || S.pray.room || S.pray.day) return;
-  if (!hourHasGone(S.pray)) return;
+  if (!S.now || S.timesSet.pr || S.pray.room || S.pray.day) return;
   S.pray = Object.assign({}, S.pray, openingSlot(60, '06:00'));
   S.prayResult = null;
 }
 function openAskOnAnHourThatIsLeft(){
-  if (!S.now || S.ask.room || S.ask.typedRoom || S.ask.dept || S.ask.day) return;
-  if (!hourHasGone(S.ask)) return;
+  if (!S.now || S.timesSet.a) return;
+  if (S.ask.room || S.ask.typedRoom || S.ask.dept || S.ask.day) return;
   S.ask = Object.assign({}, S.ask, openingSlot(120, '10:00'));
 }
 
@@ -2252,6 +2252,9 @@ document.addEventListener('change', e => {
     else readPlan();
     return;
   }
+  /* Picking from the list fires this and never a blur, so the mark that
+     says 'this time is theirs now' has to be set here as well. */
+  if (TIME_BOXES.includes(e.target.id)) S.timesSet[e.target.id.split('-')[0]] = true;
   if (['f-room','f-dept','f-day','f-from','f-to','f-holder'].includes(e.target.id)){
     const keep = S.form.overnight;
     readForm(); S.form.overnight = keep; S.bookResult = null;
