@@ -1951,6 +1951,36 @@ ok('the tidying waits until they leave the box',
 ok('and every time box is tidied, not only the booking ones',
    /'f-from','f-to','p-from','p-to','a-from','a-to','pr-from','pr-to'/.test(APP_SRC));
 
+/* Ruth, 20 December, shown 'Every Sunday' and nothing to press: "a member
+   cant pick what they want, its just every sunday, what if one wanted it
+   every monday." They could, by changing the day above, and nothing on the
+   screen said so. */
+
+section('A plan can fall on any day of the week');
+const weekly2 = run("S.form = Object.assign({}, S.form, {repeat:true, day:TODAY_ISO});" +
+                    " S.page='book'; viewBook()");
+ok('all seven days are offered',
+   [0,1,2,3,4,5,6].every(i => weekly2.includes('data-weekday="' + i + '"')));
+ok('and the one it falls on is the one pressed',
+   new RegExp('data-weekday="' + run('weekdayOf(TODAY_ISO)') + '" aria-pressed="true"').test(weekly2));
+ok('it still says which day in words',
+   /Every \w+day, from /.test(weekly2));
+
+/* the date stays the only thing that decides the weekday */
+ok('picking a day moves the first one to the next such day',
+   run('nextSuchDay("2026-12-20", 0)') === '2026-12-21',
+   'Sunday 20 December, asked for Mondays, starts Monday 21st');
+ok('and picking the day it already falls on changes nothing',
+   run('nextSuchDay("2026-12-20", 6)') === '2026-12-20',
+   'it must not throw the plan a week forward');
+ok('every weekday is reachable from any day',
+   [0,1,2,3,4,5,6].every(i => run('weekdayOf(nextSuchDay("2026-12-20", ' + i + '))') === i));
+ok('and it never looks backwards',
+   [0,1,2,3,4,5,6].every(i => run('nextSuchDay("2026-12-20", ' + i + ')') >= '2026-12-20'),
+   'a plan cannot start before the day it was asked for');
+ok('choosing a weekday keeps what is already typed',
+   /if \(d\.weekday != null[\s\S]{0,200}readForm\(\);/.test(APP_SRC));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

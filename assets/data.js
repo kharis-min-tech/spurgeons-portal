@@ -628,6 +628,17 @@ function hhmm(m){
 }
 /* A finish past midnight, written the way somebody would say it. */
 const endText = b => hhmm(b.to) + (b.endsNextDay ? ' next morning' : '');
+/* Which weekday a date falls on, 0 for Monday, the way WEEKDAYS is ordered. */
+const weekdayOf = iso => (dateOf(iso).getDay() + 6) % 7;
+
+/* The first day on or after `from` that falls on `want`. Today counts, so
+   choosing the weekday it is already on changes nothing rather than
+   throwing the plan a week forward. */
+function nextSuchDay(from, want){
+  const ahead = (want - weekdayOf(from) + 7) % 7;
+  return shiftIso(from, ahead);
+}
+
 /* A time somebody has typed, tidied into HH:MM.
  *
  * The time boxes were a list of half hours and nothing else, so 10:15 and

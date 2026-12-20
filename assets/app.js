@@ -1891,6 +1891,15 @@ document.addEventListener('click', e => {
   }
   if (d.bookpick){ readForm(); S.bookPick = !S.bookPick; render(); return; }
   if (d.bookmonth){ readForm(); S.bookMonth = d.bookmonth; render(); return; }
+  /* Which day of the week a plan repeats on. It moves the first one to the
+     next such day, so the date remains the only thing that decides the
+     weekday. Picking the day it already falls on changes nothing. */
+  if (d.weekday != null && d.weekday !== ''){
+    readForm();
+    S.form = Object.assign({}, S.form, { day: nextSuchDay(bookDay(S.form), +d.weekday) });
+    S.bookResult = null;
+    render(); return;
+  }
   if (d.bookdate){
     /* Read what is already typed first, or choosing a day would throw away
        the room and the times they have just put in. */

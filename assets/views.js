@@ -479,10 +479,28 @@ function viewBook(){
                 '<option value="' + n + '"' + (n === (f.weeks || 4) ? ' selected' : '') + '>' +
                 n + (n === 1 ? ' week' : ' weeks') + '</option>').join('') +
             '</select></label>' +
+          /* Seven days, and the one it falls on.
+           *
+           * It used to state the weekday and nothing more, worked out from
+           * the day picked above. True, and it read as fixed: Ruth, 20
+           * December, "a member cant pick what they want, its just every
+           * sunday, what if one wanted it every monday." They could, by
+           * changing the day above, and nothing said so.
+           *
+           * Picking a day here moves the first one to the next such day,
+           * so the date is still the only thing that decides the weekday
+           * and the two can never disagree. */
           '<div class="field"><span class="flabel">Which day each week</span>' +
-            '<div class="daybtn" style="cursor:default"><b>Every ' +
-              esc(WEEKDAYS[(dateOf(bookDay(f)).getDay() + 6) % 7]) + '</b>' +
-              '<span>from ' + esc(longDate(bookDay(f))) + '</span></div></div>' +
+            '<div class="weekdays" role="group" aria-label="Which day each week">' +
+              WEEKDAYS.map((name, i) =>
+                '<button type="button" data-weekday="' + i + '"' +
+                  (i === weekdayOf(bookDay(f)) ? ' aria-pressed="true"' : '') +
+                  ' title="Every ' + esc(name) + '">' + esc(name.slice(0, 3)) +
+                '</button>').join('') +
+            '</div>' +
+            '<span class="dim">Every ' +
+              esc(WEEKDAYS[weekdayOf(bookDay(f))]) +
+              ', from ' + esc(longDate(bookDay(f))) + '</span></div>' +
         '</div>' +
         '<p class="dim">Four weeks at a time. Book the next four when these ' +
         'are done.</p>'
