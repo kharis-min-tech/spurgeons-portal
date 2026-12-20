@@ -217,6 +217,27 @@ function toggleDrawer(){
    nobody has touched is moved, so going back to a half-filled one keeps
    what was typed, and a clock of 0 means the API has not said what time it
    is yet, so nothing is decided on it. */
+/* A typed time, tidied when they leave the box.
+ *
+ * Tidying while they type fights them: '1' becomes '01:00' before they can
+ * reach the 0 of 10:15. So it waits for change or blur, and anything that
+ * is not a time at all leaves the box as it was rather than guessing. */
+const TIME_BOXES = ['f-from','f-to','p-from','p-to','a-from','a-to','pr-from','pr-to'];
+function tidyTimeBox(el){
+  if (!el || !TIME_BOXES.includes(el.id)) return false;
+  const tidy = tidyTime(el.value);
+  if (tidy) el.value = tidy;
+  return true;
+}
+document.addEventListener('blur', e => {
+  if (tidyTimeBox(e.target)) {
+    if (e.target.id.startsWith('f-')){ const k = S.form.overnight; readForm(); S.form.overnight = k; }
+    else if (e.target.id.startsWith('p-')) readPlan();
+    else if (e.target.id.startsWith('pr-')) readPray();
+    render();
+  }
+}, true);
+
 function openOnAnHourThatIsLeft(){
   if (!S.now) return;
   if (!formIsUntouched(S.form) || !hourHasGone(S.form)) return;

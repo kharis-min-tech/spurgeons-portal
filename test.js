@@ -816,7 +816,7 @@ ok('and nothing on the form says seats',    !/ seats/.test(prayHTML));
 /* The finish list on its own: the start list runs to 23:30, so a check that
    looks at the whole page would find any time it liked somewhere on it. */
 const untilList = h => {
-  const m = /<select id="pr-to">([\s\S]*?)<\/select>/.exec(h);
+  const m = /<datalist id="pr-to-times">([\s\S]*?)<\/datalist>/.exec(h);
   return m ? m[1] : '';
 };
 const until = untilList(prayHTML);
@@ -834,7 +834,7 @@ ok('how long it makes it is said once, not on every row',
 ok('and the form does not nag about a limit there is not one of',
    !/Up to .* at a time/.test(prayHTML));
 const startList = (() => {
-  const m = /<select id="pr-from">([\s\S]*?)<\/select>/.exec(prayHTML);
+  const m = /<datalist id="pr-from-times">([\s\S]*?)<\/datalist>/.exec(prayHTML);
   return m ? m[1] : '';
 })();
 ok('a start so late there is no finish left is not offered',
@@ -1528,8 +1528,8 @@ ok('so the list is half the height it was',
    'ninety six of them filled the screen');
 ok('and the last of the day is still reachable',  /value="23:45"/.test(dayList),
    'no half hour lands on it, and prayer may run to the end of the day');
-ok('a quarter hour already saved is still offered and still chosen',
-   /<option value="09:45" selected>09:45<\/option>/.test(run("timeOptionsHTML('t','09:45')")),
+ok('a quarter hour already saved is what the box says',
+   /<input id="t"[^>]*value="09:45"/.test(run("timeOptionsHTML('t','09:45')")),
    'nothing anybody already has is moved by a shorter list');
 ok('and the shortest a list allows is offered even off the step',
    /<option value="07:15"/.test(run("timeOptionsHTML('t','08:00',{ low: 435 })")),
@@ -1538,7 +1538,7 @@ ok('and the shortest a list allows is offered even off the step',
 as('Joy Mensah', 'leader', 2);
 const bookHTML = run("S.page='book'; viewBook()");
 ok('an option is a time and no more',
-   /<option value="10:30">10:30<\/option>/.test(bookHTML));
+   /<option value="10:30"><\/option>/.test(bookHTML));
 ok('no option carries a length any more',
    !/<option[^>]*>\d\d:\d\d \u00b7 /.test(bookHTML),
    'that was most of what made it overwhelming');
@@ -1552,9 +1552,8 @@ ok('a finish before the start is a night that runs on',
 ok('and two times the same say nothing',   run("lengthNote('10:00','10:00')") === '');
 ok('the prayer form says it too',
    /class="dim">an hour<\/span>/.test(run("S.pray=Object.assign({},S.pray,{from:'10:00',to:'11:00'}); S.page='pray'; viewPray()")));
-ok('a time already saved off the quarter hour is still offered',
-   /<option value="09:50" selected>09:50<\/option>/.test(
-     run("timeOptionsHTML('x', '09:50')")),
+ok('a time already saved off the half hour is what the box says',
+   /<input id="x"[^>]*value="09:50"/.test(run("timeOptionsHTML('x', '09:50')")),
    'so opening a form never moves a meeting somebody already has');
 
 /* Ruth, 15 December: "put a small calendar on day section with the right
@@ -1913,6 +1912,44 @@ for (const cfg of ['wrangler.jsonc', 'api/wrangler.jsonc']){
   ok(cfg + ' is readable', !!read, why);
   ok(cfg + ' names a worker', !!(read && read.name));
 }
+
+/* Ruth, 20 December: "the times are a bit abnormal, a user is restriced on
+   times and cant pick the times they want." The boxes were selects, so the
+   half hours were not suggestions but the whole of what could be asked
+   for. No 10:15, no 19:45, no quarter past anything. */
+
+section('Any time can be asked for, not only the half hours');
+const fromBox = run("timeOptionsHTML('f-from','09:00')");
+ok('the time box can be typed in',      /<input id="f-from"[^>]*list="f-from-times"/.test(fromBox));
+ok('and it is no longer a select',      !/<select/.test(fromBox));
+ok('the tidy half hours are still there to pick',
+   /<option value="09:30">/.test(fromBox) && /<option value="19:30">/.test(fromBox));
+
+/* however people write a time */
+const typed = {
+  '1015': '10:15', '10.15': '10:15', '10 15': '10:15', '9:5': '09:05',
+  '7pm': '19:00', '7am': '07:00', '12am': '00:00', '12pm': '12:00',
+  '19:45': '19:45', '9': '09:00', '23:59': '23:59',
+};
+let allRight = true, wrong = '';
+for (const [raw, want] of Object.entries(typed)){
+  const got = run('tidyTime(' + JSON.stringify(raw) + ')');
+  if (got !== want){ allRight = false; wrong += ` ${raw}->${got} not ${want}`; }
+}
+ok('a time is understood however it is written', allRight, wrong);
+
+let allNull = true;
+for (const bad of ['banana', '24:00', '10:75', '', '  ', '99', ':30']){
+  if (run('tidyTime(' + JSON.stringify(bad) + ')') !== null) { allNull = false; wrong += ' ' + bad; }
+}
+ok('and what is not a time at all comes back as nothing', allNull,
+   'the box keeps what it had rather than guessing');
+
+ok('the tidying waits until they leave the box',
+   /document\.addEventListener\('blur'/.test(APP_SRC),
+   "tidying as they type turns the 1 of 10:15 into 01:00 before they reach the 0");
+ok('and every time box is tidied, not only the booking ones',
+   /'f-from','f-to','p-from','p-to','a-from','a-to','pr-from','pr-to'/.test(APP_SRC));
 
 /* ------------------------------------------------------- and the API's own */
 

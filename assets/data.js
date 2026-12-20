@@ -628,6 +628,39 @@ function hhmm(m){
 }
 /* A finish past midnight, written the way somebody would say it. */
 const endText = b => hhmm(b.to) + (b.endsNextDay ? ' next morning' : '');
+/* A time somebody has typed, tidied into HH:MM.
+ *
+ * The time boxes were a list of half hours and nothing else, so 10:15 and
+ * 19:45 could not be asked for at all. Ruth, 20 December: "the times are a
+ * bit abnormal, a user is restriced on times and cant pick the times they
+ * want." They are typeable now, and people type times in every way there
+ * is: 1015, 10.15, 10 15, 9:5, 7pm.
+ *
+ * Anything that is not a time at all comes back null, and the box keeps
+ * what it had. Nobody's booking is moved by a slip of the keyboard.
+ */
+function tidyTime(v){
+  let t = String(v == null ? '' : v).trim().toLowerCase();
+  if (!t) return null;
+
+  let afternoon = false, morning = false;
+  if (/(^|[^a-z])pm$/.test(t)){ afternoon = true; t = t.replace(/pm$/, '').trim(); }
+  else if (/(^|[^a-z])am$/.test(t)){ morning = true; t = t.replace(/am$/, '').trim(); }
+
+  let h, m;
+  const split = t.match(/^(\d{1,2})[:.\s]+(\d{1,2})$/);
+  if (split){ h = +split[1]; m = +split[2]; }
+  else if (/^\d{3,4}$/.test(t)){ h = +t.slice(0, t.length - 2); m = +t.slice(-2); }
+  else if (/^\d{1,2}$/.test(t)){ h = +t; m = 0; }
+  else return null;
+
+  if (afternoon && h < 12) h += 12;
+  if (morning && h === 12) h = 0;
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+  if (h > 23 || m > 59) return null;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+}
+
 const toMin = v => { const [h,m] = String(v).split(':').map(Number); return (h||0)*60 + (m||0); };
 /* How long something is, said the way a person would say it: 'an hour',
    '90 minutes', '4 hours'. The same words as spanWords in the API's

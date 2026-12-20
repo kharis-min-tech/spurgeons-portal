@@ -2031,21 +2031,24 @@ function timeOptionsHTML(id, value, limit){
   if (at[at.length - 1] !== high) at.push(high);
 
   let out = '';
-  let found = false;
-  for (const m of at){
-    const v = hhmm(m);
-    if (v === value) found = true;
-    out += '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' +
-      v + '</option>';
-  }
-  /* A time already on the booking that is not on the step, or is outside the
-     range this list offers, is still that booking's time. It is put in and
-     kept selected, so opening a form never quietly moves a meeting somebody
-     already has. */
-  if (value && !found){
-    out = '<option value="' + esc(value) + '" selected>' + esc(value) + '</option>' + out;
-  }
-  return '<select id="' + id + '">' + out + '</select>';
+  for (const m of at) out += '<option value="' + hhmm(m) + '"></option>';
+
+  /* A list to pick from, and a box to type in.
+   *
+   * It was a select, so the half hours were not suggestions but the whole
+   * of what could be asked for: no 10:15, no 19:45, no quarter past
+   * anything. Ruth, 20 December: "the times are a bit abnormal, a user is
+   * restriced on times and cant pick the times they want."
+   *
+   * The same tidy half hours are still there to pick, and anything else can
+   * be typed. What is typed is tidied into HH:MM when they leave the box,
+   * and left alone if it is not a time at all — see tidyTime. A time
+   * already on a booking that no half hour lands on needs no special case
+   * now; it is simply what the box says. */
+  return '<input id="' + id + '" list="' + id + '-times" class="timebox" ' +
+           'inputmode="numeric" autocomplete="off" maxlength="5" ' +
+           'placeholder="09:30" value="' + esc(value || '') + '">' +
+         '<datalist id="' + id + '-times">' + out + '</datalist>';
 }
 
 function viewPray(){
