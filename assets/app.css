@@ -671,11 +671,34 @@ main{min-width:0}
 .filters{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
 /* The seven days a weekly plan can fall on. Three letters each, so all
    seven fit a phone without wrapping. */
-.weekdays{display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-bottom:6px}
-.weekdays button{padding:8px 0; font-size:.78rem; font-weight:600; border-radius:8px;
-  border:1px solid var(--line); background:var(--surface); color:var(--text-soft); cursor:pointer}
+/* Seven days, each big enough for a thumb. Ruth, 20 December: "its not
+   really clickable in the fingers on your phone." 44px is the smallest a
+   target should be on a phone, so that is the floor, and the gap keeps one
+   day from being pressed when another was meant. */
+.weekdays{display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-bottom:6px}
+.weekdays button{min-height:44px; padding:10px 0; font-size:.82rem; font-weight:600;
+  border-radius:10px; border:1px solid var(--line); background:var(--surface);
+  color:var(--text-soft); cursor:pointer; touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent}
 .weekdays button:hover{border-color:var(--brand)}
+.weekdays button:active{transform:scale(.96)}
 .weekdays button[aria-pressed="true"]{background:var(--brand); border-color:var(--brand); color:#fff}
+/* A narrow phone cannot give seven days 44px across as well, so they go two
+   rows deep rather than shrinking out of reach. */
+@media (max-width:380px){
+  .weekdays{grid-template-columns:repeat(4,1fr)}
+}
+
+/* And the rest of what a thumb has to hit.
+ *
+ * Only where the pointer is coarse, which is a finger. On a desktop these
+ * stay as they were: Ruth has twice said the screens get overwhelming when
+ * things grow, and a mouse does not need 44px. */
+@media (pointer: coarse){
+  .seg button{min-height:44px; padding:10px 16px}
+  .pday{min-height:44px}
+  .timebox{min-height:44px}
+}
 
 /* A time is five characters and always the same five, so it is set in the
    figure font and sized for what it holds rather than the column. */

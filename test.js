@@ -2099,6 +2099,26 @@ ok('each form is remembered on its own',
    /S\.timesSet\.a\b/.test(APP_SRC),
    'setting a prayer time must not freeze the booking form');
 
+/* Ruth, 20 December, on the seven weekday buttons: "its not really
+   clickable in the fingers on your phone." 44px is the smallest a thing
+   should be if a thumb has to hit it. */
+
+section('A thumb can hit it');
+ok('a weekday button is 44px at least',
+   /\.weekdays button\{min-height:44px/.test(CSS));
+ok('and there is a gap, so one day is not pressed when another was meant',
+   /\.weekdays\{[^}]*gap:6px/.test(CSS));
+ok('a narrow phone wraps them rather than shrinking them out of reach',
+   /@media \(max-width:380px\)\{\s*\.weekdays\{grid-template-columns:repeat\(4,1fr\)\}/.test(CSS));
+ok('the other things a thumb has to hit are raised too',
+   /@media \(pointer: coarse\)\{[\s\S]{0,200}\.seg button\{min-height:44px/.test(CSS) &&
+   /@media \(pointer: coarse\)\{[\s\S]{0,200}\.pday\{min-height:44px\}/.test(CSS));
+ok('but only where the pointer is a finger',
+   !/^\.pday\{[^}]*min-height:44px/m.test(CSS),
+   'Ruth has twice said the screens get overwhelming when things grow');
+ok('and a tap does not wait to see if it was a double tap',
+   /\.weekdays button\{[^}]*touch-action:manipulation/.test(CSS));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');
