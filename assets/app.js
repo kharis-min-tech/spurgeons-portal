@@ -234,6 +234,21 @@ document.addEventListener('blur', e => {
   }
 }, true);
 
+/* Every form that asks for a time, brought to the live one.
+ *
+ * Called from takeBuilding, which is the moment the clock arrives and the
+ * only moment that always happens. Hooking it to opening a screen was not
+ * enough: Ruth, 20 December, still looking at 06:00 at 11:51. On a fresh
+ * load the screen is drawn before the API has answered, so the check ran
+ * while S.now was still 0 and never ran again.
+ *
+ * Every form is left alone the instant anybody touches it. */
+function formsFollowTheClock(){
+  openOnAnHourThatIsLeft();
+  openPrayOnAnHourThatIsLeft();
+  openAskOnAnHourThatIsLeft();
+}
+
 /* An hour that has already gone is no way to greet somebody. Only a form
    nobody has touched is moved, so going back to a half-filled one keeps
    what was typed, and a clock of 0 means the API has not said what time it

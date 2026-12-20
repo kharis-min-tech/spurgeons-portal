@@ -815,13 +815,20 @@ ok('and nothing on the form says seats',    !/ seats/.test(prayHTML));
    accept, and says how long each one makes it. */
 /* The finish list on its own: the start list runs to 23:30, so a check that
    looks at the whole page would find any time it liked somewhere on it. */
+const toMinutes = v => { const [h, m] = String(v).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const asTime = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
 const untilList = h => {
   const m = /<datalist id="pr-to-times">([\s\S]*?)<\/datalist>/.exec(h);
   return m ? m[1] : '';
 };
 const until = untilList(prayHTML);
+/* Worked out from the start the form is actually on, not written in. The
+   prayer form used to open at 06:00 whatever the hour; since 20 December it
+   opens from the live time, so 06:15 is no longer a fixed answer. */
+const prayStarts = toMinutes(run('S.pray.from'));
 ok('the finish list starts a quarter of an hour after the start',
-   /^<option value="06:15"/.test(until), 'and not at the start itself');
+   new RegExp('^<option value="' + asTime(prayStarts + 15) + '"').test(until),
+   'and not at the start itself');
 ok('and runs to the end of the day',
    /value="23:45"/.test(until),
    'Ruth, 11 December: one can pray for longer than four hours, so do not restrict it');
@@ -1088,6 +1095,7 @@ ok('and there is somewhere to write back',      /data-bookingnote="10"/.test(app
    next refresh brought the ask back still waiting, and the person who asked
    was never told, because a browser cannot send an email. */
 const APP_SRC = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+const DATA_SRC = fs.readFileSync(path.join(dir, 'data.js'), 'utf8');
 ok('answering an ask goes to the API',
    /API\.approve\(id/.test(APP_SRC) && /API\.decline\(id/.test(APP_SRC));
 ok('and nothing answers one in the browser instead',
@@ -1829,6 +1837,17 @@ ok('the ask form keeps its own fallback as well',
    run('S.now = 23*60+40; openingSlot(120,"10:00").from') === '10:00');
 ok('every form that asks for a time is moved, not only the booking one',
    /openPrayOnAnHourThatIsLeft/.test(APP_SRC) && /openAskOnAnHourThatIsLeft/.test(APP_SRC));
+/* Ruth, 20 December, still looking at 06:00 at 11:51: "still the same."
+   Hooking it to opening a screen was not enough. On a fresh load the screen
+   is drawn before the API has answered, so the check ran while the clock
+   still read 0 and never ran again. */
+ok('AND IT HAPPENS WHEN THE CLOCK ARRIVES, NOT WHEN A SCREEN OPENS',
+   /clockWasUnknown[\s\S]{0,400}formsFollowTheClock\(\)/.test(DATA_SRC),
+   'a screen is drawn before the API has said what the time is');
+ok('the three forms are done together, in one place',
+   /function formsFollowTheClock\(\)\{[\s\S]{0,200}openOnAnHourThatIsLeft\(\);[\s\S]{0,200}openPrayOnAnHourThatIsLeft\(\);[\s\S]{0,200}openAskOnAnHourThatIsLeft\(\);/.test(APP_SRC));
+ok('and only the first time, so it never overwrites what somebody is typing',
+   /const clockWasUnknown = !S\.now;/.test(DATA_SRC));
 ok('and prayer keeps what is already picked',
    /if \(!S\.now \|\| S\.pray\.room \|\| S\.pray\.day\) return;/.test(APP_SRC));
 ok('a form nobody has touched is moved',

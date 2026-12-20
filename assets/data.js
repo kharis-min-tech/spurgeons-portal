@@ -1328,9 +1328,15 @@ const saveState = saveView;
 function takeBuilding(state){
   TODAY_ISO  = state.today;
   THIS_YEAR  = Number(String(state.today).slice(0, 4)) || THIS_YEAR;
+  const clockWasUnknown = !S.now;
   S.now      = state.now;
   S.todayNum = dateOf(state.today).getDate();
   S.dayLabel = longDate(state.today);
+  /* The clock has arrived, so any form still sitting on a fixed hour can
+     be brought to it. Here rather than on opening a screen, because on a
+     fresh load the screen is drawn first and the check would run while the
+     time of day was still unknown. */
+  if (clockWasUnknown && typeof formsFollowTheClock === 'function') formsFollowTheClock();
 
   S.zone            = state.settings.zone || '';
   S.graceMin        = state.settings.graceMin;
