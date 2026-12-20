@@ -1185,10 +1185,15 @@ ok('a room\u2019s own day agrees, slot by slot',
    /\.slot \.b\.free\{[^}]*var\(--brand\)/.test(CSS) &&
    /\.slot \.b\.held\{[^}]*204,41,54/.test(CSS) &&
    /\.slot \.b\.inuse\{[^}]*204,41,54/.test(CSS));
+/* Ruth, 20 December, pointing at the amber dot beside 'waiting for the
+   office': "purple." On the calendar only. */
 ok('and so does the calendar',
-   /\.cev\.wait\{box-shadow:inset 2px 0 0 var\(--held\)/.test(CSS) &&
+   /\.cev\.wait\{box-shadow:inset 2px 0 0 var\(--brand\)/.test(CSS) &&
    /\.cev\.held\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS) &&
    /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
+ok('and late keeps the amber waiting used to have',
+   /\.cev\.lately\{box-shadow:inset 2px 0 0 var\(--held\)/.test(CSS),
+   'they shared one class, so purple would have taken late with it');
 as('Samuel Boateng', 'admin', 9);
 const keyHTML = run("S.page='calendar'; viewCalendar()");
 ok('the key says booked and in use as one thing',
@@ -1758,7 +1763,7 @@ ok('and is green',                               /class="cev came"/.test(came));
 
 const late = past('status:"in-use", checkInAt:19*60+40');
 ok('somebody who came late reads late',          /late/.test(late));
-ok('and is amber',                               /class="cev wait"/.test(late));
+ok('and is amber',                               /class="cev lately"/.test(late));
 
 const never = past('status:"booked"');
 ok('a booking nobody ever scanned reads absent', /absent/.test(never),
@@ -2005,6 +2010,25 @@ ok('noon and midnight get their names, the rest get am and pm', said, bad);
 ok('nothing says 12 pm or 12 am',
    !/12 (a|p)m/.test(run('[0,720].map(amPm).join(" ")')),
    'the one time of day people reliably read as the wrong one');
+
+/* Ruth, 20 December, pointing at the amber dot beside 'waiting for the
+   office': "purple." */
+
+section('Waiting is purple on the calendar');
+as('Samuel Boateng', 'admin', 9);
+const legend = run("S.page='calendar'; viewCalendar()");
+ok('the key shows waiting in purple',
+   /<i class="dot waiting"><\/i><span class="dim">waiting for the office/.test(legend));
+ok('and the purple dot is the brand purple',
+   /\.dot\.waiting\{background:var\(--brand\)/.test(CSS));
+ok('a meeting waiting on the office is purple too, not only the key',
+   /class="cev wait"/.test(run('calendarItemHTML({id:7, on:TODAY_ISO, room:"r5", dept:"Youth",' +
+     ' by:S.user.name, from:10*60, to:11*60, status:"pending"})')),
+   'a key that does not match what it describes is worse than no key');
+ok('late is not caught up in it',
+   /\.cev\.lately\{[^}]*var\(--held\)/.test(CSS) &&
+   !/\.cev\.lately\{[^}]*var\(--brand\)/.test(CSS),
+   'waiting and late shared one class until now');
 
 /* ------------------------------------------------------- and the API's own */
 

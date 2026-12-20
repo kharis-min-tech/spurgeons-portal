@@ -117,6 +117,9 @@ a.btn,a.btn:hover{text-decoration:none}
 .dot.free{background:var(--free); box-shadow:0 0 0 3px rgba(15,138,79,.17)}
 .dot.inuse{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.22)}
 .dot.held{background:var(--held); box-shadow:0 0 0 3px rgba(212,146,10,.17)}
+/* Waiting on the calendar, which Ruth asked for in purple. The room tiles
+   still say waiting in amber; see the note on .cev.wait. */
+.dot.waiting{background:var(--brand); box-shadow:0 0 0 3px rgba(99,14,212,.17)}
 .dot.gone{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.17)}
 .dot.booked{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.22)}
 label.field{display:flex; flex-direction:column; gap:6px; font-size:.74rem; letter-spacing:0;
@@ -485,7 +488,16 @@ main{min-width:0}
 .calnone{color:var(--dim); font-size:.8rem; padding:5px 3px}
 .cev{display:flex; flex-direction:column; gap:0; padding:4px 7px; border-radius:3px; min-width:0;
   background:var(--surface-2); box-shadow:inset 2px 0 0 var(--gone); border:1px solid var(--line-soft)}
-.cev.wait{box-shadow:inset 2px 0 0 var(--held); background:rgba(212,146,10,.08)}
+/* Ruth, 20 December, pointing at the amber dot beside 'waiting for the
+   office': "purple." On the calendar nothing else is purple, so it is free
+   to mean this; on the room tiles purple already means a room anybody can
+   have, and those still say waiting in amber. */
+.cev.wait{box-shadow:inset 2px 0 0 var(--brand); background:rgba(99,14,212,.07)}
+.cev.wait .cvt i{color:var(--brand)}
+/* Late kept the amber that waiting used to have. They shared one class
+   until waiting went purple, which would have turned late purple too. */
+.cev.lately{box-shadow:inset 2px 0 0 var(--held); background:rgba(212,146,10,.08)}
+.cev.lately .cvt i{color:var(--held)}
 .cev.inuse{box-shadow:inset 2px 0 0 var(--gone); background:rgba(204,41,54,.07)}
 .cev.held{box-shadow:inset 2px 0 0 var(--gone)}
 .cev.gone{box-shadow:inset 2px 0 0 var(--dim); opacity:.72}

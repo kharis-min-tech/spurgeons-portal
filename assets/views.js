@@ -1061,7 +1061,7 @@ function calendarItemHTML(b, pub){
     : null;
   const tone = b.status === 'pending'  ? 'wait'
              : went === 'present' ? 'came'
-             : went === 'late'    ? 'wait'
+             : went === 'late'    ? 'lately'
              : went === 'absent'  ? 'missed'
              : over               ? 'gone'
              : b.status === 'released' ? 'gone'
@@ -1177,7 +1177,7 @@ function viewCalendar(){
         '<div class="row" style="gap:16px">' +
           '<span class="row" style="gap:6px"><i class="dot booked"></i>' +
             '<span class="dim">booked or in use</span></span>' +
-          '<span class="row" style="gap:6px"><i class="dot held"></i><span class="dim">waiting for the office</span></span>' +
+          '<span class="row" style="gap:6px"><i class="dot waiting"></i><span class="dim">waiting for the office</span></span>' +
           /* only worth saying where a meeting has actually been and gone */
           (/\b(present|late|absent)\b/.test(calendarGridHTML(scope, false, day))
             ? '<span class="row" style="gap:6px"><i class="dot free"></i><span class="dim">present</span></span>' +
