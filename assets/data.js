@@ -628,6 +628,25 @@ function hhmm(m){
 }
 /* A finish past midnight, written the way somebody would say it. */
 const endText = b => hhmm(b.to) + (b.endsNextDay ? ' next morning' : '');
+/* The same time said the way people say it out loud.
+ *
+ * The lists are 24 hour, which is right for a value and unfriendly to read:
+ * 18:30 is a thing you work out, half six is a thing you know. Ruth, 20
+ * December: "can you do am and pm too to make it more user friendly." So
+ * every time in the list carries both, and what is stored is still HH:MM.
+ *
+ * Noon and midnight get their names. '12 pm' is the one time of day people
+ * reliably read as the wrong one. */
+function amPm(mins){
+  const m = ((mins % 1440) + 1440) % 1440;
+  if (m === 0) return 'midnight';
+  if (m === 720) return 'noon';
+  const h24 = Math.floor(m / 60), min = m % 60;
+  const h = h24 % 12 === 0 ? 12 : h24 % 12;
+  return h + (min ? ':' + String(min).padStart(2, '0') : '') +
+         (h24 < 12 ? ' am' : ' pm');
+}
+
 /* Which weekday a date falls on, 0 for Monday, the way WEEKDAYS is ordered. */
 const weekdayOf = iso => (dateOf(iso).getDay() + 6) % 7;
 

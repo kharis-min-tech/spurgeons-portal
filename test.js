@@ -1537,8 +1537,8 @@ ok('and the shortest a list allows is offered even off the step',
 
 as('Joy Mensah', 'leader', 2);
 const bookHTML = run("S.page='book'; viewBook()");
-ok('an option is a time and no more',
-   /<option value="10:30"><\/option>/.test(bookHTML));
+ok('an option carries the time twice, as a value and as words',
+   /<option value="10:30" label="10:30 am"><\/option>/.test(bookHTML));
 ok('no option carries a length any more',
    !/<option[^>]*>\d\d:\d\d \u00b7 /.test(bookHTML),
    'that was most of what made it overwhelming');
@@ -1923,7 +1923,7 @@ const fromBox = run("timeOptionsHTML('f-from','09:00')");
 ok('the time box can be typed in',      /<input id="f-from"[^>]*list="f-from-times"/.test(fromBox));
 ok('and it is no longer a select',      !/<select/.test(fromBox));
 ok('the tidy half hours are still there to pick',
-   /<option value="09:30">/.test(fromBox) && /<option value="19:30">/.test(fromBox));
+   /<option value="09:30"/.test(fromBox) && /<option value="19:30"/.test(fromBox));
 
 /* however people write a time */
 const typed = {
@@ -1980,6 +1980,31 @@ ok('and it never looks backwards',
    'a plan cannot start before the day it was asked for');
 ok('choosing a weekday keeps what is already typed',
    /if \(d\.weekday != null[\s\S]{0,200}readForm\(\);/.test(APP_SRC));
+
+/* Ruth, 20 December: "can you do am and pm too to make it more user
+   friendly." 18:30 is a thing you work out; half six is a thing you know. */
+
+section('Times are said the way people say them');
+const saidBox = run("timeOptionsHTML('f-from','18:30')");
+ok('every time in the list carries words as well as a value',
+   /<option value="18:30" label="6:30 pm">/.test(saidBox));
+ok('and the one chosen is said under the box',
+   /<span class="timesaid"[^>]*>6:30 pm<\/span>/.test(saidBox),
+   'whether a datalist shows its labels at all is the browser\u2019s business');
+ok('the value sent is still the 24 hour one',
+   /<input id="f-from"[^>]*value="18:30"/.test(saidBox));
+
+const spoken = { 0:'midnight', 720:'noon', 360:'6 am', 390:'6:30 am',
+                 1080:'6 pm', 1110:'6:30 pm', 1439:'11:59 pm', 750:'12:30 pm' };
+let said = true, bad = '';
+for (const [m, want] of Object.entries(spoken)){
+  const got = run('amPm(' + m + ')');
+  if (got !== want){ said = false; bad += ` ${m}->${got} not ${want}`; }
+}
+ok('noon and midnight get their names, the rest get am and pm', said, bad);
+ok('nothing says 12 pm or 12 am',
+   !/12 (a|p)m/.test(run('[0,720].map(amPm).join(" ")')),
+   'the one time of day people reliably read as the wrong one');
 
 /* ------------------------------------------------------- and the API's own */
 

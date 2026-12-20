@@ -665,6 +665,9 @@ main{min-width:0}
 /* A time is five characters and always the same five, so it is set in the
    figure font and sized for what it holds rather than the column. */
 .timebox{font-variant-numeric:tabular-nums; letter-spacing:.02em}
+/* half six, rather than 18:30 — said under the box, because whether a
+   datalist shows its labels is the browser's business, not ours */
+.timesaid{display:block; margin-top:3px; font-size:.74rem; color:var(--dim)}
 
 .filters input,.filters select{width:auto; min-width:0; font-size:.82rem; padding:6px 9px}
 .filters input{flex:1 1 180px; max-width:280px}

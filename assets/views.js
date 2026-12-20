@@ -2049,7 +2049,10 @@ function timeOptionsHTML(id, value, limit){
   if (at[at.length - 1] !== high) at.push(high);
 
   let out = '';
-  for (const m of at) out += '<option value="' + hhmm(m) + '"></option>';
+  /* Both ways of saying it. The value is what gets typed into the box and
+     what the API is sent; the label is what a person reads. */
+  for (const m of at)
+    out += '<option value="' + hhmm(m) + '" label="' + esc(amPm(m)) + '"></option>';
 
   /* A list to pick from, and a box to type in.
    *
@@ -2063,9 +2066,14 @@ function timeOptionsHTML(id, value, limit){
    * and left alone if it is not a time at all — see tidyTime. A time
    * already on a booking that no half hour lands on needs no special case
    * now; it is simply what the box says. */
+  /* And underneath, because whether a datalist shows its labels at all is
+     up to the browser, and this is the half somebody actually reads. */
+  const said = tidyTime(value) ? amPm(toMin(tidyTime(value))) : '';
   return '<input id="' + id + '" list="' + id + '-times" class="timebox" ' +
            'inputmode="numeric" autocomplete="off" maxlength="5" ' +
-           'placeholder="09:30" value="' + esc(value || '') + '">' +
+           'placeholder="09:30" value="' + esc(value || '') + '"' +
+           (said ? ' aria-describedby="' + id + '-said"' : '') + '>' +
+         (said ? '<span class="timesaid" id="' + id + '-said">' + esc(said) + '</span>' : '') +
          '<datalist id="' + id + '-times">' + out + '</datalist>';
 }
 
