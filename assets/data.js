@@ -1032,24 +1032,29 @@ const purposeTyped = v => {
   return t === OTHER_PURPOSE ? '' : t;
 };
 
-/* What the booking form should open with.
+/* The hour a form opens on.
  *
- * It opened on 19:00 to 21:00 every time, whatever the clock said. At 23:33
- * that is an hour that has gone, so the form greeted her with a red warning
- * about a time she had not chosen. Ruth, 15 December: "why is this here."
+ * Every form that asks for a time opened on a fixed one: the booking form
+ * at 19:00, prayer at 06:00, the ask form at 10:00. Ruth, 20 December, at
+ * 11:45 looking at 06:00: "these times should always be in accordance to
+ * the live time now."
  *
- * The next half hour from now, two hours long, which is the usual booking.
- * If two hours will not fit in what is left of today, tomorrow evening
- * instead, because a form that opens on an impossible day is no better.
+ * The next half hour from now, for however long that form usually runs. If
+ * that will not fit in what is left of today, tomorrow at the hour that
+ * form has always opened on, because a form that opens on an impossible
+ * day is no better than one on a dead hour.
  *
  * Only ever applied to a form nobody has touched. */
-function openingSlot(){
+function openingSlot(span, fallbackFrom){
+  const mins = span || 120;
+  const from = fallbackFrom || '19:00';
   const start = Math.ceil((S.now + 10) / 30) * 30;
-  if (start + 120 <= 23 * 60 + 59) {
-    return { day: TODAY_ISO, from: hhmm(start), to: hhmm(start + 120) };
+  if (start + mins <= 23 * 60 + 59) {
+    return { day: TODAY_ISO, from: hhmm(start), to: hhmm(start + mins) };
   }
-  return { day: shiftIso(TODAY_ISO, 1), from: '19:00', to: '21:00' };
+  return { day: shiftIso(TODAY_ISO, 1), from, to: hhmm(toMin(from) + mins) };
 }
+
 const formIsUntouched = f =>
   !!f && !f.room && !f.typedRoom && !f.dept && !f.holder;
 

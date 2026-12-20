@@ -1813,9 +1813,24 @@ ok('it says what is wrong, and that the time is the thing to change',
    not touched: "why is this here." The default was 19:00 to 21:00 whatever
    the clock said. */
 ok('the form opens on the next half hour, two hours long',
-   run('S.now = 14*60+7; var o = openingSlot(); o.from + " " + o.to') === '14:30 16:30');
+   run('S.now = 14*60+7; var o = openingSlot(120,"19:00"); o.from + " " + o.to') === '14:30 16:30');
 ok('and on tomorrow evening when two hours will not fit in today',
-   run('S.now = 23*60+33; openingSlot().day') === run('shiftIso(TODAY_ISO,1)'));
+   run('S.now = 23*60+33; openingSlot(120,"19:00").day') === run('shiftIso(TODAY_ISO,1)'));
+
+/* Ruth, 20 December, at 11:45 looking at a prayer form offering 06:00:
+   "these times should always be in accordance to the live time now." Only
+   the booking form followed the clock; prayer opened at 06:00 and the ask
+   form at 10:00, whatever the hour. */
+ok('the prayer hour is an hour, and it follows the clock too',
+   run('S.now = 14*60+7; var o = openingSlot(60,"06:00"); o.from + " " + o.to') === '14:30 15:30');
+ok('and falls back to its own hour tomorrow, not the booking form\u2019s',
+   run('S.now = 23*60+40; openingSlot(60,"06:00").from') === '06:00');
+ok('the ask form keeps its own fallback as well',
+   run('S.now = 23*60+40; openingSlot(120,"10:00").from') === '10:00');
+ok('every form that asks for a time is moved, not only the booking one',
+   /openPrayOnAnHourThatIsLeft/.test(APP_SRC) && /openAskOnAnHourThatIsLeft/.test(APP_SRC));
+ok('and prayer keeps what is already picked',
+   /if \(!S\.now \|\| S\.pray\.room \|\| S\.pray\.day\) return;/.test(APP_SRC));
 ok('a form nobody has touched is moved',
    run('formIsUntouched({room:"", typedRoom:"", dept:"", holder:""})') === true);
 ok('one with anything typed in it is left alone',

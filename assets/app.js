@@ -213,10 +213,6 @@ function toggleDrawer(){
   $('btn-burger').setAttribute('aria-expanded', String(open));
 }
 
-/* An hour that has already gone is no way to greet somebody. Only a form
-   nobody has touched is moved, so going back to a half-filled one keeps
-   what was typed, and a clock of 0 means the API has not said what time it
-   is yet, so nothing is decided on it. */
 /* A typed time, tidied when they leave the box.
  *
  * Tidying while they type fights them: '1' becomes '01:00' before they can
@@ -238,11 +234,30 @@ document.addEventListener('blur', e => {
   }
 }, true);
 
+/* An hour that has already gone is no way to greet somebody. Only a form
+   nobody has touched is moved, so going back to a half-filled one keeps
+   what was typed, and a clock of 0 means the API has not said what time it
+   is yet, so nothing is decided on it. */
 function openOnAnHourThatIsLeft(){
   if (!S.now) return;
   if (!formIsUntouched(S.form) || !hourHasGone(S.form)) return;
-  S.form = Object.assign({}, S.form, openingSlot());
+  S.form = Object.assign({}, S.form, openingSlot(120, '19:00'));
   S.bookResult = null;
+}
+
+/* The same for the other two forms that ask for a time. Ruth, 20 December:
+   "these times should always be in accordance to the live time now." The
+   prayer hour is an hour; the office's own ask is two, like a booking. */
+function openPrayOnAnHourThatIsLeft(){
+  if (!S.now || S.pray.room || S.pray.day) return;
+  if (!hourHasGone(S.pray)) return;
+  S.pray = Object.assign({}, S.pray, openingSlot(60, '06:00'));
+  S.prayResult = null;
+}
+function openAskOnAnHourThatIsLeft(){
+  if (!S.now || S.ask.room || S.ask.typedRoom || S.ask.dept || S.ask.day) return;
+  if (!hourHasGone(S.ask)) return;
+  S.ask = Object.assign({}, S.ask, openingSlot(120, '10:00'));
 }
 
 function go(p){
@@ -271,6 +286,8 @@ function go(p){
   }
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
   if (p !== 'people'){ S.openPerson = null; S.peopleFind = ''; S.addingPerson = false; }
+  if (p === 'pray') openPrayOnAnHourThatIsLeft();
+  if (p === 'ask')  openAskOnAnHourThatIsLeft();
   if (p !== 'calendar') S.calDay = null;
   // Both prayer screens look at the same week, so moving between them keeps
   // it. Leaving prayer altogether puts it back to this week.
