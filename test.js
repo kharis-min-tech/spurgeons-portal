@@ -1162,9 +1162,12 @@ as('Joy Mensah', 'leader', 2);
    warning colour. */
 
 section('A room says what it is, in a colour');
-ok('anyone can use it \u2014 the brand purple',
-   /\.pill\.roomfree\{color:var\(--brand\)/.test(CSS) &&
-   /\.availrow \.when\.isfree\{color:var\(--brand\)\}/.test(CSS));
+/* Ruth, 20 December, pointing at the purple 'free' pill: "this should be
+   green." The hours in an availability row say the same word about the same
+   thing, so they went with it rather than being left the odd one out. */
+ok('anyone can use it \u2014 green',
+   /\.pill\.roomfree\{color:var\(--free\)/.test(CSS) &&
+   /\.availrow \.when\.isfree\{color:var\(--free\)\}/.test(CSS));
 ok('waiting for the office is amber',
    /\.dot\.held\{background:var\(--held\)/.test(CSS) &&
    /\.availrow \.when\.isasked\{color:var\(--held\)\}/.test(CSS));
@@ -1182,7 +1185,7 @@ ok('booked and in use are never told apart by colour',
 ok('three colours and no fourth',
    !/--inuse:/.test(CSS) && !/\.cev\.inuse\{[^}]*var\(--free\)/.test(CSS));
 ok('a room\u2019s own day agrees, slot by slot',
-   /\.slot \.b\.free\{[^}]*var\(--brand\)/.test(CSS) &&
+   /\.slot \.b\.free\{[^}]*var\(--free\)/.test(CSS) &&
    /\.slot \.b\.held\{[^}]*204,41,54/.test(CSS) &&
    /\.slot \.b\.inuse\{[^}]*204,41,54/.test(CSS));
 /* Ruth, 20 December, pointing at the amber dot beside 'waiting for the
@@ -2029,6 +2032,19 @@ ok('late is not caught up in it',
    /\.cev\.lately\{[^}]*var\(--held\)/.test(CSS) &&
    !/\.cev\.lately\{[^}]*var\(--brand\)/.test(CSS),
    'waiting and late shared one class until now');
+
+/* Ruth, 20 December, pointing at the purple 'free' pill: "this should be
+   green." Three places said that word in purple. A word that means one
+   thing should not change colour depending on the screen. */
+
+section('Free is green, everywhere it is said');
+ok('the pill on the room list',    /\.pill\.roomfree\{color:var\(--free\)/.test(CSS));
+ok('the hours in an availability row',
+   /\.availrow \.when\.isfree\{color:var\(--free\)\}/.test(CSS));
+ok('and the slot on a room\u2019s own day',
+   /\.slot \.b\.free\{[^}]*color:var\(--free\)/.test(CSS));
+ok('nothing still says free in purple',
+   !/(\.pill\.roomfree|\.availrow \.when\.isfree|\.slot \.b\.free)\{[^}]*var\(--brand\)/.test(CSS));
 
 /* ------------------------------------------------------- and the API's own */
 
