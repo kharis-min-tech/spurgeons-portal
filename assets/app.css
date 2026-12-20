@@ -124,6 +124,10 @@ a.btn,a.btn:hover{text-decoration:none}
    still say waiting in amber; see the note on .cev.wait. */
 .dot.waiting{background:var(--brand); box-shadow:0 0 0 3px rgba(99,14,212,.17)}
 .dot.gone{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.17)}
+/* Absent is grey, not red. Ruth, 20 December, pointing at the greyed out
+   days of a month: "this should be grey, like this." Nobody came, so there
+   is nothing to raise an alarm about; it is an hour that did not happen. */
+.dot.away{background:var(--dim); box-shadow:0 0 0 3px rgba(115,115,126,.17)}
 .dot.booked{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.22)}
 label.field{display:flex; flex-direction:column; gap:6px; font-size:.74rem; letter-spacing:0;
   text-transform:none; color:var(--muted); font-weight:500}
@@ -506,13 +510,13 @@ main{min-width:0}
 .cev.gone{box-shadow:inset 2px 0 0 var(--dim); opacity:.72}
 /* what happened, once it has: present, late, absent */
 .cev.came{box-shadow:inset 2px 0 0 var(--free); background:rgba(15,138,79,.07)}
-.cev.missed{box-shadow:inset 2px 0 0 var(--gone); background:rgba(204,41,54,.07)}
+.cev.missed{box-shadow:inset 2px 0 0 var(--dim); background:rgba(115,115,126,.07); opacity:.78}
 .cev .cvt{display:flex; align-items:baseline; gap:7px; flex-wrap:wrap; white-space:nowrap;
   font-family:var(--mono); font-size:.72rem; font-weight:400; color:var(--dim)}
 .cev .cvt i{font-style:normal; font-size:.68rem; font-weight:500; letter-spacing:0; color:var(--held);
   font-family:var(--body)}
 .cev.inuse .cvt i{color:var(--gone)} .cev.gone .cvt i{color:var(--dim)}
-.cev.came .cvt i{color:var(--free)} .cev.missed .cvt i{color:var(--gone)}
+.cev.came .cvt i{color:var(--free)} .cev.missed .cvt i{color:var(--dim)}
 .cev .cvr{display:flex; align-items:baseline; gap:5px; min-width:0}
 .cev b{font-size:.84rem; font-weight:600; white-space:nowrap}
 .cev .cvw{font-size:.8rem; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}

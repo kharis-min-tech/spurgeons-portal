@@ -1182,7 +1182,7 @@ function viewCalendar(){
           (/\b(present|late|absent)\b/.test(calendarGridHTML(scope, false, day))
             ? '<span class="row" style="gap:6px"><i class="dot free"></i><span class="dim">present</span></span>' +
               '<span class="row" style="gap:6px"><i class="dot held"></i><span class="dim">late</span></span>' +
-              '<span class="row" style="gap:6px"><i class="dot gone"></i><span class="dim">absent</span></span>'
+              '<span class="row" style="gap:6px"><i class="dot away"></i><span class="dim">absent</span></span>'
             : '') +
         '</div>'
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +

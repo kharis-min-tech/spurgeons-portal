@@ -1779,7 +1779,8 @@ ok('and is amber',                               /class="cev lately"/.test(late)
 const never = past('status:"booked"');
 ok('a booking nobody ever scanned reads absent', /absent/.test(never),
    'it is still marked booked, with its hour gone');
-ok('and is red',                                 /class="cev missed"/.test(never));
+ok('and is grey',                                /class="cev missed"/.test(never),
+   'Ruth, 20 December: nobody came, so it is an hour that did not happen, not an alarm');
 
 const letgo = past('status:"released"');
 ok('a room let go with nobody there is absent too', /absent/.test(letgo));
@@ -2118,6 +2119,21 @@ ok('but only where the pointer is a finger',
    'Ruth has twice said the screens get overwhelming when things grow');
 ok('and a tap does not wait to see if it was a double tap',
    /\.weekdays button\{[^}]*touch-action:manipulation/.test(CSS));
+
+/* Ruth, 20 December, pointing at the red 'absent' dot and then at the
+   greyed out days of a month: "this should be grey, like this." Nobody
+   came, so there is nothing to raise an alarm about. */
+
+section('Absent is grey');
+ok('the dot is grey',       /\.dot\.away\{background:var\(--dim\)/.test(CSS));
+ok('and so is the meeting it describes',
+   /\.cev\.missed\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
+ok('its word is grey too, not red',
+   /\.cev\.missed \.cvt i\{color:var\(--dim\)\}/.test(CSS));
+ok('nothing about absent is red any more',
+   !/\.(dot\.away|cev\.missed)\{[^}]*(var\(--gone\)|204,41,54)/.test(CSS));
+ok('red still means a room that is taken',
+   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
 
 /* ------------------------------------------------------- and the API's own */
 
