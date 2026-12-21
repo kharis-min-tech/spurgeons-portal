@@ -2321,6 +2321,61 @@ ok('nothing about absent is red any more',
 ok('red still means a room that is taken',
    /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
 
+/* ------------------------------------- a building with no rooms left in it
+   Ruth, 21 December, pointing at "That is the last room. The portal needs
+   one.": "this is an error, admin should have the ability to delete all
+   rooms." So the last one goes like any other, and the screens have to
+   stand up with an empty building rather than break on it. These checks
+   empty ROOMS and put it straight back, so nothing after them is affected. */
+
+section('An admin may retire every room, down to the last one');
+ok('nothing in the portal refuses the last room any more',
+   !/last room/i.test(APP_SRC) && !/ROOMS\.length === 1/.test(APP_SRC));
+
+as('Samuel Boateng', 'admin', 9);
+const lastOne = run(
+  'var __m = "", __t = "", __wm = openModal, __wt = toast;' +
+  'openModal = h => { __m = h; }; toast = m => { __t = m; };' +
+  'var __keep = ROOMS; ROOMS = [roomById("main")]; S.openRoom = null;' +
+  'confirmRoomDelete("main");' +
+  'ROOMS = __keep; openModal = __wm; toast = __wt;' +
+  'JSON.stringify({ modal: __m, said: __t })');
+const last = JSON.parse(lastOne);
+ok('with one room left, retiring it asks rather than refusing',
+   /Retire Main Hall\?/.test(last.modal), last.said ? 'said: ' + last.said : '');
+ok('and nothing is said about the portal needing a room',
+   !/needs one/.test(last.modal) && !/needs one/.test(last.said));
+
+section('And the portal stands up with no rooms in it');
+const withNoRooms = expr => run(
+  'var __keep2 = ROOMS, __out; ROOMS = []; S.openRoom = null;' +
+  'try { __out = String(' + expr + '); } catch (e) { __out = "THREW: " + e.message; }' +
+  'ROOMS = __keep2; __out');
+[['the rooms screen',        'viewRooms()'],
+ ['the office room list',    'viewAdminRooms()'],
+ ['asking for a room',       'viewAsk()'],
+ ['booking a room',          'viewBook()'],
+ ['the door codes',          'viewCodes()'],
+ ['scanning',                'viewScan()'],
+ ['the email log',           'viewLogs()'],
+ ['prayer',                  'viewPray()'],
+ ['the room datalist',       'datalistsHTML()']].forEach(([what, call]) => {
+  const out = withNoRooms(call);
+  ok(what + ' still draws with an empty building', !/^THREW: /.test(out), out.slice(0, 120));
+});
+
+ok('the rooms screen says there are none rather than that they are all taken',
+   /There are no rooms yet/.test(withNoRooms('viewRooms()')));
+ok('the office list says so too, instead of showing bare headings',
+   /No rooms\. Add one/.test(withNoRooms('viewAdminRooms()')));
+ok('and an admin can still add one back',
+   /id="btn-addroom"/.test(withNoRooms('viewAdminRooms()')));
+ok('a room typed into an empty building is answered, not listed at',
+   /no rooms yet/i.test(withNoRooms(
+     '(function(){ var t = "", w = toast; toast = m => { t = m; };' +
+     ' roomFromTyped("Hall B"); toast = w; return t; })()')));
+ok('five rooms are back after the empty checks',  run('ROOMS.length') === 5);
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

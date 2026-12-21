@@ -301,7 +301,9 @@ function viewRooms(){
           (isFree ? (needsApproval() ? 'Request' : 'Book') : 'Another time') + '</button>' +
       '</div>';
     }).join('') + '</div>'
-      : '<div class="card plain"><p class="muted">Every room is taken at the moment.</p></div>') +
+      : '<div class="card plain"><p class="muted">' +
+          (ROOMS.length ? 'Every room is taken at the moment.'
+                        : 'There are no rooms yet. An admin adds them.') + '</p></div>') +
     '<p class="dim">Updated the moment a booking changes.</p></div>';
 }
 
@@ -579,6 +581,10 @@ function viewAdminRooms(){
     '<div class="card stack"><div class="scroller"><table>' +
     '<thead><tr><th>Room</th><th style="text-align:right">Seats</th><th>Facilities</th>' +
     '<th style="text-align:right">Now</th><th></th></tr></thead><tbody>' +
+    /* Ruth, 21 December: every room can be retired, so the table can be empty.
+       An empty table with headings on it looks broken; this says what it is. */
+    (ROOMS.length ? '' : '<tr><td colspan="5" class="muted">No rooms. ' +
+      'Add one and it is bookable straight away.</td></tr>') +
     ROOMS.map(r => {
       const st = roomState(r.id);
       return '<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">' +
@@ -1647,7 +1653,7 @@ function viewSchedule(){
 /* ---------- a member asks for a room ---------- */
 function viewAsk(){
   const f = S.ask;
-  const room = roomById(f.room) || ROOMS[0];
+  const room = roomById(f.room) || ROOMS[0] || null;
   let result = '';
   if (S.askResult === 'sent'){
     result = '<div class="note good"><strong>Sent.</strong> It is with the church office now, and shows as ' +
@@ -1657,7 +1663,8 @@ function viewAsk(){
       'not a computer — a sentence or two is enough.</div>';
   } else if (S.askResult === 'noroom'){
     result = '<div class="note bad"><strong>That is not one of our rooms.</strong> The rooms are: ' +
-      ROOMS.map(r => esc(r.name)).join(', ') + '.</div>';
+      (ROOMS.length ? ROOMS.map(r => esc(r.name)).join(', ') + '.'
+                    : 'none yet \u2014 an admin adds them.') + '</div>';
   } else if (S.askResult === 'badtime'){
     result = '<div class="note bad"><strong>The end time has to be after the start.</strong></div>';
   }
@@ -1669,7 +1676,7 @@ function viewAsk(){
 
     '<div class="card stack"><div class="grid-form">' +
       '<label class="field">Room<input id="a-room" list="roomlist" autocomplete="off" ' +
-        'placeholder="Type or pick a room" value="' + esc(f.typedRoom || room.name) + '"></label>' +
+        'placeholder="Type or pick a room" value="' + esc(f.typedRoom || (room ? room.name : '')) + '"></label>' +
       '<label class="field">Day<input id="a-day" type="text" value="' + esc(f.day) + '"></label>' +
       '<label class="field">From' + timeOptionsHTML('a-from', f.from) + '</label>' +
       '<label class="field">Until' + timeOptionsHTML('a-to', f.to) +

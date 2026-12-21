@@ -768,8 +768,9 @@ function readForm(){
 function roomFromTyped(typed){
   const r = resolveRoom(typed);
   if (r) return r;
-  toast('There is no room called \u201C' + String(typed).trim() + '\u201D. The rooms are: ' +
-        ROOMS.map(x => x.name).join(', ') + '. An admin adds new ones.', 'bad');
+  toast('There is no room called \u201C' + String(typed).trim() + '\u201D. ' +
+        (ROOMS.length ? 'The rooms are: ' + ROOMS.map(x => x.name).join(', ') + '. An admin adds new ones.'
+                      : 'There are no rooms yet \u2014 an admin adds them.'), 'bad');
   return null;
 }
 /* The day a form is showing, as a date the API understands. */
@@ -1471,7 +1472,9 @@ function confirmRoomDelete(id){
   const r = roomById(id);
   if (!r) return;
   if (!isAdmin()){ toast('Only an admin can retire a room.', 'bad'); return; }
-  if (ROOMS.length === 1){ toast('That is the last room. The portal needs one.', 'bad'); return; }
+  /* Ruth, 21 December: an admin may retire every room. The portal used to
+     keep the last one back, which left a room in the building that nobody
+     could take out. An empty building is a state the screens handle. */
   const today = BOOKINGS.filter(b => b.room === id && b.status !== 'released').length;
   const later = LATER.filter(b => b.room === id).length;
   const asked = REQUESTS.filter(q => q.room === id && q.status === 'processing').length;
