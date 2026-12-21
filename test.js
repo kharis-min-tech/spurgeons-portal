@@ -2138,6 +2138,33 @@ ok('and a tap does not wait to see if it was a double tap',
 /* Ruth, 21 December, pointing at the grey 'freed' pill in the logs:
    "green colour". A freed room is one somebody else can have. */
 
+/* Ruth, 21 December, with a purple "Send it to the office" in one hand and
+   a green button in the other: "any button this colour make it this colour."
+   The green is sampled off the picture she sent. */
+
+section('Buttons are green');
+ok('there is one green, named once',
+   /--go:#57C093/.test(CSS) && /--go-lift:#46B486/.test(CSS));
+ok('the button somebody presses is green',
+   /\.btn\{[^}]*background:var\(--go\)/.test(CSS) &&
+   /\.btn\{[^}]*border:1px solid var\(--go\)/.test(CSS));
+ok('and it deepens under the pointer, not lightens',
+   /\.btn:hover\{background:var\(--go-lift\)/.test(CSS));
+ok('a day already picked is green too',
+   /\.pday\.sel\{background:var\(--go\)/.test(CSS) &&
+   /\.dayb\.sel \.dd\{background:var\(--go\)/.test(CSS));
+ok('so is a weekday held down, and a chosen word in a row of words',
+   /\.weekdays button\[aria-pressed="true"\]\{background:var\(--go\)/.test(CSS) &&
+   /\.seg button\[aria-pressed="true"\]\{background:var\(--go\)/.test(CSS));
+ok('no button is filled purple any more',
+   !/^\s*\.btn\{[^}]*background:var\(--brand\)/m.test(CSS) &&
+   !/button[^{]*\{[^}]*background:var\(--brand\)[;}]/.test(CSS) &&
+   !/\.(pday|dayb)\.sel[^{]*\{[^}]*background:var\(--brand\)[;}]/.test(CSS));
+ok('but purple is still the church\'s colour everywhere else',
+   /\.card\.topline::before\{[^}]*background:var\(--brand\)/.test(CSS) &&
+   /\.avatar\{[^}]*background:var\(--brand\)/.test(CSS) &&
+   /\.dot\.waiting\{background:var\(--brand\)/.test(CSS));
+
 section('Freed is green');
 const logged = run("LOGS = [" +
   "{at:'2026-12-21T09:00:00Z', action:'released', standing:'freed', room:'Main Hall', who:'System'}," +
