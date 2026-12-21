@@ -1274,6 +1274,32 @@ const bookingEmail = () => null;
    only when it has actually been reached. */
 const LOG_PAGE = 200;
 
+/* The days of the month on screen that have something in the record, for the
+   dots under the calendar. Asked of the record itself rather than worked out
+   from the bookings the portal is holding: those are different questions, and
+   the bookings answer was wrong. Ruth, 21 December: "there were logs on the
+   12th but it wasnt counted for". Kept per month and per filter, so moving
+   back a month or narrowing to one room asks again. */
+let LOG_DAYS = [];
+let LOG_DAYS_FOR = '';
+async function refreshLogDays(month){
+  const want = String(month || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(want)) return false;
+  const key = want + '|' + (S.logKind || 'all') + '|' + (S.logRoom || '');
+  try {
+    const out = await API.logDays(want, S.logKind || 'all', S.logRoom || '');
+    LOG_DAYS = out.days || [];
+    LOG_DAYS_FOR = key;
+    return true;
+  } catch (e) {
+    /* A dot is not worth an error on the screen. Nothing is marked, which is
+       the same as before anybody asked. */
+    LOG_DAYS = [];
+    LOG_DAYS_FOR = '';
+    return false;
+  }
+}
+
 /* What the portal has sent, newest first. The office's screen only. */
 /* The building's record, newest first. The office's screen only. */
 async function refreshLogs(){

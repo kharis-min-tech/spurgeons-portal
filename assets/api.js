@@ -202,6 +202,10 @@ const API = (function () {
     logs: (kind, room, day) => call('GET', '/logs?kind=' + encodeURIComponent(kind || 'all') +
       (room ? '&room=' + encodeURIComponent(room) : '') +
       (day ? '&day=' + encodeURIComponent(day) : '')),
+    /* Which days of a month have anything in the record, for the dots. */
+    logDays: (month, kind, room) => call('GET', '/logs/days?month=' + encodeURIComponent(month) +
+      '&kind=' + encodeURIComponent(kind || 'all') +
+      (room ? '&room=' + encodeURIComponent(room) : '')),
 
    
     shareCalendar: scope => call('POST', '/share/calendar', scope || {}),

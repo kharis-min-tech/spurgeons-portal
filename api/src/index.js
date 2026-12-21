@@ -109,6 +109,7 @@ async function handle(request, env, ctx) {
       case 'POST /share/calendar':  return share.shareCalendar(sql, request, who, await bodyOf(request), env);
       case 'GET /emails':           return admin.emails(sql, request, who);
       case 'GET /logs':             return admin.logs(sql, request, who);
+      case 'GET /logs/days':        return admin.logDays(sql, request, who);
       case 'GET /register.csv':     return registerCsv(sql, request, who);
 
       case 'POST /bookings':        return bookings.create(sql, request, who, await bodyOf(request), env);

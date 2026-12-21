@@ -1440,8 +1440,11 @@ function datePickerHTML(selected){
   for (let d = 1; d <= days; d++){
     const iso = y + '-' + pad2(m + 1) + '-' + pad2(d);
     const off = iso > latest || iso < earliest;
+    /* On the log a dot means something was recorded that day, which the
+       record answers; everywhere else it means something was booked. */
     const has = !off && (S.page === 'calendar'
       ? calendarDay(iso, calendarScope(), false).length > 0
+      : S.page === 'logs' ? LOG_DAYS.indexOf(iso) >= 0
       : hasBookingsOn(iso));
     cells += '<button class="pday' + (iso === selected ? ' sel' : '') +
       (iso === TODAY_ISO ? ' today' : '') + (has ? ' has' : '') + '"' +
@@ -1460,7 +1463,8 @@ function datePickerHTML(selected){
     '</div>' +
     '<div class="pgrid">' + ['M','T','W','T','F','S','S'].map(d =>
       '<span class="pdow">' + d + '</span>').join('') + cells + '</div>' +
-    '<p class="dim">A dot means something was booked that day. ' +
+    '<p class="dim">A dot means something ' +
+    (S.page === 'logs' ? 'was recorded that day. ' : 'was booked that day. ') +
     (S.page === 'calendar' ? 'Picking one opens its week. ' : '') +
     'The portal keeps ' + HISTORY_DAYS() + ' days.</p></div>';
 }

@@ -182,6 +182,50 @@ test('the record of what the building did', { skip: skipWithoutPostgres }, async
         'February has no 30th');
     });
 
+    /* Ruth, 21 December: "there were logs on the 12th but it wasnt counted
+       for like theres nothing to show that there were, like the 15th". The
+       dots under the calendar came from the bookings the portal happened to
+       be holding. The record answers for itself now. */
+    await t.test('the calendar is told which days have anything on them', async () => {
+      const [b] = await sql`
+        insert into public.bookings
+          (room_id, department_id, booked_by, on_date, starts_at, ends_at, status)
+        values (${rooms.r5}, (select id from public.departments limit 1),
+                ${people.member}, ${isoDay()}, '13:00', '14:00', 'booked')
+        returning id`;
+      for (const at of ['2026-05-12 10:00+00', '2026-05-12 16:00+00', '2026-05-15 10:00+00']) {
+        await sql`insert into public.booking_events (booking_id, actor_id, action, actor_role, at)
+                  values (${b.id}, ${people.admin}, 'approved', 'admin', ${at}::timestamptz)`;
+      }
+
+      const { status, body } = await read('GET', '/logs/days?month=2026-05', null, token.admin);
+      assert.equal(status, 200);
+      assert.ok(body.days.includes('2026-05-12'), 'the 12th had entries, so the 12th is listed');
+      assert.ok(body.days.includes('2026-05-15'));
+      assert.ok(!body.days.includes('2026-05-13'), 'and a quiet day is not');
+      assert.equal(body.days.filter(d => d === '2026-05-12').length, 1,
+        'a day with two entries is still one day');
+
+      /* Narrowed the way the screen is narrowed, so a dot always means
+         there is something to see. */
+      const checkIn = await read('GET', '/logs/days?month=2026-05&kind=check-in', null, token.admin);
+      assert.ok(!checkIn.body.days.includes('2026-05-12'),
+        'those were approvals, not check-ins');
+
+      const elsewhere = await read('GET', '/logs/days?month=2026-05&room=r4', null, token.admin);
+      assert.ok(!elsewhere.body.days.includes('2026-05-12'), 'they were in another room');
+    });
+
+    await t.test('a month that is not a month is refused', async () => {
+      assert.equal((await read('GET', '/logs/days?month=2026-13', null, token.admin)).status, 400);
+      assert.equal((await read('GET', '/logs/days?month=May', null, token.admin)).status, 400);
+      assert.equal((await read('GET', '/logs/days', null, token.admin)).status, 400);
+    });
+
+    await t.test('and the days are the office’s to read, like the rest of it', async () => {
+      assert.equal((await read('GET', '/logs/days?month=2026-05', null, token.member)).status, 403);
+    });
+
     await t.test('and the record is the office’s to read, nobody else’s', async () => {
       assert.equal((await read('GET', '/logs', null, token.leader)).status, 403);
       assert.equal((await read('GET', '/logs', null, token.member)).status, 403);

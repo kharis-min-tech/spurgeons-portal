@@ -2665,6 +2665,51 @@ ok('a day older than that cannot be picked',
 run("S.registerKeepDays = 400; S.pickOpen = false; S.pickMonth = null; true");
 ok('and back on 400 it reaches a year and a bit again',
    run("EARLIEST_ISO()") === run("shiftIso(TODAY_ISO, -400)"));
+
+/* Ruth, 21 December, with the 12th and the 15th side by side: "there were
+   logs on the 12th but it wasnt counted for like theres nothing to show that
+   there were, like the 15th". The dots were coming from the bookings the
+   portal happened to be holding, which is a different question from what was
+   recorded — and the 12th had entries with no booking in hand. */
+
+section('A dot on the log means something was recorded');
+run("S.page = 'logs'; S.pickOpen = true; S.pickMonth = '2026-03-01'; S.logDay = ''; true");
+const quietDay = run("(function(){" +
+  "var d = '2026-03-12';" +
+  "return JSON.stringify({ day: d, booked: hasBookingsOn(d) });" +
+"})()");
+const quiet = JSON.parse(quietDay);
+ok('the day in question has no booking the portal is holding',
+   quiet.booked === false, 'otherwise this check proves nothing');
+
+run("LOG_DAYS = ['2026-03-12']; true");
+const marked = run("datePickerHTML(TODAY_ISO)");
+ok('and it still gets a dot, because something was recorded on it',
+   new RegExp('<button class="pday[^"]*has"[^>]*data-pickday="2026-03-12"').test(marked));
+ok('a day with nothing recorded gets none',
+   !new RegExp('<button class="pday[^"]*has"[^>]*data-pickday="2026-03-13"').test(marked));
+ok('the dot is explained as the record, not as bookings',
+   /A dot means something was recorded that day/.test(marked));
+
+run("LOG_DAYS = []; true");
+ok('with nothing recorded that month, no day is marked',
+   !/class="pday[^"]*has"/.test(run("datePickerHTML(TODAY_ISO)")));
+ok('the bookings answer is not used on the log at all',
+   !/class="pday[^"]*has"/.test(run("datePickerHTML(TODAY_ISO)")) &&
+   run("BOOKINGS.length") > 0,
+   'there are bookings today, and today has no dot on the log');
+
+run("S.page = 'register'; true");
+ok('but everywhere else a dot still means something was booked',
+   /A dot means something was booked that day/.test(run("datePickerHTML(TODAY_ISO)")));
+
+ok('the days are asked of the record, one month at a time',
+   /\/logs\/days\?month=/.test(API_SRC) &&
+   /async function refreshLogDays/.test(DATA_SRC_LOG));
+ok('and asked again when the month or the filter moves',
+   /refreshLogDays\(S\.pickMonth\)/.test(APP_SRC) &&
+   /S\.pickOpen \? refreshLogDays/.test(APP_SRC));
+run("S.page = 'calendar'; S.pickOpen = false; S.pickMonth = null; true");
 run("S.page = 'calendar'; S.pickOpen = false; true");
 
 section('How long things are kept, where the question gets asked');

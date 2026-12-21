@@ -557,6 +557,47 @@ const nextDay = iso => {
   return d.toISOString().slice(0, 10);
 };
 
+/* Which days of a month have anything in the record.
+ *
+ * Ruth, 21 December, on the log's calendar: "there were logs on the 12th but
+ * it wasnt counted for like theres nothing to show that there were, like the
+ * 15th". The dots were coming from the bookings the portal happens to be
+ * holding, which is a different question from what was recorded. A booking
+ * made in March and swept away since leaves entries behind on the day it was
+ * made, and a day the portal has not fetched the bookings for had no dot at
+ * all.
+ *
+ * So the record answers for itself, one month at a time, under the same kind
+ * and room the screen is showing — a dot has to mean there is something to
+ * see, or it is worse than no dot.
+ */
+export async function logDays(sql, request, who) {
+  const no = office(who, 'read the record'); if (no) return no;
+  const url = new URL(request.url);
+  const month = String(url.searchParams.get('month') || '');
+  if (!/^\d{4}-\d{2}$/.test(month) || !isRealDay(month + '-01')) {
+    return refuse('That is not a month.');
+  }
+  const kind = url.searchParams.get('kind') || 'all';
+  const room = String(url.searchParams.get('room') || '');
+  const actions = LOG_ACTIONS[kind] || [
+    ...LOG_ACTIONS['check-in'], ...LOG_ACTIONS.bookings,
+  ];
+
+  const rows = await sql`
+    select distinct (e.at at time zone ${LONDON})::date::text as day
+      from public.booking_events e
+      left join public.bookings b on b.id = e.booking_id
+      left join public.rooms r on r.id = b.room_id
+     where e.action = any(${actions})
+       and (${room === ''} or lower(r.slug) = lower(${room}))
+       and (e.at at time zone ${LONDON}) >= ${month + '-01'}::date
+       and (e.at at time zone ${LONDON}) <  (${month + '-01'}::date + interval '1 month')
+     order by day`;
+
+  return json({ ok: true, month, days: rows.map(r => r.day) });
+}
+
 export async function logs(sql, request, who) {
   const no = office(who, 'read the record'); if (no) return no;
   const url = new URL(request.url);

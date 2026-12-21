@@ -1929,7 +1929,11 @@ document.addEventListener('click', e => {
     reachDay(d.calday);
     render(); return;
   }
-  if (d.logday !== undefined){ S.logDay = d.logday || ''; refreshLogs().then(render); return; }
+  if (d.logday !== undefined){
+    S.logDay = d.logday || '';
+    refreshLogs().then(render);
+    return;
+  }
   if (d.pickday){
     // the same month grid serves all three pages; it lands wherever it was opened
     if (S.page === 'calendar') S.calDay = (d.pickday === TODAY_ISO) ? null : d.pickday;
@@ -1939,7 +1943,7 @@ document.addEventListener('click', e => {
     else if (S.page === 'logs'){
       S.logDay = d.pickday;
       S.pickMonth = d.pickday.slice(0,7) + '-01';
-      refreshLogs().then(render);
+      Promise.all([refreshLogs(), refreshLogDays(S.pickMonth)]).then(render);
       return;
     }
     else { S.regDay = (d.pickday === TODAY_ISO) ? null : d.pickday; S.reg.limit = PAGE; }
@@ -1949,11 +1953,17 @@ document.addEventListener('click', e => {
     S.pickMonth = d.pickday.slice(0,7) + '-01';
     render(); return;
   }
-  if (d.pickmonth){ S.pickMonth = d.pickmonth; render(); return; }
+  if (d.pickmonth){
+    S.pickMonth = d.pickmonth;
+    // the dots belong to the month on screen, so a new month is a new question
+    if (S.page === 'logs'){ refreshLogDays(S.pickMonth).then(render); return; }
+    render(); return;
+  }
   if (d.pickopen){
     S.pickOpen = !S.pickOpen;
     const on = S.page === 'calendar' ? S.calDay : S.page === 'logs' ? S.logDay : S.regDay;
     S.pickMonth = (on || TODAY_ISO).slice(0,7) + '-01';
+    if (S.pickOpen && S.page === 'logs'){ refreshLogDays(S.pickMonth).then(render); return; }
     render(); return;
   }
   if (d.photos){ openPhotos(d.photos); return; }
@@ -2226,7 +2236,10 @@ document.addEventListener('change', e => {
   if (e.target.id === 'f-logkind' || e.target.id === 'f-logroom'){
     S.logKind = ($('f-logkind') && $('f-logkind').value) || 'all';
     S.logRoom = ($('f-logroom') && $('f-logroom').value) || '';
-    refreshLogs().then(render);
+    /* The dots are under the same filter as the list, or they would offer
+       days with nothing on them to see. */
+    const also = S.pickOpen ? refreshLogDays(S.pickMonth || TODAY_ISO) : Promise.resolve();
+    Promise.all([refreshLogs(), also]).then(render);
     return;
   }
   if (e.target.id === 'f-grace'){
