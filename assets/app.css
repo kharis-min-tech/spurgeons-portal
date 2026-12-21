@@ -46,7 +46,10 @@ h1,h2,h3{font-family:var(--display); font-weight:600; text-wrap:balance; margin:
   line-height:1.25}
 h1{font-size:1.32rem} h2{font-size:1.05rem} h3{font-size:.95rem}
 p{margin:0} a{color:var(--accent-ink)}
-:focus-visible{outline:2px solid var(--brand); outline-offset:2px; border-radius:6px}
+/* The ring round whatever is being worked on. Ruth photographed it twice,
+   a bright band round a day card. It has to stay plain to see for anybody
+   using a keyboard, so it is the ink rather than the bright accent. */
+:focus-visible{outline:2px solid var(--accent-ink); outline-offset:2px; border-radius:6px}
 #view:focus,#view:focus-visible{outline:none}
 .num,.tnum{font-family:var(--mono); font-weight:450; font-variant-numeric:tabular-nums; letter-spacing:0}
 .tnum{font-size:.82rem}

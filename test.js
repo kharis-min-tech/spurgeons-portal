@@ -2244,6 +2244,8 @@ ok('and so does an ordinary link',
 ok('the page you are on is a washed block with the accent down its side',
    /\.nav button\[aria-current=page\]\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS) &&
    /\.nav button\[aria-current=page\]::before\{[^}]*background:var\(--brand\)/.test(CSS));
+ok('the ring round what is being worked on is the ink, and still 2px',
+   /:focus-visible\{outline:2px solid var\(--accent-ink\)/.test(CSS));
 ok('the accent is still what an edge is drawn in',
    /\.pday\.today\{border-color:var\(--brand\)/.test(CSS) &&
    /\.daybtn:hover\{border-color:var\(--brand\)/.test(CSS));
