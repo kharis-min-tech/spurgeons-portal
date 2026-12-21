@@ -1085,6 +1085,7 @@ ok('and there is somewhere to write back',      /data-bookingnote="10"/.test(app
    was never told, because a browser cannot send an email. */
 const APP_SRC = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
 const VIEWS_SRC = fs.readFileSync(path.join(dir, 'views.js'), 'utf8');
+const DATA_SRC_LOG = fs.readFileSync(path.join(dir, 'data.js'), 'utf8');
 const DATA_SRC = fs.readFileSync(path.join(dir, 'data.js'), 'utf8');
 ok('answering an ask goes to the API',
    /API\.approve\(id/.test(APP_SRC) && /API\.decline\(id/.test(APP_SRC));
@@ -2593,8 +2594,25 @@ as('Samuel Boateng', 'admin', 9);
 const logsAnyDay = run("S.logDay = ''; S.pickOpen = false; S.page = 'logs'; viewLogs()");
 ok('the log offers a calendar',
    /data-pickopen="1"/.test(logsAnyDay) && /Pick a day/.test(logsAnyDay));
+/* It said "the newest 200 entries" however few were on the screen. Ruth,
+   21 December, with eleven of them in front of her: "are you sure this
+   matches". So it counts what is there, and names the 200 only when it is
+   the thing standing between her and an older day. */
 ok('and says it is showing every day until one is picked',
-   /Every day<\/b>/.test(logsAnyDay) && /the newest 200 entries/.test(logsAnyDay));
+   /Every day<\/b>/.test(logsAnyDay));
+ok('it counts what is on the screen rather than promising 200',
+   />6 entries</.test(run("LOGS = new Array(6).fill({ action:'created', at:'2026-03-11T09:00:00Z' }); viewLogs()")),
+   run("LOGS.length + ' in LOGS'"));
+ok('one entry is an entry, not 1 entries',
+   />1 entry</.test(run("LOGS = [{ action:'created', at:'2026-03-11T09:00:00Z' }]; viewLogs()")));
+ok('a full page says so, and says how to reach further back',
+   /the newest 200\. Pick a day to go further back\./.test(
+     run("LOGS = new Array(200).fill({ action:'created', at:'2026-03-11T09:00:00Z' }); viewLogs()")));
+ok('and the number it names is the one the API actually stops at',
+   /limit 200`/.test(fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')) &&
+   /const LOG_PAGE = 200;/.test(DATA_SRC_LOG),
+   'the screen must not promise a page size the API does not keep');
+run("LOGS = []");
 ok('nothing is there to clear when nothing is picked',
    !/data-logday=""/.test(logsAnyDay));
 
@@ -2631,6 +2649,22 @@ ok('picking a day on the log means that day, today included',
    /S\.page === 'logs'/.test(APP_SRC) && /S\.logDay = d\.pickday/.test(APP_SRC));
 ok('the calendar closes behind you when you leave the log',
    /p !== 'register' && p !== 'calendar' && p !== 'logs'/.test(APP_SRC));
+
+/* Ruth, 21 December, with the calendar beside the card that sets how long the
+   register is kept: "are you sure this matches". It did not. The calendar was
+   built on 400 written into the portal, not on the church's own number, so
+   shortening the register left the calendar still offering days that had been
+   swept away months before. */
+ok('the calendar reaches back exactly as far as the church keeps things',
+   run("S.registerKeepDays = 90; EARLIEST_ISO()") === run("shiftIso(TODAY_ISO, -90)"));
+ok('and says that number, not one written into the portal',
+   /The portal keeps 90 days\./.test(run("S.logDay=''; S.pickOpen = true; viewLogs()")));
+ok('a day older than that cannot be picked',
+   run("S.pickMonth = shiftIso(TODAY_ISO, -200).slice(0,7) + '-01';" +
+       "datePickerHTML(TODAY_ISO)").indexOf('data-pickday="' + run("shiftIso(TODAY_ISO, -200)") + '"') < 0);
+run("S.registerKeepDays = 400; S.pickOpen = false; S.pickMonth = null; true");
+ok('and back on 400 it reaches a year and a bit again',
+   run("EARLIEST_ISO()") === run("shiftIso(TODAY_ISO, -400)"));
 run("S.page = 'calendar'; S.pickOpen = false; true");
 
 section('How long things are kept, where the question gets asked');

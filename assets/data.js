@@ -323,7 +323,14 @@ function calendarEntries(label){
 
    DAYS_BACK is how far the portal asks for in one go. Ask for a day outside
    it and the register fetches that window instead.                         */
-const HISTORY_DAYS = 400;
+/* Ruth, 21 December, with the log's calendar beside the card that sets how
+   long the register is kept: "are you sure this matches". It did not. This
+   was 400, written here, while the church's own number sat in the settings
+   and could be changed on the Door codes screen. Change it to 90 and the
+   calendar still offered days going back more than a year, every one of them
+   swept away months ago. It is the church's number now, and 400 only if the
+   portal has not been told otherwise. */
+const HISTORY_DAYS = () => S.registerKeepDays || 400;
 
 /* Everything the portal has been told about on one day. */
 function bookingsOn(iso){
@@ -343,7 +350,7 @@ async function cancelBookings(ids, reason){
   return n;
 }
 const hasBookingsOn = iso => bookingsOn(iso).length > 0;
-const EARLIEST_ISO = () => shiftIso(TODAY_ISO, -HISTORY_DAYS);
+const EARLIEST_ISO = () => shiftIso(TODAY_ISO, -HISTORY_DAYS());
 /* And forward as far as anybody has booked. */
 /* The register reaches forward as far as the building is booked, so Thursday
    can be looked at on Wednesday — and on Thursday it is simply what opens. */
@@ -1262,6 +1269,10 @@ function wants(name, kind){
 const queueEmail   = () => null;
 const requestEmail = () => null;
 const bookingEmail = () => null;
+
+/* The most the log sends in one go. The API's own limit; the screen says it
+   only when it has actually been reached. */
+const LOG_PAGE = 200;
 
 /* What the portal has sent, newest first. The office's screen only. */
 /* The building's record, newest first. The office's screen only. */

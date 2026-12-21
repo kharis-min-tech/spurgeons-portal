@@ -966,7 +966,15 @@ function viewLogs(){
        which is the date at the top of each entry. */
     '<div class="card plain daypick">' +
       '<span class="dpnow"><b>' + esc(day ? longDate(day) : 'Every day') + '</b>' +
-        '<span>' + (day ? 'one day of the record' : 'the newest 200 entries') + '</span></span>' +
+        /* What is on the screen, counted, rather than the limit the API would
+           stop at. Ruth, 21 December: "are you sure this matches". It said
+           "the newest 200 entries" over eleven of them. The 200 is worth
+           saying only when it is actually in the way. */
+        '<span>' + (day ? 'one day of the record'
+                        : LOGS.length >= LOG_PAGE
+                          ? 'the newest ' + LOG_PAGE + '. Pick a day to go further back.'
+                          : LOGS.length + (LOGS.length === 1 ? ' entry' : ' entries')) +
+        '</span></span>' +
       '<span class="spacer"></span>' +
       (day ? '<button class="btn ghost sm" data-logday="">Every day</button>' : '') +
       '<button class="btn' + (S.pickOpen ? '' : ' ghost') + ' sm" data-pickopen="1" aria-expanded="' +
@@ -1454,7 +1462,7 @@ function datePickerHTML(selected){
       '<span class="pdow">' + d + '</span>').join('') + cells + '</div>' +
     '<p class="dim">A dot means something was booked that day. ' +
     (S.page === 'calendar' ? 'Picking one opens its week. ' : '') +
-    'The portal keeps ' + HISTORY_DAYS + ' days.</p></div>';
+    'The portal keeps ' + HISTORY_DAYS() + ' days.</p></div>';
 }
 
 function viewRegister(){
