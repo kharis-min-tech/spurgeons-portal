@@ -84,9 +84,7 @@ const BUILDING = {
               prayerMaxMin: 24 * 60, timezone: 'Europe/London' },
   window: { from: day(-7), to: day(28) },
   me: { id: 2, name: 'Joy Mensah', email: 'joy@kharis.org', role: 'leader' },
-  /* Every room says who may book it and what it is for, as roomFor hands it
-     over. The Main Hall is the office's own, which is the rule that was
-     written on the form for a fortnight and never once enforced. */
+  
   rooms: [
     { id: 'main', name: 'Main Hall', seats: 300, facilities: 'sound, screen', photos: [],
       bookableBy: 'admins', usedFor: 'Sunday services. Weddings and funerals.' },
@@ -114,10 +112,7 @@ const BUILDING = {
     // Somebody else's, later today.
     { id: 4, on: TODAY, room: 'r4', from: 900, to: 960, dept: 'Music', status: 'booked',
       by: null, holder: null, mine: false },
-    /* Somebody else's, running now, and Joy is invited onto it. She did not
-       book it and it is not held for her — she is on the guest list, which
-       the API tells her about and tells nobody else. Whoever gets there
-       first opens the room. */
+    
     { id: 9, on: TODAY, room: 'main', from: 600, to: 720, dept: 'Prayer', status: 'booked',
       by: 'Daniel Okoro', holder: null, guests: ['Joy Mensah'], mine: true },
     // Hers, another day this week.
@@ -126,11 +121,7 @@ const BUILDING = {
     // Hers, waiting for the office.
     { id: 6, on: day(4), room: 'r2', from: 600, to: 660, dept: 'Youth', status: 'pending',
       by: 'Joy Mensah', holder: null, mine: true },
-    /* Somebody else's, asked for this morning and still waiting on the office
-       — Room 4 from eleven. The office is sent a pending booking and so is
-       whoever made it; nobody else is sent it at all. It is here because
-       until 12 December an ask for *today* appeared on no screen anywhere:
-       the Approvals list read LATER, and LATER means 'not today'. */
+   
     { id: 10, on: TODAY, room: 'r4', from: 660, to: 780, dept: 'Drama', status: 'pending',
       by: 'Daniel Okoro', holder: null, mine: false },
     // A day behind us, so the register has something to look back at.
@@ -257,9 +248,7 @@ ok('a booking the office has not answered cannot be scanned',
    run('checkInState(LATER.find(b=>b.id===6))') === 'unapproved');
 
 section('Who may ask for which room');
-/* Anybody. There used to be a rule here — a room kept for particular
-   departments, or for the office only — and it was a second gate in front of
-   the one that decides. Nothing is booked until the office says yes. */
+
 as('Joy Mensah', 'leader', 2);
 ok('anybody may ask for an open room',      run('mayBook(roomById("r2"), "Youth")'));
 ok('and for the big hall as well',          run('mayBook(roomById("main"), "Youth")'));
