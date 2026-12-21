@@ -17,14 +17,3 @@ select name, email, role, signs_in,
  order by role, name;
 
 
--- ---------------------------------------------------------------------------
--- WHEN THE CHURCH GOES LIVE, run this and nothing else:
---
---   update public.people set signs_in = false
---    where email in ('demo@kharis.org', 'member@kharis.org');
---
--- That locks them out that second — every pass they are holding ends with it.
--- The rows stay, so anything they booked while you were showing people round
--- still has a name against it. Deleting them would leave the record pointing
--- at nobody, which is the one thing the database will not allow.
--- ---------------------------------------------------------------------------
