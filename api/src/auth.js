@@ -2,18 +2,15 @@
 
 const enc = new TextEncoder();
 
-/* How long things last. */
+
 export const CODE_LIFE_MINUTES = 3;
 export const CODE_MAX_ATTEMPTS = 3;
 export const SESSION_HOURS = 12;
 
-/* Rolling: using it puts the six months back, so a computer in daily use is
- * never asked again and one left in a drawer stops working. */
+
 export const REMEMBER_DAYS = 180;
 
-/* Passwords are hashed slowly on purpose. A fast hash is a list of passwords
- * to anybody who gets the table; a slow one is a year of computer time per
- * password. 210,000 rounds is OWASP's figure for PBKDF2-SHA256. */
+
 const PBKDF2_ROUNDS = 210000;
 
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -25,8 +22,7 @@ async function pbkdf2(password, salt, rounds) {
   return crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: rounds, hash: 'SHA-256' }, key, 256);
 }
 
-/* Store a password. The result carries its own salt and round count, so a
- * password hashed today still checks out after the numbers here are raised. */
+
 export async function hashPassword(password) {
   if (typeof password !== 'string' || password.length < 10) {
     throw new Error('A password needs to be at least ten characters.');
@@ -79,15 +75,7 @@ export function newToken() {
 import { tidyEmail, judgeEmail } from './email.js';
 export { tidyEmail };
 
-/* --------------------------------------------------------------- the flow */
 
-/* Step one: who is this, and how do they prove it?
- *
- * The answer is deliberately the same shape whether or not the account exists.
- * Telling somebody 'no account with that address' hands anybody who asks a way
- * to find out who is in the church directory, one address at a time. The
- * portal says the same thing either way and the code simply never arrives.
- */
 export async function beginSignIn(sql, email) {
   const who = tidyEmail(email);
   const [person] = await sql`
@@ -96,25 +84,16 @@ export async function beginSignIn(sql, email) {
 
   if (!person || !person.signs_in) return { method: 'code', person: null };
 
-  /* The demo account walks in. There is no code and no mailbox behind it —
-     that is the whole point of it, and the reason the database will not let
-     it be an admin or an owner. See 0013. */
+ 
   if (person.is_demo) return { method: 'open', person };
 
   return { method: person.password_hash ? 'password' : 'code', person };
 }
 
-/* ------------------------------------------------- making oneself known */
 
-/* An address nobody has makes itself an account when it asks for a code. The
- * code is still the proof. See migration 0018. */
-
-/* Not a security boundary — the code is that. It stops made-up addresses
- * filling the directory or spending the day's email allowance. */
 export const NEWCOMERS_AN_HOUR = 20;
 
-/* SEATS_SIGN_IN_DOMAINS empty means anybody. A list narrows it; subdomains of
- * anything listed count. */
+
 export function mayJoin(env, email) {
   const at = String(email).lastIndexOf('@');
   if (at < 1) return false;
@@ -133,15 +112,10 @@ export function nameFrom(email) {
   return words.join(' ').slice(0, 60) || 'Somebody';
 }
 
-/* Returns the new person, or null to go on saying nothing.
- *
- * The insert does nothing if the address is already here, which is what keeps
- * barring and switched-off accounts standing. */
+
 export async function admit(sql, env, email) {
   const who = tidyEmail(email);
-  /* The last gate before a row exists. The sign-in route judges first and
-     says why; this one only has to say no, and it is the one that catches
-     anything reaching admit() by another road. */
+ 
   if (!judgeEmail(who).ok) return null;
   if (!mayJoin(env, who)) return null;
 
@@ -183,12 +157,7 @@ export async function issueCode(sql, personId, purpose = 'sign-in') {
   return code;
 }
 
-/* Step three: the code, and the pass if it is right.
- *
- * Returns { ok: true, token, person } or { ok: false, why }. 'why' is for the
- * screen, and says enough to be useful without saying whether the address was
- * one we know.
- */
+
 export async function redeemCode(sql, personId, code) {
   const [row] = await sql`
     select id, code_hash, attempts, expires_at, used_at
@@ -228,12 +197,7 @@ export async function startSession(sql, personId) {
   return { token };
 }
 
-/* Who is holding this pass? Null if it is unknown, finished or run out.
- *
- * The role comes from the people table every time, not from the pass. An Owner
- * who takes somebody's admin away at ten past three means it at ten past three,
- * not whenever that person next signs in.
- */
+
 export async function whoIs(sql, token) {
   if (!token) return null;
   const token_hash = await hashToken(token);
@@ -249,12 +213,11 @@ export async function whoIs(sql, token) {
   return row || null;
 }
 
-/* Signing out. 'everywhere' ends every pass this person holds, which is what
- * somebody wants when they have lost a phone. */
+
 export async function endSession(sql, token, everywhere = false) {
   const token_hash = await hashToken(token);
   if (!everywhere) {
-    // Leaves the device remembered, on purpose: otherwise tomorrow is a code.
+    
     await sql`
       update public.sessions set ended_at = now(), ended_reason = 'signed-out'
        where token_hash = ${token_hash} and ended_at is null`;
@@ -269,15 +232,7 @@ export async function endSession(sql, token, everywhere = false) {
   if (mine) await forgetDevices(sql, mine.person_id, 'signed-out-everywhere');
 }
 
-/* ------------------------------------------------------- remembering a device */
 
-/* A code the first time, and not again on the device that answered it.
- *
- * The DEVICE is remembered, never the address: a code is skipped because this
- * browser holds a token it earned, not because the Hub knows the address. A
- * known address must never be enough on its own — everybody's is public. */
-
-/* For the person to recognise. Never proof of anything. */
 export function looksLike(userAgent) {
   const ua = String(userAgent || '');
   const device = /iPhone/i.test(ua) ? 'an iPhone'
@@ -299,7 +254,7 @@ export function looksLike(userAgent) {
   return null;
 }
 
-/* Returns the token for the browser to keep; only its hash is stored. */
+
 export async function rememberDevice(sql, personId, userAgent) {
   const token = newToken();
   const token_hash = await hashToken(token);
@@ -310,8 +265,7 @@ export async function rememberDevice(sql, personId, userAgent) {
   return { remember: token };
 }
 
-/* Both halves matter: the token has to be live AND this person's, or a code
- * goes out as it did the first time. Using it rolls the six months on. */
+
 export async function deviceRemembered(sql, personId, token) {
   if (!token || !personId) return false;
   const token_hash = await hashToken(token);
@@ -331,7 +285,7 @@ export async function deviceRemembered(sql, personId, token) {
   return Boolean(row);
 }
 
-/* For a lost phone, and for an Owner saying no. */
+
 export async function forgetDevices(sql, personId, reason = 'signed-out-everywhere') {
   await sql`
     update public.remembered_devices
