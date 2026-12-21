@@ -1,30 +1,4 @@
--- Spurgeons Hub — a building to show somebody.
---
--- NOT a migration, and deliberately not in supabase/migrations/. A migration
--- is the shape of the church's database. This is a Wednesday that never
--- happened, and it has to be possible to sweep it away without leaving a
--- hole in the numbering.
---
--- Everything here is dated from today, so the demonstration is always this
--- week: rooms running now, rooms booked for tonight, one nobody turned up
--- to, a few weeks of history for the register, two requests waiting for an
--- answer, and a term booked in one go.
---
--- The people in it are names on bookings, not accounts. None of them can
--- sign in — signs_in is false and is_demo is false, so none of them walks in
--- the way demo@kharis.org does. The only account that signs in is the one
--- 0013 made.
---
--- The rooms have no photographs. The portal draws a floor plan for a room
--- that has none, which is honest: these are not real rooms and there is no
--- real picture of them. A room added properly, through the Rooms screen,
--- still needs one.
---
--- To take it all away again, run the last statement in this file on its own.
 
--- No psql meta-commands here. This file gets pasted into Supabase's SQL
--- Editor, which does not understand them, and it fails on the first line.
--- Stopping at the first error is handled by the begin/commit around it all.
 begin;
 
 -- ------------------------------------------------------------- departments
