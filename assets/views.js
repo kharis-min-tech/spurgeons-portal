@@ -366,8 +366,7 @@ function viewMine(){
 
   let html = '<div class="stack"><div class="band"><span class="eyebrow">' + esc(S.user.name) +
     ' · ' + ROLE_LABEL[S.user.role] + '</span><h1>My bookings</h1>' +
-    '<p class="muted">Today sits at the top. You see your own bookings only — what anybody else has ' +
-    'scanned is between them and the admins.</p>' +
+    '<p class="muted">Today sits at the top. You see your own bookings only.</p>' +
     '<div class="chiprow" style="margin-top:8px"><span class="chip">Grace period ' + S.graceMin +
     ' minutes</span><span class="chip">warning at ' + warnMinutes() + ' minutes left</span></div></div>';
 
@@ -893,8 +892,7 @@ function viewConfig(){
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Configurations</h1>' +
     '<p class="sub">How check-in works for the whole building. One setting, every room.</p></div>' +
     '<div class="card stack"><span class="eyebrow">When check-in opens</span>' +
-      '<p class="muted">How long before a booking starts somebody can scan the door. ' +
-      'Earlier than this, the room stays booked and the scan is refused.</p>' +
+      '<p class="muted">How long before a booking starts somebody can scan the door.</p>' +
       '<label class="field">Opens' +
         '<select id="f-early">' + opt(early, S.openEarlyMin, ' before the start') + '</select></label></div>' +
     '<div class="card stack"><span class="eyebrow">Grace period</span>' +
@@ -1198,13 +1196,16 @@ function calendarItemHTML(b, pub){
        reading their week with no idea the room has gone. Ruth, 21 December:
        "the room is deleted, no more a room, but its still there". */
     '<span class="cvr"><b>' + esc(roomName(b.room)) + '</b>' +
-    '<span class="cvw">' + esc(b.dept) + (b.repeat ? ' · weekly' : '') + '</span>' +
+    '<span class="cvw">' + esc(b.dept) + (b.repeat ? ' · weekly' : '') + '</span></span>' +
     /* Ruth, 21 December, at a chip that said "retired": "what does that even
        mean". It is the word the code uses for taking a room out, and no sort
        of word to read on a calendar. It says what happened instead. */
     (roomIsGone(b.room)
       ? '<span class="cvby">This room has been removed.</span>' : '') +
-    (made ? '<span class="cvby">' + esc(made) + '</span>' : '') + '</span>' +
+    /* Its own line in the corner, small. Beside the name it squeezed "Prayer
+       Meeting" down to "Prayer Meeti..." and wrapped itself over two lines.
+       Ruth, 21 December: "make this more smaller and at the corner". */
+    (made ? '<span class="cvby">' + esc(made) + '</span>' : '') +
   '</div>';
 }
 function calendarGridHTML(scope, pub, iso){
@@ -1311,11 +1312,8 @@ function viewCalendar(){
             : '') +
         '</div>'
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
-        '<p class="muted">Rooms you are given, and meetings somebody invites you to, show up here. ' +
-        'Somebody else\u2019s booking never does.</p>' +
         (ROOMS.length
-          ? '<button class="btn" data-nav="book">Request a room</button>'
-          : '<p class="muted">There are no rooms in the portal at the moment.</p>') + '</div>') +
+          ? '<button class="btn" data-nav="book">Request a room</button>' : '') + '</div>') +
     /* the sharing block is folded away until it is wanted \u2014 a page of bookings
        should be a page of bookings                                          */
     (S.showShare ? shareCalendarHTML() : '') +

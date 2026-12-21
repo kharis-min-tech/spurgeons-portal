@@ -2497,6 +2497,23 @@ ok('the foyer board refuses to go up with nothing on it, and says so',
    "just put 'made by you' ... admin and themselves should see their
    meeting". */
 
+/* Ruth, 21 December, pointing at four paragraphs in a row: "remove this".
+   Taken off rather than reworded. Each of these says it stays off.        */
+
+section('Lines Ruth has taken off');
+as('Joy Mensah', 'leader', 2);
+ok('My bookings does not explain whose scans are whose',
+   !/between them and the admins/.test(run("S.page='mine'; viewMine()")));
+ok('and an empty week does not explain what a week is for',
+   !/Rooms you are given/.test(run("S.calDay = null; S.page='calendar'; viewCalendar()")) &&
+   !/booking never does/.test(run("viewCalendar()")));
+as('Samuel Boateng', 'admin', 9);
+ok('Configurations does not explain what a refused scan does',
+   !/the room stays booked and the scan is refused/i.test(run("S.page='config'; viewConfig()")));
+ok('but the settings themselves are all still there',
+   /id="f-early"/.test(run("viewConfig()")) && /When check-in opens/.test(run("viewConfig()")));
+run("S.page = 'calendar'; true");
+
 section('Who made the meeting');
 const chipFor = (b, pub) => run("(function(){ var b = " + JSON.stringify(b) + ";" +
   " return calendarItemHTML(b, " + (pub ? 'true' : 'false') + "); })()");
@@ -2506,8 +2523,17 @@ const aMeeting = { id: 9001, on: TODAY, room: 'r2', from: 19 * 60, to: 21 * 60,
 as('Samuel Boateng', 'admin', 9);
 ok('the office is told who made it, by name',
    /made by Londics/.test(chipFor(aMeeting)), chipFor(aMeeting).slice(-130));
-ok('and it is said quietly, to one side',
-   /class="cvby">made by Londics/.test(chipFor(aMeeting)));
+/* Ruth, 21 December: "make this more smaller and at the corner". Beside the
+   name it was squeezing "Prayer Meeting" to "Prayer Meeti..." and wrapping
+   itself over two lines. */
+ok('and it is said small, in the corner, out of the room name\u2019s way',
+   /<\/span><span class="cvby">made by Londics<\/span>/.test(chipFor(aMeeting)) &&
+   !/class="cvr"[^]*?cvby[^]*?<\/span><\/span>/.test(chipFor(aMeeting)),
+   'it must not sit in the row the room and the meeting share');
+ok('the corner line is smaller than the meeting beside it',
+   /\.cev \.cvby\{[^}]*font-size:\.62rem/.test(CSS) &&
+   /\.cev \.cvby\{[^}]*text-align:right/.test(CSS) &&
+   /\.cev \.cvw\{font-size:\.8rem/.test(CSS));
 
 as('Esther Nwosu', 'member', 8);
 ok('somebody else is told nothing about who made it',
