@@ -1179,7 +1179,12 @@ function calendarItemHTML(b, pub){
   return '<div class="cev ' + tone + '">' +
     '<span class="cvt tnum">' + hhmm(b.from) + '–' + hhmm(b.to) +
       (say ? '<i>' + say + '</i>' : '') + '</span>' +
-    '<span class="cvr"><b>' + esc(roomName(b.room)) + '</b>' +
+    /* A room that has been retired keeps everything booked into it, so its
+       meetings stay on the calendar. Saying only the name leaves somebody
+       reading their week with no idea the room has gone. Ruth, 21 December:
+       "the room is deleted, no more a room, but its still there". */
+    '<span class="cvr"><b>' + esc(roomName(b.room)) +
+      (roomIsGone(b.room) ? ' <i class="cvgone">retired</i>' : '') + '</b>' +
     '<span class="cvw">' + esc(b.dept) + (b.repeat ? ' · weekly' : '') + '</span></span>' +
   '</div>';
 }

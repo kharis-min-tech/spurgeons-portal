@@ -220,12 +220,23 @@ export async function state(sql, request, who, env) {
                  coalesce(sum(how_many), 0)::int as people
             from public.prayer_signups where status = 'coming'`
       : null,
+
+    /* The rooms that are no longer in the building.
+     *
+     * Retiring one keeps everything booked into it, so those bookings are
+     * still on the calendar and in the register long after the room has gone
+     * from every list. The portal had no name for them and fell back to
+     * printing the slug: Ruth, 21 December, looking at a prayer meeting in a
+     * retired room, "r5". The name, and nothing else — a retired room is not
+     * a room anybody can book, and must never be mistaken for one.
+     */
+    sql`select slug, name from public.rooms where not active order by name`,
   ]);
 
   const answered = [];
   for (const q of queries) answered.push(q ? await q : []);
   const [rooms, departments, branches, bookings, requests, recurring, people,
-         prayer, prayerEver] = answered;
+         prayer, prayerEver, retired] = answered;
 
   return json({
     ok: true,
@@ -255,6 +266,9 @@ export async function state(sql, request, who, env) {
     me: { id: who.id, name: who.name, email: who.email, role: who.role },
     rooms: rooms.map(r => roomFor({ ...r,
       photos: (r.photo_keys || []).map(k => photoUrl(env, k)) })),
+    /* Names for rooms that have been retired, so the record can say what the
+       room was called. Not rooms: names. */
+    retiredRooms: retired.map(r => ({ id: r.slug, name: r.name })),
     departments: departments.map(d => d.name),
     branches: branches.map(b => ({ id: b.id, name: b.name })),
     bookings: bookings.map(b => bookingFor(b, who)),

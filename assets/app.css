@@ -107,6 +107,7 @@ a.btn,a.btn:hover{text-decoration:none}
 .pill.booked{color:var(--gone); border-color:rgba(204,41,54,.35); background:rgba(204,41,54,.1)}
 .pill.inuse{color:var(--gone); border-color:rgba(204,41,54,.35); background:rgba(204,41,54,.1)}
 .pill.flat{color:var(--muted); border-color:var(--line); background:var(--surface-2)}
+.cev .cvgone{font-style:normal; font-weight:450; font-size:.74rem; color:var(--muted); border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:4px}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
 .dot.free{background:var(--free); box-shadow:0 0 0 3px rgba(15,138,79,.17)}
 .dot.inuse{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.22)}

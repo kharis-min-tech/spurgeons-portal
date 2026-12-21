@@ -140,6 +140,35 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
         'a leader is not handed the church directory');
     });
 
+    /* Ruth, 21 December, looking at a prayer meeting in a room she had
+       retired: "r5". Retiring a room keeps everything booked into it, and
+       the portal had no name for the room any more, so it printed the slug
+       the door codes use. The names come through now — names, not rooms. */
+    await t.test('a retired room keeps its name, without becoming a room again', async () => {
+      await sql`update public.rooms set active = false where id = ${rooms.r5}`;
+      try {
+        const out = await (await ask('/state', owner)).json();
+        assert.ok(!out.rooms.some(r => r.id === 'r5'),
+          'nobody can book it, so it is not in the room list');
+        assert.deepEqual(out.retiredRooms.filter(r => r.id === 'r5'),
+          [{ id: 'r5', name: 'Room 5' }],
+          'but the record can still say what it was called');
+        assert.ok(out.bookings.some(b => b.room === 'r5'),
+          'and what was booked into it is still there, which is the promise');
+
+        const keys = Object.keys(out.retiredRooms[0]);
+        assert.deepEqual(keys.sort(), ['id', 'name'],
+          'a name and nothing else: it must not be mistaken for a bookable room');
+      } finally {
+        await sql`update public.rooms set active = true where id = ${rooms.r5}`;
+      }
+    });
+
+    await t.test('and with nothing retired, the list is simply empty', async () => {
+      const out = await (await ask('/state', owner)).json();
+      assert.deepEqual(out.retiredRooms, []);
+    });
+
     await t.test('the window can be asked for, and cannot be made silly', async () => {
       const narrow = await (await ask(`/state?from=${today}&to=${today}`, owner)).json();
       assert.equal(narrow.window.from, today);

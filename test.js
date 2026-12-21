@@ -2479,6 +2479,43 @@ ok('the foyer board refuses to go up with nothing on it, and says so',
    has gone, and every screen that draws one has to stand up without it.
    Before today they read the room's name straight off and would have thrown. */
 
+/* Ruth, 21 December, looking at a prayer meeting on her calendar in a room
+   she had retired: "r5". That is the room's short name, the one that goes in
+   door codes and links. The portal had no other name for it, because the API
+   only ever sent rooms still in the building, so every screen that named a
+   retired room printed the slug. */
+
+section('A retired room still has a name');
+as('Samuel Boateng', 'admin', 9);
+ok('the API sends names for the rooms it has retired',
+   /retiredRooms: retired\.map/.test(
+     fs.readFileSync(path.join(__dirname, 'api/src/routes_state.js'), 'utf8')));
+/* 'r9' is nobody's room here, which is the point: it stands for one the
+   office has taken out, so roomById cannot answer for it. */
+run("RETIRED_ROOMS = [{ id:'r9', name:'The Old Vestry' }]; true");
+ok('so a booking in one says The Old Vestry, not r9',
+   run("roomName('r9')") === 'The Old Vestry');
+ok('and a room nobody has ever heard of still says something',
+   run("roomName('nowhere')") === 'nowhere' && run("roomName('')") === 'No room');
+ok('a retired room is not a room anybody can book',
+   run("roomById('r9')") === undefined && run("String(roomIsGone('r9'))") === 'true');
+ok('and a room still in the building is not retired',
+   run("String(roomIsGone('main'))") === 'false');
+
+const weekWithGone = run("(function(){" +
+  "var keep = BOOKINGS[0].room; BOOKINGS[0].room = 'r9';" +
+  "var out = calendarItemHTML(BOOKINGS[0], false);" +
+  "BOOKINGS[0].room = keep; return out; })()");
+ok('the calendar names it properly',
+   /<b>The Old Vestry/.test(weekWithGone), weekWithGone.slice(0, 170));
+ok('and says it has been retired, so nobody turns up to it',
+   /retired<\/i>/.test(weekWithGone));
+ok('a room that is still there says no such thing',
+   !/retired<\/i>/.test(run("calendarItemHTML(BOOKINGS[0], false)")));
+run("RETIRED_ROOMS = []; true");
+ok('and with nothing retired, the slug is still the last resort, not a crash',
+   run("roomName('r9')") === 'r9');
+
 section('A booking whose room has been retired');
 as('Joy Mensah', 'leader', 2);
 const herDay = withNoRooms('viewMyRegister()');

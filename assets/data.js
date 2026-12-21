@@ -156,9 +156,19 @@ function numberId(row){
   return Number.isFinite(n) ? Object.assign({}, row, { id: n }) : row;
 }
 
+/* Rooms that have been retired, by name. Not rooms — names, so a booking
+   that outlived its room can still say what the room was called. Ruth,
+   21 December, looking at a prayer meeting in a retired room: it said "r5",
+   which is the room's short name for door codes and links, and no sort of
+   answer to somebody reading their calendar. */
+let RETIRED_ROOMS = [];
+const retiredRoomById = id => RETIRED_ROOMS.find(r => r.id === id);
+
 function roomName(id){
   const r = roomById(id);
   if (r) return r.name;
+  const gone = retiredRoomById(id);
+  if (gone) return gone.name;
   return id ? String(id) : 'No room';
 }
 
@@ -171,6 +181,8 @@ function roomOf(id){
   return roomById(id) ||
     { id, name: roomName(id), seats: 0, facilities: '', bookableBy: 'anyone', gone: true };
 }
+/* Whether a booking is in a room the building no longer has. */
+const roomIsGone = id => !roomById(id) && !!id;
 
 /* ---- bookings ------------------------------------------------------------
    status: pending | booked | in-use | released | cancelled
@@ -1400,6 +1412,7 @@ function takeBuilding(state){
   S.prayMaxMin = Number(state.settings.prayerMaxMin) || 24 * 60;
 
   ROOMS       = state.rooms || [];
+  RETIRED_ROOMS = state.retiredRooms || [];
   DEPARTMENTS = state.departments || [];
   BRANCHES    = state.branches || [];
   PEOPLE      = (state.people || []).map(numberId);
