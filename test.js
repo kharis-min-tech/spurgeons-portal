@@ -2495,6 +2495,77 @@ ok('and a room still in the building is itself, not a stand-in',
 
 
 
+/* ------------------------------------------------- adding a room, for real
+   Ruth, 21 December: "theres an error when i try and create a room", with
+   "Cannot read properties of null (reading 'value')" on the screen.
+
+   The form was read in two goes. The name and who may book it were taken
+   while the modal was up; the seats, the facilities and what the room is used
+   for were taken later, inside the call that sends the room — which runs
+   after closeModal() has emptied the modal. Those boxes were gone by then.
+
+   So the modal is emptied here, exactly as closeModal() empties it, and the
+   room still has to arrive whole.                                          */
+
+section('Adding a room');
+as('Samuel Boateng', 'admin', 9);
+const addedRoom = JSON.parse(run('(function(){\n' +
+  '  var gone = false;\n' +
+  '  var boxes = {\n' +
+  '    "n-name": { value: " Room 6 " }, "n-seats": { value: "24" },\n' +
+  '    "n-fac": { value: " screen, piano " }, "n-may": { value: "admins" },\n' +
+  '    "n-usedfor": { value: " Kids on Sunday " },\n' +
+  '    "n-photos": { files: [{ name: "room.jpg" }], focus: function(){} },\n' +
+  '    "n-photonote": { textContent: "" }\n' +
+  '  };\n' +
+  '  var realGet = document.getElementById;\n' +
+  '  document.getElementById = function(id){\n' +
+  '    if (String(id).indexOf("n-") === 0) return gone ? null : (boxes[id] || null);\n' +
+  '    return realGet.call(document, id);\n' +
+  '  };\n' +
+  /* the promise, driven by hand, so the checks stay a straight line */
+  '  var wAll = Promise.all, wShrink = shrinkPhoto, wClose = closeModal,\n' +
+  '      wThen = thenRefresh, wAdd = API.addRoom, wToast = toast;\n' +
+  '  var sent = null, said = "", threw = "";\n' +
+  '  Promise.all = function(a){ return { then: function(f){\n' +
+  '    try { f(a.map(function(x){ return x; })); } catch (e) { threw = e.message; }\n' +
+  '    return { catch: function(){ return null; } }; } }; };\n' +
+  '  shrinkPhoto = function(f){ return { small: f.name }; };\n' +
+  '  closeModal = function(){ gone = true; };\n' +
+  '  thenRefresh = function(work, msg){\n' +
+  '    try { work(); } catch (e) { threw = e.message; }\n' +
+  '    said = typeof msg === "function" ? msg(sent) : msg; return null; };\n' +
+  '  API.addRoom = function(r){ sent = r; return null; };\n' +
+  '  toast = function(m){ if (!said) said = m; };\n' +
+  '  try { saveNewRoom(); } catch (e) { threw = e.message; }\n' +
+  '  Promise.all = wAll; shrinkPhoto = wShrink; closeModal = wClose;\n' +
+  '  thenRefresh = wThen; API.addRoom = wAdd; toast = wToast;\n' +
+  '  document.getElementById = realGet;\n' +
+  '  return JSON.stringify({ sent: sent, said: said, threw: threw });\n' +
+  '})()'));
+
+ok('adding a room no longer falls over on a box that has gone',
+   addedRoom.threw === '', addedRoom.threw);
+ok('the room is actually sent',                 !!addedRoom.sent, addedRoom.said);
+ok('with its name, tidied',                     addedRoom.sent && addedRoom.sent.name === 'Room 6');
+ok('with the seats that were typed, not the fallback 10',
+   addedRoom.sent && addedRoom.sent.seats === 24,
+   addedRoom.sent ? 'seats: ' + addedRoom.sent.seats : '');
+ok('with the facilities that were typed',
+   addedRoom.sent && addedRoom.sent.facilities === 'screen, piano');
+ok('with what it is used for',
+   addedRoom.sent && addedRoom.sent.usedFor === 'Kids on Sunday');
+ok('with who may book it',                      addedRoom.sent && addedRoom.sent.may === 'admins');
+ok('with a short name made from the name',      addedRoom.sent && addedRoom.sent.id === 'room-6');
+ok('and its photographs',
+   addedRoom.sent && addedRoom.sent.photos && addedRoom.sent.photos.length === 1);
+ok('and the office is told it was added',       /Room 6 added/.test(addedRoom.said), addedRoom.said);
+
+/* The form is read once, in one place, which is what stops it happening
+   again: nothing downstream reaches back into the modal. */
+ok('nothing reads a box after the modal has been closed',
+   !/closeModal\(\);[\s\S]{0,400}\$\('n-/.test(APP_SRC));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

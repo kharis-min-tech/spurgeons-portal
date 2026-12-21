@@ -1322,6 +1322,59 @@ function addRoomModal(){
     '<div class="row"><button class="btn" id="btn-saveroom">Add it</button>' +
     '<button class="btn ghost" data-closemodal="1">Cancel</button></div>');
 }
+/* Adding a room.
+ *
+ * Ruth, 21 December: "theres an error when i try and create a room" —
+ * "Cannot read properties of null (reading 'value')". The form was read in
+ * two goes. The name and who may book it were taken while the modal was on
+ * screen; the seats, the facilities and what the room is used for were taken
+ * afterwards, inside the call that sends the room — and that runs after
+ * closeModal() has emptied the modal, so those boxes were no longer there to
+ * read. $('n-seats') was null and the room was never sent.
+ *
+ * So the form is read once, in full, before anything is closed or sent. What
+ * goes to the API is a plain object made here, not a set of boxes read later.
+ */
+function readNewRoomForm(){
+  return {
+    name:       ($('n-name').value || '').trim(),
+    seats:      +$('n-seats').value || 10,
+    facilities: ($('n-fac').value || '').trim(),
+    may:        $('n-may').value,
+    usedFor:    (($('n-usedfor') || {}).value || '').trim(),
+    files:      Array.prototype.slice.call(($('n-photos') || {}).files || []),
+  };
+}
+
+function saveNewRoom(){
+  const form = readNewRoomForm();
+  if (!form.name){ toast('Give the room a name.', 'bad'); return; }
+  if (!form.files.length){
+    toast('Add at least one photograph of the room.', 'bad');
+    if ($('n-photos')) $('n-photos').focus();
+    return;
+  }
+  /* A room needs a short name of its own — it goes in the door code and in
+     every link, so it is made from the name rather than a running number. */
+  const slug = form.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20)
+               || ('room-' + Date.now().toString(36).slice(-4));
+  /* The pictures are shrunk here rather than sent as they came off a phone:
+     four megabytes each would be four megabytes in the church's database, for
+     a picture nobody will ever look at closely. */
+  if ($('n-photonote')) $('n-photonote').textContent = 'Getting the photographs ready\u2026';
+  return Promise.all(form.files.slice(0, 6).map(f => shrinkPhoto(f)))
+    .then(photos => {
+      closeModal();
+      return thenRefresh(() => API.addRoom({
+        id: slug, name: form.name, seats: form.seats, facilities: form.facilities,
+        may: form.may, usedFor: form.usedFor, photos,
+      }), form.name + (form.may === 'admins'
+        ? ' added. Only the church office can book it.'
+        : ' added. Anybody can ask for it.'), 'good');
+    })
+    .catch(e => toast('That photograph ' + (e.message || 'could not be used') + '.', 'bad'));
+}
+
 /* ---------- calling off a booking ----------
    Nothing is ever deleted. A booking the office calls off is cancelled, and
    it stays in the record with who did it and why, because the church has to
@@ -2099,40 +2152,7 @@ document.addEventListener('click', e => {
     case 'btn-leavedoor': leaveDoorScreen(); break;
     case 'btn-addroom': addRoomModal(); break;
     case 'btn-savenewperson': saveNewPerson(); break;
-    case 'btn-saveroom': {
-      const name = ($('n-name').value || '').trim();
-      if (!name){ toast('Give the room a name.', 'bad'); return; }
-      const files = Array.prototype.slice.call(($('n-photos') || {}).files || []);
-      if (!files.length){
-        toast('Add at least one photograph of the room.', 'bad');
-        $('n-photos').focus();
-        return;
-      }
-      const mayKind = $('n-may').value;
-      /* A room needs a short name of its own — it goes in the door code and in
-         every link, so it is made from the name rather than a running number. */
-      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20)
-                   || ('room-' + Date.now().toString(36).slice(-4));
-      /* The pictures are shrunk here rather than sent as they came off a
-         phone: four megabytes each would be four megabytes in the church's
-         database, for a picture nobody will ever look at closely. */
-      $('n-photonote').textContent = 'Getting the photographs ready\u2026';
-      Promise.all(files.slice(0, 6).map(f => shrinkPhoto(f)))
-        .then(photos => {
-          closeModal();
-          return thenRefresh(() => API.addRoom({
-            id: slug, name, seats: +$('n-seats').value || 10,
-            facilities: ($('n-fac').value || '').trim(),
-            may: mayKind,
-            usedFor: (($('n-usedfor') || {}).value || '').trim(),
-            photos,
-          }), name + (mayKind === 'admins'
-            ? ' added. Only the church office can book it.'
-            : ' added. Anybody can ask for it.'), 'good');
-        })
-        .catch(e => toast('That photograph ' + (e.message || 'could not be used') + '.', 'bad'));
-      break;
-    }
+    case 'btn-saveroom': saveNewRoom(); break;
     case 'btn-export': exportRegister(); break;
   }
 });
