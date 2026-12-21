@@ -2318,8 +2318,10 @@ ok('red still means a room that is taken',
    empty ROOMS and put it straight back, so nothing after them is affected. */
 
 section('An admin may retire every room, down to the last one');
+/* The refusal itself, not the words "last room" — they turn up in comments
+   about why there is no longer a rule. */
 ok('nothing in the portal refuses the last room any more',
-   !/last room/i.test(APP_SRC) && !/ROOMS\.length === 1/.test(APP_SRC));
+   !/The portal needs one/.test(APP_SRC) && !/ROOMS\.length === 1/.test(APP_SRC));
 
 as('Samuel Boateng', 'admin', 9);
 const lastOne = run(
@@ -2376,29 +2378,64 @@ ok('five rooms are back after the empty checks',  run('ROOMS.length') === 5);
    all rooms." Not drawing without throwing is not enough: the pages have to
    be shut. */
 
-section('With no rooms, the pages that need one are shut');
+section('With no rooms, the pages that need one are shut, not hidden');
+/* These checks used to say the pages left the menu. Ruth, 21 December, after
+   seeing that: "it should still be seen, but cant be accessed and must have a
+   reason told to members not just dissapear without explanation." So they are
+   rewritten the other way round — still there, locked, and saying why. */
 const menuWithNoRooms = () => withNoRooms('navFor().map(n => n[0]).join(",")').split(',');
+const lockedWithNoRooms = () => withNoRooms(
+  'navFor().filter(n => lockedPage(n[0])).map(n => n[0]).join(",")').split(',').filter(Boolean);
 
 as('Esther Nwosu', 'member', 8);
 const memberMenu = menuWithNoRooms();
-ok('a member is not offered a room to request',  memberMenu.indexOf('book') < 0, memberMenu.join(' '));
-ok('nor anything to check into',                 memberMenu.indexOf('scan') < 0);
-ok('but the page that says there are none stays', memberMenu.indexOf('rooms') >= 0);
-ok('and her own day is still there',             memberMenu.indexOf('myday') >= 0);
-ok('so she is never left on a page that is gone',
-   memberMenu.indexOf(run('homePage()')) >= 0);
+const memberLocked = lockedWithNoRooms();
+ok('a member can still see where a room is requested',
+   memberMenu.indexOf('book') >= 0, memberMenu.join(' '));
+ok('and that it is shut',                        memberLocked.indexOf('book') >= 0);
+ok('checking in is still seen, and shut too',
+   memberMenu.indexOf('scan') >= 0 && memberLocked.indexOf('scan') >= 0);
+ok('the page that says there are none is not shut',
+   memberMenu.indexOf('rooms') >= 0 && memberLocked.indexOf('rooms') < 0);
+ok('nor is her own day',
+   memberMenu.indexOf('myday') >= 0 && memberLocked.indexOf('myday') < 0);
+ok('and she is never sent to a page that is shut',
+   !withNoRooms('String(lockedPage(homePage()))').match(/true/));
+
+ok('a member is told why, in words, not left guessing',
+   /There are no rooms to book\./.test(withNoRooms('lockedWhy("book")')) &&
+   /An admin puts the rooms back/.test(withNoRooms('lockedWhy("book")')),
+   withNoRooms('lockedWhy("book")'));
 
 as('Samuel Boateng', 'admin', 9);
-const officeMenu = menuWithNoRooms();
-ok('the office is not offered booking either',   officeMenu.indexOf('book') < 0, officeMenu.join(' '));
-ok('nor door codes for rooms that are gone',     officeMenu.indexOf('codes') < 0);
-ok('nor the foyer board',                        officeMenu.indexOf('foyer') < 0);
-ok('but Rooms stays, because it is the way back', officeMenu.indexOf('rooms') >= 0);
-ok('and the calendar stays, because what was booked is still booked',
-   officeMenu.indexOf('calendar') >= 0);
+const officeLocked = lockedWithNoRooms();
+ok('the office sees the same pages, shut',
+   ['book','scan','codes','foyer'].every(k => officeLocked.indexOf(k) >= 0), officeLocked.join(' '));
+ok('but Rooms is open, because it is the way back',
+   officeLocked.indexOf('rooms') < 0 && menuWithNoRooms().indexOf('rooms') >= 0);
+ok('and the calendar is open, because what was booked is still booked',
+   officeLocked.indexOf('calendar') < 0);
+ok('the office is told where to put a room back',
+   /Add one on the Rooms screen/.test(withNoRooms('lockedWhy("codes")')));
+ok('nothing is locked once a room exists',
+   run('navFor().filter(n => lockedPage(n[0])).length') === 0);
 
-ok('every one of them is offered again once a room exists',
-   ['book','scan','codes','foyer'].every(k => run('navFor()').some(n => n[0] === k)));
+section('A locked page says why when it is pressed');
+const lockedMenu = withNoRooms('navHTML(navFor(), 0)');
+ok('it is still in the menu, with a padlock on it',
+   /data-locked="book"/.test(lockedMenu) && /lockmark/.test(lockedMenu));
+ok('it is not something that navigates',
+   !/data-nav="book"/.test(lockedMenu) && !/data-nav="scan"/.test(lockedMenu));
+ok('a reader is told it is disabled',
+   /data-locked="book"[^>]*aria-disabled="true"/.test(lockedMenu));
+ok('and the reason is on it before it is even pressed',
+   /title="There are no rooms to book\./.test(lockedMenu));
+ok('pressing it says the reason out loud',
+   /There are no rooms to book\./.test(withNoRooms(
+     '(function(){ var t = "", w = toast; toast = m => { t = m; };' +
+     ' pressLocked("book"); toast = w; return t; })()')));
+ok('the open pages still navigate as they always did',
+   /data-nav="rooms"/.test(lockedMenu) && !/data-locked="rooms"/.test(lockedMenu));
 
 /* Reaching one anyway: a bookmark, a link in a message, or the last room
    going while somebody stands on the form. */
@@ -2408,21 +2445,20 @@ ok('the booking screen offers no room box at all',
    !/id="f-room"/.test(shutBook) && !/Type or pick a room/.test(shutBook), shutBook.slice(0, 100));
 ok('and no way to send a request for one',
    !/id="btn-book"/.test(shutBook) && !/send the request/i.test(shutBook));
-ok('it says there are no rooms instead',
-   /There are no rooms/.test(shutBook) && /An admin puts the rooms back/.test(shutBook));
+ok('it says there are no rooms, and why, in the same words as the menu',
+   /There are no rooms/.test(shutBook) && /There are no rooms to book\./.test(shutBook) &&
+   /An admin puts the rooms back/.test(shutBook));
 ok('asking for a room is shut the same way',
    !/id="a-room"/.test(withNoRooms('viewAsk()')) &&
-   /There are no rooms/.test(withNoRooms('viewAsk()')));
+   /There are no rooms to ask for\./.test(withNoRooms('viewAsk()')));
 ok('checking in is shut too',
-   /There are no rooms/.test(withNoRooms('viewScan()')) &&
+   /There are no rooms to check into\./.test(withNoRooms('viewScan()')) &&
    !/id="scan-code"/.test(withNoRooms('viewScan()')));
 as('Samuel Boateng', 'admin', 9);
 ok('and the door codes',
-   /There are no rooms/.test(withNoRooms('viewCodes()')) &&
+   /There are no rooms to show a door code for\./.test(withNoRooms('viewCodes()')) &&
    !/codegrid/.test(withNoRooms('viewCodes()')));
-ok('the office is told where to put a room back',
-   /Add one on the Rooms screen/.test(withNoRooms('viewCodes()')));
-ok('the foyer board refuses to go up with nothing on it',
+ok('the foyer board refuses to go up with nothing on it, and says so',
    /no rooms to put on the board/i.test(withNoRooms(
      '(function(){ var t = "", w = toast; toast = m => { t = m; };' +
      ' showFoyer(); toast = w; return t; })()')));

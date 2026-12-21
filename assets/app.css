@@ -251,6 +251,14 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .nav button[aria-current=page]::before{content:''; position:absolute; left:0; top:5px; bottom:5px;
   width:3px; border-radius:0 3px 3px 0; background:var(--brand)}
 .nav button[aria-current=page] svg{color:var(--accent-ink)}
+/* Ruth, 21 December: a page with no room behind it "should still be seen, but
+   cant be accessed". Greyed, padlocked, and still pressable so it can say why. */
+.nav button.locked{color:var(--dim); cursor:default}
+.nav button.locked svg{color:var(--dim)}
+.nav button.locked:hover{color:var(--muted); background:var(--line-soft)}
+.nav button.locked:hover svg{color:var(--muted)}
+.nav button.locked .lockmark{margin-left:auto; display:flex; align-items:center}
+.nav button.locked .lockmark svg{width:14px; height:14px}
 .nav .badge{margin-left:auto; font-size:.72rem; font-weight:500; background:var(--gone);
   color:#fff; border-radius:999px; min-width:19px; text-align:center; padding:2px 6px}
 .nav .badge.quiet{background:var(--line); color:var(--muted)}

@@ -61,7 +61,9 @@ const ICONS = {
      meaning of, and a flame and a stem survive being drawn this small. */
   pray:'M12 3c2.2 2.6 3.3 4.3 3.3 5.8a3.3 3.3 0 0 1-6.6 0C8.7 7.3 9.8 5.6 12 3zM12 12v4M8 21h8M9.5 16h5a1 1 0 0 1 1 1v4h-7v-4a1 1 0 0 1 1-1z',
   /* a list of people with a tick */
-  prayer:'M4 6h10M4 12h10M4 18h7M16.5 17.5l1.6 1.6 3.4-3.4'
+  prayer:'M4 6h10M4 12h10M4 18h7M16.5 17.5l1.6 1.6 3.4-3.4',
+  /* a padlock, for a page that is there but shut */
+  lock:'M8 11V7.5a4 4 0 0 1 8 0V11M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z'
 };
 const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="' + (ICONS[k] || ICONS.rooms) + '"/></svg>';
@@ -76,27 +78,46 @@ function homePage(){ return isAdmin() ? 'calendar' : 'myday'; }
 
 /* Ruth, 21 December, having retired every room: a member "shouldnt have the
    ability to even type or search for a room ... or even access these pages".
-   Booking, checking in, the door codes and the foyer board all need a room to
-   exist. With none, they leave the menu, and render() puts anybody standing
-   on one back on their own day. Rooms stays, because it is the page that says
-   there are none — and for an admin it is the way to add one back.      */
+   Booking, asking, checking in, the door codes and the foyer board all need a
+   room to exist.
+
+   They came out of the menu first, and that was wrong. Ruth, the same day:
+   "it should still be seen, but cant be accessed and must have a reason told
+   to members not just dissapear without explanation." So they stay where they
+   have always been, locked, and say why when they are pressed. Rooms is never
+   locked: it is the page that says there are none, and for an admin it is the
+   way to add one back.                                                      */
 const PAGES_NEEDING_A_ROOM = ['book', 'ask', 'scan', 'codes', 'foyer'];
+const LOCK_WHY = {
+  book: 'There are no rooms to book.',
+  ask:  'There are no rooms to ask for.',
+  scan: 'There are no rooms to check into.',
+  codes:'There are no rooms to show a door code for.',
+  foyer:'There are no rooms to put on the board.'
+};
 function navFor(){
-  const nav = NAVS[isAdmin() ? 'admin' : 'person'];
-  return ROOMS.length ? nav : nav.filter(([k]) => PAGES_NEEDING_A_ROOM.indexOf(k) < 0);
+  return NAVS[isAdmin() ? 'admin' : 'person'];
+}
+/* A page that is there, and shut. */
+function lockedPage(k){
+  return PAGES_NEEDING_A_ROOM.indexOf(k) >= 0 && !ROOMS.length;
+}
+/* Why it is shut, in a sentence, and what opens it again. Never a dead end. */
+function lockedWhy(k){
+  if (!lockedPage(k)) return '';
+  return (LOCK_WHY[k] || 'There are no rooms in the portal.') + ' ' +
+    (isAdmin() ? 'Add one on the Rooms screen and this opens again.'
+               : 'An admin puts the rooms back, and this opens again.');
 }
 
 /* And what one of those screens says if somebody reaches it anyway — a
-   bookmark, a link in a message, or the last room going while they stand on
-   it. No form, nothing to type a room into. */
-function noRoomsHTML(title){
+   bookmark, or a link in a message. No form, nothing to type a room into,
+   and the same reason the locked menu gives. */
+function noRoomsHTML(title, key){
   return '<div class="stack"><div class="band"><h1>' + esc(title) + '</h1></div>' +
     '<div class="card plain stack"><h2>There are no rooms</h2>' +
-    '<p class="muted">Every room has been taken out of the portal, so there is nothing to book, ' +
-    'nothing to check into and no door codes to show. ' +
-    (isAdmin() ? 'Add one on the Rooms screen and this comes back.'
-               : 'An admin puts the rooms back, and this comes back with them.') +
-    '</p></div></div>';
+    '<p class="muted">Every room has been taken out of the portal. ' +
+    esc(lockedWhy(key) || 'An admin puts them back.') + '</p></div></div>';
 }
 
 /* ---------- door codes ----------
@@ -404,7 +425,7 @@ function viewMine(){
 }
 
 function viewBook(){
-  if (!ROOMS.length) return noRoomsHTML((needsApproval() ? 'Request a room' : 'Book a room'));
+  if (!ROOMS.length) return noRoomsHTML((needsApproval() ? 'Request a room' : 'Book a room'), 'book');
   const f = S.form;
   const allowed = ROOMS.filter(r => mayBook(r, f.dept));
   const depts = S.user.depts && S.user.depts.length ? S.user.depts : ['Youth','Kids','Choir','Prayer','Alpha','Setup'];
@@ -547,7 +568,7 @@ function viewBook(){
 }
 
 function viewScan(){
-  if (!ROOMS.length) return noRoomsHTML('Check in');
+  if (!ROOMS.length) return noRoomsHTML('Check in', 'scan');
   const notice = checkInNotice();
   const target = notice && notice.kind === 'open' ? notice.b : null;
   const lost = notice && notice.kind === 'lost' ? notice.b : null;
@@ -798,7 +819,7 @@ function viewOneCode(){
 }
 
 function viewCodes(){
-  if (!ROOMS.length) return noRoomsHTML('Door codes');
+  if (!ROOMS.length) return noRoomsHTML('Door codes', 'codes');
   if (S.openCode) return viewOneCode();
   return '<div class="stack"><div class="dashhead"><div class="band"><h1>Door codes</h1>' +
     '<p class="muted">One code per room, on the screen by that door. A scan checks a booking in, ' +
@@ -1684,7 +1705,7 @@ function viewSchedule(){
    after it is filed against the person it went to.                           */
 /* ---------- a member asks for a room ---------- */
 function viewAsk(){
-  if (!ROOMS.length) return noRoomsHTML('Ask for a room');
+  if (!ROOMS.length) return noRoomsHTML('Ask for a room', 'ask');
   const f = S.ask;
   const room = roomById(f.room) || ROOMS[0] || null;
   let result = '';

@@ -112,6 +112,10 @@ function render(){
   if (!S.user) return;
   pruneRequests();                 // answered more than a fortnight ago: gone
   const nav = navFor();
+  /* Standing on a page whose last room has just gone: moved off it, and told
+     why. Silently landing somewhere else is the thing Ruth asked me not to
+     do — "not just dissapear without explanation". */
+  if (lockedPage(S.page)){ toast(lockedWhy(S.page), 'bad'); S.page = homePage(); }
   if (!nav.some(([k]) => k === S.page)) S.page = homePage();
 
   $('daychip').textContent = S.dayLabel + ' · ' + hhmm(S.now);
@@ -164,6 +168,12 @@ function render(){
  * a light travelling round it for a day; Ruth, 11 December: 'remove the
  * moving effect, i dont like it'. Being first in the list is the emphasis.
  */
+/* A locked page is pressable on purpose: the press is how the reason gets
+   told. It says why, and stays where it is. */
+function pressLocked(k){
+  toast(lockedWhy(k) || 'That is not open at the moment.', 'bad');
+}
+
 function navHTML(nav, pending){
   const groups = [];
   nav.forEach(([k, label, group]) => {
@@ -172,11 +182,18 @@ function navHTML(nav, pending){
   });
 
   return groups.map(g => {
-    const buttons = g.items.map(([k, label]) =>
-      '<button data-nav="' + k + '"' + (k === S.page ? ' aria-current="page"' : '') + '>' +
-      icon(k) + '<span>' + label + '</span>' +
-      (k === 'requests' && pending ? '<span class="badge">' + pending + '</span>' : '') +
-      '</button>').join('');
+    const buttons = g.items.map(([k, label]) => {
+      /* A page with no room behind it stays in the menu, greyed, with a
+         padlock on it. Pressing it says why rather than doing nothing. */
+      const shut = lockedPage(k);
+      return '<button data-' + (shut ? 'locked' : 'nav') + '="' + k + '"' +
+        (shut ? ' class="locked" aria-disabled="true" title="' + esc(lockedWhy(k)) + '"' : '') +
+        (k === S.page && !shut ? ' aria-current="page"' : '') + '>' +
+        icon(k) + '<span>' + label + '</span>' +
+        (shut ? '<span class="lockmark" aria-hidden="true">' + icon('lock') + '</span>' : '') +
+        (k === 'requests' && pending ? '<span class="badge">' + pending + '</span>' : '') +
+        '</button>';
+    }).join('');
     return (g.name ? '<span class="grp">' + esc(g.name) + '</span>' : '') + buttons;
   }).join('');
 }
@@ -1776,6 +1793,7 @@ document.addEventListener('click', e => {
   if (d.copycal){ copyCalendar(); return; }
   if (d.opencal){ showPublicCalendar(calendarScope()); return; }
   if (d.nav){ go(d.nav); return; }
+  if (d.locked){ pressLocked(d.locked); return; }
   // the whole day of a room is an admin's view of the building, nobody else's
   if (d.open){ if (!isAdmin()) return; S.openRoom = d.open; render(); return; }
   if (d.close){ S.openRoom = null; render(); return; }
