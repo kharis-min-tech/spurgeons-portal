@@ -1,31 +1,8 @@
-/* Take the demo accounts out of the Hub.
- *
- * Ruth, 16 December: "remove all demo accounts", and, asked what should
- * happen to the ones with history: delete the person and their bookings.
- *
- * It is not reversible, and it takes the register's record of those rooms
- * being used with it. The building's real people are untouched.
- *
- * The first go at this named public.person_departments, which is in the
- * migrations but not in the database. The whole thing is one transaction,
- * so nothing happened. Rather than guess which other tables have drifted,
- * every delete now checks the table is there and says so when it is not.
- *
- * Run it whole, then read the NOTICE lines underneath.
- */
+
 
 begin;
 
-/* ---------------------------------------------------------------- who goes */
 
-/* Two kinds, and they are not judged the same way.
- *
- * is_demo is the real thing. auth.js: `if (person.is_demo) return { method:
- * 'open' }` — an account marked demo signs in with no code at all. There is
- * no ambiguity about those, so they go whatever else is true of them.
- *
- * The fake domains are a guess, and a guess can be wrong about a real
- * person, so those are held to the guards below. */
 
 create temporary table going on commit drop as
   select id, name, email, role, is_demo,
