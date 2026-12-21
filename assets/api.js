@@ -199,8 +199,9 @@ const API = (function () {
     editDepartment: (id, d) => call('PATCH', '/departments/' + id, d),
     saveSettings: s => call('PATCH', '/settings', s),
     emails: limit => call('GET', '/emails?limit=' + (limit || 50)),
-    logs: (kind, room) => call('GET', '/logs?kind=' + encodeURIComponent(kind || 'all') +
-      (room ? '&room=' + encodeURIComponent(room) : '')),
+    logs: (kind, room, day) => call('GET', '/logs?kind=' + encodeURIComponent(kind || 'all') +
+      (room ? '&room=' + encodeURIComponent(room) : '') +
+      (day ? '&day=' + encodeURIComponent(day) : '')),
 
    
     shareCalendar: scope => call('POST', '/share/calendar', scope || {}),

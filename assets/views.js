@@ -946,6 +946,7 @@ function logChanges(changes){
 function viewLogs(){
   const kind = S.logKind || 'all';
   const room = S.logRoom || '';
+  const day = S.logDay || '';
   const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
   /* A freed room is one somebody else can have, so it is green, the same
      green as a free room everywhere else. Ruth, 21 December, pointing at
@@ -963,6 +964,22 @@ function viewLogs(){
         ROOMS.map(r => '<option value="' + esc(r.id) + '"' + (r.id === room ? ' selected' : '') + '>' +
           esc(r.name) + '</option>').join('') +
       '</select></label></div>' +
+
+    /* The calendar. Ruth, 21 December: "calendar needs to be added to logs."
+       The same month grid the register and the calendar use, so a day is
+       picked the one way everywhere. It picks the day a thing happened,
+       which is the date at the top of each entry. */
+    '<div class="card plain daypick">' +
+      '<span class="dpnow"><b>' + esc(day ? longDate(day) : 'Every day') + '</b>' +
+        '<span>' + (day ? 'one day of the record' : 'the newest 200 entries') + '</span></span>' +
+      '<span class="spacer"></span>' +
+      (day ? '<button class="btn ghost sm" data-logday="">Every day</button>' : '') +
+      '<button class="btn' + (S.pickOpen ? '' : ' ghost') + ' sm" data-pickopen="1" aria-expanded="' +
+        (S.pickOpen ? 'true' : 'false') + '">' + (S.pickOpen ? 'Close the calendar' : 'Pick a day') +
+      '</button>' +
+    '</div>' +
+    (S.pickOpen ? '<div class="card stack">' + datePickerHTML(day || TODAY_ISO) + '</div>' : '') +
+
     (LOGS.length
       ? '<div class="loglist">' + LOGS.map(e => {
           const did = LOG_WORDS[e.action] || e.action;
@@ -983,7 +1000,9 @@ function viewLogs(){
             (moved ? '<p class="dim">' + esc(moved) + '</p>' : '') +
           '</article>';
         }).join('') + '</div>'
-      : '<div class="card plain"><p class="muted">Nothing recorded for that yet.</p></div>') +
+      : '<div class="card plain"><p class="muted">' +
+        (day ? 'Nothing was recorded on ' + esc(longDate(day)) + '.'
+             : 'Nothing recorded for that yet.') + '</p></div>') +
     keepHowLongHTML() +
     '</div>';
 }

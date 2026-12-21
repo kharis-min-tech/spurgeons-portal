@@ -1267,7 +1267,7 @@ const bookingEmail = () => null;
 /* The building's record, newest first. The office's screen only. */
 async function refreshLogs(){
   try {
-    const out = await API.logs(S.logKind || 'all', S.logRoom || '');
+    const out = await API.logs(S.logKind || 'all', S.logRoom || '', S.logDay || '');
     LOGS = out.logs || [];
     return true;
   } catch (e) {

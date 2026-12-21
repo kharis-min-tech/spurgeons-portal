@@ -2574,6 +2574,56 @@ ok('nothing reads a box after the modal has been closed',
    should be a part of the logs too" — which is where somebody stands when
    they wonder. One card, on both screens, so they cannot drift apart.     */
 
+/* ------------------------------------------------- a calendar on the log
+   Ruth, 21 December: "calendar needs to be added to logs." The same month
+   grid the register and the week calendar use, so a day is picked the one
+   way everywhere in the Hub.                                              */
+
+section('Picking a day of the log');
+as('Samuel Boateng', 'admin', 9);
+const logsAnyDay = run("S.logDay = ''; S.pickOpen = false; S.page = 'logs'; viewLogs()");
+ok('the log offers a calendar',
+   /data-pickopen="1"/.test(logsAnyDay) && /Pick a day/.test(logsAnyDay));
+ok('and says it is showing every day until one is picked',
+   /Every day<\/b>/.test(logsAnyDay) && /the newest 200 entries/.test(logsAnyDay));
+ok('nothing is there to clear when nothing is picked',
+   !/data-logday=""/.test(logsAnyDay));
+
+const logsOpen = run("S.pickOpen = true; viewLogs()");
+ok('opening it draws the month, not a browser date box',
+   /class="picker"/.test(logsOpen) && /data-pickday="/.test(logsOpen) &&
+   !/type="date"/.test(logsOpen));
+ok('and the button then offers to close it',
+   /Close the calendar/.test(logsOpen));
+
+const logsOneDay = run("S.logDay = '2026-03-11'; S.pickOpen = false; viewLogs()");
+ok('a picked day is named in words, not as 2026-03-11',
+   /Wednesday 11 March<\/b>/.test(logsOneDay),
+   logsOneDay.slice(logsOneDay.indexOf('dpnow'), logsOneDay.indexOf('dpnow') + 90));
+ok('and a day in an earlier year carries its year, because the log looks back',
+   /11 March 2025<\/b>/.test(run("S.logDay = '2025-03-11'; viewLogs()")));
+run("S.logDay = '2026-03-11'");
+ok('and says it is one day of the record',
+   /one day of the record/.test(logsOneDay));
+ok('there is a way back to every day',
+   /data-logday=""/.test(logsOneDay) && /Every day<\/button>/.test(logsOneDay));
+
+run("LOGS = []");
+ok('a quiet day says which day was quiet, not just nothing',
+   /Nothing was recorded on Wednesday 11 March\./.test(run("viewLogs()")));
+run("S.logDay = ''");
+ok('and with no day picked it goes back to the old words',
+   /Nothing recorded for that yet\./.test(run("viewLogs()")));
+
+ok('the day is asked of the API, so it is not a filter on 200 rows',
+   /API\.logs\(S\.logKind \|\| 'all', S\.logRoom \|\| '', S\.logDay \|\| ''\)/.test(DATA_SRC) &&
+   /day \? '&day=' \+ encodeURIComponent\(day\)/.test(API_SRC));
+ok('picking a day on the log means that day, today included',
+   /S\.page === 'logs'/.test(APP_SRC) && /S\.logDay = d\.pickday/.test(APP_SRC));
+ok('the calendar closes behind you when you leave the log',
+   /p !== 'register' && p !== 'calendar' && p !== 'logs'/.test(APP_SRC));
+run("S.page = 'calendar'; S.pickOpen = false; true");
+
 section('How long things are kept, where the question gets asked');
 as('Samuel Boateng', 'admin', 9);
 run("S.openCode = null; S.openRoom = null; true");

@@ -116,6 +116,72 @@ test('the record of what the building did', { skip: skipWithoutPostgres }, async
       assert.equal((await rowFor(id)).now, 'freed');
     });
 
+    /* Ruth, 21 December: "calendar needs to be added to logs." One day of
+       the record, picked off a month grid. The day is the day the thing
+       happened, which is the date at the top of every entry — not the day
+       the booking was for, which can be months later. */
+    await t.test('one day of the record can be asked for on its own', async () => {
+      const [mine] = await sql`
+        insert into public.bookings
+          (room_id, department_id, booked_by, on_date, starts_at, ends_at, status)
+        values (${rooms.r5}, (select id from public.departments limit 1),
+                ${people.member}, ${isoDay()}, '09:00', '10:00', 'booked')
+        returning id`;
+      /* Two entries, one on each of two days, both about the same booking. */
+      await sql`insert into public.booking_events (booking_id, actor_id, action, actor_role, at)
+                values (${mine.id}, ${people.admin}, 'approved', 'admin',
+                        ${'2026-03-04 11:00+00'}::timestamptz)`;
+      await sql`insert into public.booking_events (booking_id, actor_id, action, actor_role, at)
+                values (${mine.id}, ${people.admin}, 'cancelled', 'admin',
+                        ${'2026-03-05 11:00+00'}::timestamptz)`;
+
+      const onThe4th = await read('GET', '/logs?day=2026-03-04', null, token.admin);
+      assert.equal(onThe4th.status, 200);
+      const actions = onThe4th.body.logs.filter(l => l.bookingId === mine.id).map(l => l.action);
+      assert.deepEqual(actions, ['approved'], 'only what happened that day');
+
+      const onThe5th = await read('GET', '/logs?day=2026-03-05', null, token.admin);
+      assert.deepEqual(
+        onThe5th.body.logs.filter(l => l.bookingId === mine.id).map(l => l.action),
+        ['cancelled']);
+
+      const quiet = await read('GET', '/logs?day=2026-03-06', null, token.admin);
+      assert.equal(quiet.body.logs.filter(l => l.bookingId === mine.id).length, 0,
+        'a day nothing happened on comes back empty, not full');
+
+      const everyDay = await read('GET', '/logs', null, token.admin);
+      assert.equal(everyDay.body.logs.filter(l => l.bookingId === mine.id).length, 2,
+        'and with no day asked for, both are there');
+    });
+
+    /* A moment just after midnight in summer belongs to the day England was
+       having, not the day UTC was having an hour earlier. */
+    await t.test('a day is the church’s day, not the clock in Greenwich', async () => {
+      const [b] = await sql`
+        insert into public.bookings
+          (room_id, department_id, booked_by, on_date, starts_at, ends_at, status)
+        values (${rooms.r5}, (select id from public.departments limit 1),
+                ${people.member}, ${isoDay()}, '11:00', '12:00', 'booked')
+        returning id`;
+      /* 23:30 UTC on 4 July is half past midnight on 5 July in London. */
+      await sql`insert into public.booking_events (booking_id, actor_id, action, actor_role, at)
+                values (${b.id}, ${people.admin}, 'approved', 'admin',
+                        ${'2026-07-04 23:30+00'}::timestamptz)`;
+      const july5 = await read('GET', '/logs?day=2026-07-05', null, token.admin);
+      assert.equal(july5.body.logs.filter(l => l.bookingId === b.id).length, 1,
+        'it happened on the 5th as far as the church is concerned');
+      const july4 = await read('GET', '/logs?day=2026-07-04', null, token.admin);
+      assert.equal(july4.body.logs.filter(l => l.bookingId === b.id).length, 0);
+    });
+
+    await t.test('and a day that is not a day is refused', async () => {
+      assert.equal((await read('GET', '/logs?day=yesterday', null, token.admin)).status, 400);
+      assert.equal((await read('GET', '/logs?day=2026-13-40', null, token.admin)).status, 400,
+        'shaped like a day, and not one');
+      assert.equal((await read('GET', '/logs?day=2026-02-30', null, token.admin)).status, 400,
+        'February has no 30th');
+    });
+
     await t.test('and the record is the office’s to read, nobody else’s', async () => {
       assert.equal((await read('GET', '/logs', null, token.leader)).status, 403);
       assert.equal((await read('GET', '/logs', null, token.member)).status, 403);

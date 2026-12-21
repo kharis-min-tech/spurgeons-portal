@@ -15,6 +15,7 @@ import { judgeEmail } from './email.js';
 import { isAdmin, roomFor, isoDay, minutesNow, minutesOf } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
 import { tellTheirRole, tellRemoved } from './notify.js';
+import { LONDON } from './clock.js';
 
 const isOwner = who => who?.role === 'owner';
 
@@ -542,6 +543,14 @@ function nowOf(r, today, clock) {
   if (r.status === 'booked' || r.status === 'pending') return 'booked';
   return r.status || '';
 }
+/* A day that exists. '2026-02-30' is shaped like one and is not one: the
+   round trip through a Date catches what the shape cannot. */
+function isRealDay(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const d = new Date(iso + 'T12:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+
 const nextDay = iso => {
   const d = new Date(iso + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + 1);
@@ -553,6 +562,18 @@ export async function logs(sql, request, who) {
   const url = new URL(request.url);
   const kind = url.searchParams.get('kind') || 'all';
   const room = String(url.searchParams.get('room') || '');
+  /* One day of the record. Ruth, 21 December: "calendar needs to be added to
+     logs." It is the day the thing happened, which is the date at the top of
+     every entry, not the day the booking was for — those are different when
+     somebody books a room in March for Easter.
+
+     Read in the church's own day. 'at' is a moment, and a moment just after
+     midnight in July belongs to the day England was having, not the day UTC
+     was having an hour earlier. */
+  const day = String(url.searchParams.get('day') || '');
+  /* The shape alone is not enough: 2026-13-40 is shaped like a day and is not
+     one, and handing it to the database is a 500 rather than an answer. */
+  if (day && !isRealDay(day)) return refuse('That is not a day.');
   const actions = LOG_ACTIONS[kind] || [
     ...LOG_ACTIONS['check-in'], ...LOG_ACTIONS.bookings,
   ];
@@ -572,6 +593,7 @@ export async function logs(sql, request, who) {
       left join public.departments d on d.id = b.department_id
      where e.action = any(${actions})
        and (${room === ''} or lower(r.slug) = lower(${room}))
+       and (${day === ''} or (e.at at time zone ${LONDON})::date = ${day || '2000-01-01'}::date)
      order by e.at desc, e.id desc
      limit 200`;
 

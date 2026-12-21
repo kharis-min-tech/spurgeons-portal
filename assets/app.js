@@ -4,6 +4,8 @@ S.page = 'calendar'; S.openRoom = null; S.bookResult = null; S.pendingEmail = nu
 S.openMail = null; S.openInvite = null; S.inviteBooking = null; S.roomsFilter = 'all'; S.askResult = null;
 S.pendingScan = null; S.openCode = null; S.showShare = false; S.pickOpen = false;
 S.photoRoom = null; S.photoAt = 0;
+/* The log's own filters: what kind, which room, and which day of it. */
+S.logKind = 'all'; S.logRoom = ''; S.logDay = '';
 
 const $ = id => document.getElementById(id);
 const screens = ['screen-signin','screen-app','screen-foyer','screen-door','screen-cal'];
@@ -301,7 +303,7 @@ function go(p){
     S.prayDay = null; S.prayOpen = null; S.prayResult = null; S.prayPick = false;
     S.praySpaces = '';
   }
-  if (p !== 'register' && p !== 'calendar') S.pickOpen = false;
+  if (p !== 'register' && p !== 'calendar' && p !== 'logs') S.pickOpen = false;
   render();
   $('view').focus({ preventScroll:true });
   window.scrollTo({ top:0, behavior:'instant' });
@@ -1927,9 +1929,19 @@ document.addEventListener('click', e => {
     reachDay(d.calday);
     render(); return;
   }
+  if (d.logday !== undefined){ S.logDay = d.logday || ''; refreshLogs().then(render); return; }
   if (d.pickday){
-    // the same month grid serves both pages; it lands wherever it was opened
+    // the same month grid serves all three pages; it lands wherever it was opened
     if (S.page === 'calendar') S.calDay = (d.pickday === TODAY_ISO) ? null : d.pickday;
+    /* The log is a record of what happened, so a day on it means that day and
+       nothing else — picking today is picking today, not clearing the filter.
+       Every day has its own button. */
+    else if (S.page === 'logs'){
+      S.logDay = d.pickday;
+      S.pickMonth = d.pickday.slice(0,7) + '-01';
+      refreshLogs().then(render);
+      return;
+    }
     else { S.regDay = (d.pickday === TODAY_ISO) ? null : d.pickday; S.reg.limit = PAGE; }
     // The portal is given a window of the building, not all of it. Asking for
     // a day outside that window fetches it rather than showing an empty day.
@@ -1940,7 +1952,8 @@ document.addEventListener('click', e => {
   if (d.pickmonth){ S.pickMonth = d.pickmonth; render(); return; }
   if (d.pickopen){
     S.pickOpen = !S.pickOpen;
-    S.pickMonth = ((S.page === 'calendar' ? S.calDay : S.regDay) || TODAY_ISO).slice(0,7) + '-01';
+    const on = S.page === 'calendar' ? S.calDay : S.page === 'logs' ? S.logDay : S.regDay;
+    S.pickMonth = (on || TODAY_ISO).slice(0,7) + '-01';
     render(); return;
   }
   if (d.photos){ openPhotos(d.photos); return; }
