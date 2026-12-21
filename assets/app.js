@@ -1413,18 +1413,24 @@ async function doDelete(ids){
   toast(n + ' booking' + (n === 1 ? '' : 's') + ' called off. The room is free for anybody now.', 'bad');
 }
 
-/* Taking a room out of the building. It is retired rather than deleted: a
-   room that has had a year of meetings in it cannot be removed without taking
-   that year's record with it, and the record is the point.                */
+/* Taking a room out of the building. Nothing is deleted: a room that has had
+   a year of meetings in it cannot be thrown away without taking that year's
+   record with it, and the record is the point.
+ *
+ * Every word of this on screen is "remove", because that is what the button
+ * on the Rooms screen says. It used to say Remove and then open a box asking
+ * about retiring it, and the calendar then marked those meetings "retired".
+ * Ruth, 21 December: "what does that even mean". One word, the plain one, all
+ * the way through.                                                        */
 function confirmRoomDelete(id){
   const r = roomById(id);
   if (!r) return;
-  if (!isAdmin()){ toast('Only an admin can retire a room.', 'bad'); return; }
+  if (!isAdmin()){ toast('Only an admin can remove a room.', 'bad'); return; }
  
   const today = BOOKINGS.filter(b => b.room === id && b.status !== 'released').length;
   const later = LATER.filter(b => b.room === id).length;
   const asked = REQUESTS.filter(q => q.room === id && q.status === 'processing').length;
-  openModal('<h2>Retire ' + esc(r.name) + '?</h2>' +
+  openModal('<h2>Remove ' + esc(r.name) + '?</h2>' +
     '<p class="muted">The room comes off every list and off the door codes, and nobody can book it ' +
     'again. What has already been booked into it stays exactly as it is. The room is not ' +
     'deleted, because deleting it would take the building\u2019s record with it.</p>' +
@@ -1434,7 +1440,7 @@ function confirmRoomDelete(id){
          asked ? asked + ' still waiting for an answer' : ''].filter(Boolean).join(', ') +
         '. Those still stand. Call them off first if they should not.</div>'
       : '<div class="note good">Nothing is booked into it.</div>') +
-    '<div class="row"><button class="btn danger" data-dodelroom="' + r.id + '">Retire ' + esc(r.name) + '</button>' +
+    '<div class="row"><button class="btn danger" data-dodelroom="' + r.id + '">Remove ' + esc(r.name) + '</button>' +
     '<button class="btn ghost" data-closemodal="1">Keep it</button></div>');
 }
 
@@ -1445,7 +1451,7 @@ function doRoomDelete(id){
   if (S.openCode === id) S.openCode = null;
   closeModal();
   return thenRefresh(() => API.editRoom(id, { active: false }),
-    r.name + ' retired. It is off every list, and nothing booked into it has been lost.', 'bad');
+    r.name + ' removed. It is off every list, and nothing booked into it has been lost.', 'bad');
 }
 
 /* ---------- export ----------

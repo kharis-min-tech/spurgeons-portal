@@ -2343,8 +2343,14 @@ const lastOne = run(
   'ROOMS = __keep; openModal = __wm; toast = __wt;' +
   'JSON.stringify({ modal: __m, said: __t })');
 const last = JSON.parse(lastOne);
-ok('with one room left, retiring it asks rather than refusing',
-   /Retire Main Hall\?/.test(last.modal), last.said ? 'said: ' + last.said : '');
+ok('with one room left, taking it out asks rather than refusing',
+   /Remove Main Hall\?/.test(last.modal), last.said ? 'said: ' + last.said : '');
+/* The button on the Rooms screen says Remove, and used to open a box about
+   retiring it. Ruth, 21 December: "what does that even mean". */
+ok('and it is asked in the word the button used',
+   !/retire/i.test(last.modal) &&
+   /data-delroom="main"[^<]*>Remove</.test(
+     run("S.openRoom = null; S.page = 'adminrooms'; viewAdminRooms()")));
 ok('and nothing is said about the portal needing a room',
    !/needs one/.test(last.modal) && !/needs one/.test(last.said));
 /* Ruth, 21 December: "remove dashes", quoting this paragraph back. The dash
@@ -2551,10 +2557,15 @@ const weekWithGone = run("(function(){" +
   "BOOKINGS[0].room = keep; return out; })()");
 ok('the calendar names it properly',
    /<b>The Old Vestry/.test(weekWithGone), weekWithGone.slice(0, 170));
-ok('and says it has been retired, so nobody turns up to it',
-   /retired<\/i>/.test(weekWithGone));
+/* It said "retired" first. Ruth, 21 December: "what does that even mean".
+   That is the word the code uses for taking a room out, and nobody reading a
+   calendar has any reason to know it. */
+ok('and says what happened, in words anybody reads',
+   /This room has been removed\./.test(weekWithGone));
+ok('without using the word the code uses for it',
+   !/retired/i.test(weekWithGone));
 ok('a room that is still there says no such thing',
-   !/retired<\/i>/.test(run("calendarItemHTML(BOOKINGS[0], false)")));
+   !/This room has been removed/.test(run("calendarItemHTML(BOOKINGS[0], false)")));
 run("RETIRED_ROOMS = []; true");
 ok('and with nothing retired, the slug is still the last resort, not a crash',
    run("roomName('r9')") === 'r9');

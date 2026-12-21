@@ -1197,9 +1197,13 @@ function calendarItemHTML(b, pub){
        meetings stay on the calendar. Saying only the name leaves somebody
        reading their week with no idea the room has gone. Ruth, 21 December:
        "the room is deleted, no more a room, but its still there". */
-    '<span class="cvr"><b>' + esc(roomName(b.room)) +
-      (roomIsGone(b.room) ? ' <i class="cvgone">retired</i>' : '') + '</b>' +
+    '<span class="cvr"><b>' + esc(roomName(b.room)) + '</b>' +
     '<span class="cvw">' + esc(b.dept) + (b.repeat ? ' · weekly' : '') + '</span>' +
+    /* Ruth, 21 December, at a chip that said "retired": "what does that even
+       mean". It is the word the code uses for taking a room out, and no sort
+       of word to read on a calendar. It says what happened instead. */
+    (roomIsGone(b.room)
+      ? '<span class="cvby">This room has been removed.</span>' : '') +
     (made ? '<span class="cvby">' + esc(made) + '</span>' : '') + '</span>' +
   '</div>';
 }
