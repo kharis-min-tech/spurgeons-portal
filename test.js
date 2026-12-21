@@ -2345,6 +2345,11 @@ ok('with one room left, retiring it asks rather than refusing',
    /Retire Main Hall\?/.test(last.modal), last.said ? 'said: ' + last.said : '');
 ok('and nothing is said about the portal needing a room',
    !/needs one/.test(last.modal) && !/needs one/.test(last.said));
+/* Ruth, 21 December: "remove dashes", quoting this paragraph back. The dash
+   stood where a full stop belonged. */
+ok('and what it says has no dash standing in for a full stop',
+   !/\u2014/.test(last.modal) &&
+   /stays exactly as it is\. The room is not deleted/.test(last.modal));
 
 section('And the portal stands up with no rooms in it');
 const withNoRooms = expr => run(

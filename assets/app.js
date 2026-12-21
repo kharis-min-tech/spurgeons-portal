@@ -1480,7 +1480,7 @@ function confirmRoomDelete(id){
   const asked = REQUESTS.filter(q => q.room === id && q.status === 'processing').length;
   openModal('<h2>Retire ' + esc(r.name) + '?</h2>' +
     '<p class="muted">The room comes off every list and off the door codes, and nobody can book it ' +
-    'again. What has already been booked into it stays exactly as it is \u2014 the room is not ' +
+    'again. What has already been booked into it stays exactly as it is. The room is not ' +
     'deleted, because deleting it would take the building\u2019s record with it.</p>' +
     (today + later + asked
       ? '<div class="note bad"><strong>It is not empty.</strong> ' +
