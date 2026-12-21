@@ -29,9 +29,7 @@ const API = (function () {
   const PASS = 'kharis-seats-pass';
   const onThisMachine = base === LOCAL;
 
-  /* The pass this browser is signed in with. Kept in memory as well, so a
-     browser that refuses storage still works for as long as the tab is open
-     — a nuisance between visits, never a lost booking. */
+ 
   let inMemory = null;
   function pass(value) {
     if (value !== undefined) {
@@ -45,18 +43,7 @@ const API = (function () {
   }
 
  
-  /* The devices this browser has already answered a code on, one per address.
-   *
-   * It used to be a single token, whoever signed in last. Which meant that
-   * anybody who signs in as more than one person on the same machine — the
-   * office testing what a member sees, most of all — threw away their own
-   * token every time they swapped, and was asked for a code again on the way
-   * back. The token belongs to a person as well as to a device, so it is
-   * kept against the address that earned it.
-   *
-   * The token is no use to anybody else: the API checks it is this person's
-   * and still live before it skips the code.
-   */
+ 
   const KNOWN = 'kharis-seats-known-devices';
   const KNOWN_OLD = 'kharis-seats-known-device';
 
@@ -88,7 +75,7 @@ const API = (function () {
     return value;
   }
 
-  // For a lost laptop: every address this browser had been trusted for.
+ 
   function forgetKnown() {
     knownMap = {};
     try { localStorage.removeItem(KNOWN); localStorage.removeItem(KNOWN_OLD); }
@@ -227,8 +214,6 @@ const API = (function () {
     printCard: slug => call('POST', '/rooms/' + slug + '/card', {}),
     stopCard: slug => call('DELETE', '/rooms/' + slug + '/card'),
 
-    /* Which building this page is actually talking to. Only ever asked on
-       localhost, where it is a real question. */
     where: () => ({ base, local: onThisMachine }),
   };
 })();
