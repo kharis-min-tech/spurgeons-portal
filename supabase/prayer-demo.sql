@@ -1,32 +1,4 @@
--- Spurgeons Hub — a week of prayer sign-ups to look at.
---
--- NOT a migration, and deliberately not in supabase/migrations/. A migration
--- is the shape of the church's database. This is seven sign-ups that never
--- happened, and it has to be possible to sweep them away without leaving a
--- hole in the numbering.
---
--- This is the prayer part of demo-data.sql on its own. That file is the whole
--- demonstration building — a hundred and ten bookings, requests, a term — and
--- putting all of that into the church's real database is a much bigger thing
--- than looking at the Prayer screen with something on it.
---
--- Everything is dated from today, so it is always this week: an early morning
--- with several coming, a lunch hour on her own, somebody's first time, a
--- midweek evening, one who put her name down and then could not come, and one
--- with nothing written in the prayer box — which is somebody's right, and the
--- screen has to look right when it is empty.
---
--- The people in it are names on sign-ups, not accounts. signs_in is false and
--- is_demo is false, so none of them can sign in and none of them walks in.
---
--- The rooms are matched by their short name if the church has them. Anything
--- it does not have comes out as 'wherever there is room', which is a real
--- answer rather than a broken one.
---
--- To take it away again, run the last statement in this file on its own.
 
--- No psql meta-commands here. This file gets pasted into Supabase's SQL
--- Editor, which does not understand them, and it fails on the first line.
 begin;
 
 insert into public.people (name, email, role, signs_in, is_demo) values
@@ -80,17 +52,3 @@ select count(*) as "prayer sign-ups",
        sum(how_many) filter (where status = 'coming') as "people coming"
   from public.prayer_signups;
 
-
--- ---------------------------------------------------------------------------
--- TO TAKE IT AWAY AGAIN, run this on its own:
---
---   begin;
---   delete from public.prayer_signups where person_id in
---     (select id from public.people where email like '%@demo.invalid');
---   delete from public.people where email like '%@demo.invalid'
---     and not exists (select 1 from public.bookings b where b.booked_by = people.id);
---   commit;
---
--- The second line leaves a demo person alone if the full demonstration data
--- is also loaded and has bookings against them — nothing here breaks that.
--- ---------------------------------------------------------------------------
