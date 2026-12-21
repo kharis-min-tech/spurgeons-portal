@@ -12,9 +12,9 @@
      shape of thing as a lilac button. Ruth, 21 December: "the other colours
      like green for example need to have the same style but in their own
      colour like green". */
-  --wash-free:#DCF5E7; --wash-free-far:#E0F3F4;
-  --wash-held:#FBEDD3; --wash-held-far:#FAF4E2;
-  --wash-gone:#FBDEE0; --wash-gone-far:#FAE6E2;
+  --wash-free:#D7FAE9; --wash-free-far:#DCF2F9;
+  --wash-held:#FCEFD5; --wash-held-far:#FAF5E1;
+  --wash-gone:#FCD9DC; --wash-gone-far:#FAE1E9;
   --paper:#FFFFFF; --surface:#FFFFFF; --surface-2:#F4F1F8; --surface-3:#EBE6F2;
   --line:#3D3ADF2E; --line-soft:#3D3ADF1A;
   --text:#1C1C1F; --text-soft:#3A3A40; --muted:#4A4A52; --dim:#73737E;
@@ -170,9 +170,9 @@ table{width:100%; border-collapse:collapse; font-size:.92rem}
 th{text-align:left; font-size:.78rem; letter-spacing:0; color:var(--muted);
   font-weight:500; padding:0 10px 7px; position:sticky; top:0; background:var(--surface); z-index:1}
 td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align:middle}
-.note{border-left:3px solid var(--brand);
+.note{border-left:4px solid var(--brand);
   background:linear-gradient(90deg,var(--wash),var(--wash-far)); padding:12px 16px;
-  border-radius:0 3px 3px 0; font-size:.88rem; color:var(--muted)}
+  border-radius:6px; font-size:.88rem; color:var(--text-soft)}
 .note strong{color:var(--text)}
 .note.warn{border-left-color:var(--held);
   background:linear-gradient(90deg,var(--wash-held),var(--wash-held-far))}

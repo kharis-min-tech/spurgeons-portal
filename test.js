@@ -2194,9 +2194,27 @@ ok('the lines and the faint shadows moved with it',
 /* "the other colours like green for example need to have the same style but
    in their own colour like green" \u2014 pointing at a green note. */
 ok('every colour has a wash of its own',
-   /--wash-free:#DCF5E7; --wash-free-far:#E0F3F4/.test(CSS) &&
-   /--wash-held:#FBEDD3; --wash-held-far:#FAF4E2/.test(CSS) &&
-   /--wash-gone:#FBDEE0; --wash-gone-far:#FAE6E2/.test(CSS));
+   /--wash-free:#D7FAE9; --wash-free-far:#DCF2F9/.test(CSS) &&
+   /--wash-held:#FCEFD5; --wash-held-far:#FAF5E1/.test(CSS) &&
+   /--wash-gone:#FCD9DC; --wash-gone-far:#FAE1E9/.test(CSS));
+/* The first attempt was paler than the lilac it was meant to match \u2014 the
+   lilac carries about three quarters of the colour it can hold, the green
+   only half \u2014 so Ruth said of the lot of it: "its not". */
+ok('and carries as much colour as the lilac does',
+   [['--wash-free','#D7FAE9'],['--wash-held','#FCEFD5'],['--wash-gone','#FCD9DC']]
+     .every(([name, hex]) => {
+       const sat = h => {
+         const [r,g,b] = [1,3,5].map(i => parseInt(h.slice(i,i+2),16)/255);
+         const hi = Math.max(r,g,b), lo = Math.min(r,g,b), l = (hi+lo)/2;
+         return hi === lo ? 0 : (hi-lo)/(2-2*l);
+       };
+       return new RegExp(name + ':' + hex).test(CSS) && sat(hex) > 0.6;
+     }));
+ok('a note is rounded on all four corners, like the blocks in the picture',
+   /\.note\{[^}]*border-radius:6px/.test(CSS) &&
+   !/\.note\{[^}]*border-radius:0 /.test(CSS));
+ok('and its bar is the width of theirs',
+   /\.note\{border-left:4px solid var\(--brand\)/.test(CSS));
 ok('a green note wears the green one',
    /\.note\.good\{[^}]*linear-gradient\(90deg,var\(--wash-free\),var\(--wash-free-far\)\)/.test(CSS));
 ok('an amber one the amber, a red one the red',
