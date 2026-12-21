@@ -854,26 +854,21 @@ function viewCodes(){
 
 /* How long the church keeps things, on every screen the answer matters on.
  *
- * Ruth took the wording off this card on 12 December — "the heading says it"
- * — and on 21 December pointed at the two bare numbers: "this dosent really
- * have explanation." So it says what the numbers mean and what happens to
- * anything older, and the boxes say days.
+ * Asked when the logs are cleared out, Ruth said on 21 December "it should be
+ * a part of the logs too". A log line is not kept on its own clock: it goes
+ * when the booking or the request it is about goes, so these two numbers are
+ * the answer there as well. One card, used on both screens, so the two can
+ * never come to say different things. Only one of them is ever on screen at a
+ * time, so the boxes keep the names the save button already looks for.
  *
- * The same day, asked when the logs are cleared out, she said "it should be a
- * part of the logs too". A log line is not kept on its own clock: it goes when
- * the booking or the request it is about goes, so these two numbers are the
- * answer there as well. One card, used on both screens, so the two can never
- * come to say different things. Only one of them is ever on screen at a time,
- * so the boxes keep the names the save button already looks for. */
+ * The prose is gone, twice over. Ruth took it off on 12 December — "the
+ * heading says it" — and when it came back on 21 December she pointed at
+ * both paragraphs and said "remove this". The heading and the two labels are
+ * the card. Anything that needs saying about what these numbers do belongs in
+ * the are-you-sure box, which is where somebody is actually about to shorten
+ * them, and it already says that what goes cannot be brought back. */
 function keepHowLongHTML(){
   return '<div class="card stack"><span class="eyebrow">How long data is kept</span>' +
-    '<p class="muted">Anything older than this is deleted in the early morning clear-out, ' +
-    'and it cannot be brought back. An answered request is one you have already said yes or ' +
-    'no to. The register is the record of who turned up, and it is the furthest back a ' +
-    'download can reach.</p>' +
-    '<p class="muted">The log is kept to the same two numbers. A line in it goes when the ' +
-    'booking or the request it is about goes, so the register number is how far the log ' +
-    'reaches back.</p>' +
     '<div class="row">' +
       '<label class="field">An answered request, in days' +
         '<input id="f-keep-request" type="number" min="1" max="365" step="1" ' +

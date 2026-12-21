@@ -1326,18 +1326,27 @@ ok('and nothing starts it again',          !/btn-reset/.test(cfg) && !/btn-reset
 ok('how long data is kept, and no more',
    /How long data is kept/.test(cfg) &&
    !/conversation that led to a booking/.test(cfg));
-/* Ruth cleared this card's wording on 12 December and asked for it back on
-   21 December: "this dosent really have explanation." Two numbers, 14 and
-   400, with nothing saying days or what happens when something is older. */
-ok('but the two numbers say what they are',
+/* Ruth cleared this card's wording on 12 December — "the heading says it" —
+   and asked for it back on 21 December: "this dosent really have
+   explanation." Later the same day she pointed at both paragraphs of it and
+   said "remove this".
+
+   These three checks said the card explained itself in prose. They are
+   turned round rather than dropped, because the labels are now doing that
+   work and nothing should quietly put the paragraphs back: the heading, the
+   two labels and the days are the whole card. What happens when something is
+   older is said in the are-you-sure box, which is where somebody is standing
+   when it matters. */
+ok('the two numbers say what they are',
    /An answered request, in days/.test(cfg) && /The register, in days/.test(cfg));
-ok('and the card says what happens to anything older',
-   /deleted in the early morning clear-out/.test(cfg) &&
-   /cannot be brought back/.test(cfg));
-ok('it says what an answered request is',
-   /already said yes or no to/.test(cfg));
-ok('and that the register is also how far a download reaches',
-   /furthest back a download can reach/.test(cfg));
+ok('and the card is the heading and the boxes, with no prose on it',
+   !/deleted in the early morning clear-out/.test(cfg) &&
+   !/already said yes or no to/.test(cfg) &&
+   !/furthest back a download can reach/.test(cfg) &&
+   !/<p class="muted">[\s\S]{0,200}How long data is kept/.test(cfg));
+ok('what happens to anything older is still said where it is about to happen',
+   /Anything already older than that is deleted on the next nightly tidy/.test(APP_SRC) &&
+   /it cannot be brought back/.test(APP_SRC));
 ok('saving how long asks first',
    /btn-dokeep/.test(APP_SRC) && /Save how long things are kept\?/.test(APP_SRC));
 ok('and warns when the answer is shorter than it is now',
@@ -2638,10 +2647,14 @@ ok('it is the same card on both, not two that can drift apart',
    run('keepHowLongHTML()') === run('keepHowLongHTML()') &&
    codesCard.indexOf(run('keepHowLongHTML()')) >= 0 &&
    logsCard.indexOf(run('keepHowLongHTML()')) >= 0);
-ok('the log is told it runs on the same two numbers',
-   /A line in it goes when the booking or the request it is about goes/.test(logsCard));
-ok('and which of them says how far the log reaches back',
-   /the register number is how far the log reaches back/.test(logsCard));
+/* These two said the card spelled out, on the Logs screen, that a log line
+   goes with its booking. Ruth took that paragraph off with the other one the
+   same day: "remove this". What she asked for stands — the card is on the
+   Logs screen, which is the part that mattered — and it is the same card
+   there as on Door codes, which the check below still holds. */
+ok('and it carries no prose, there either',
+   !/A line in it goes when the booking/.test(logsCard) &&
+   !/deleted in the early morning clear-out/.test(logsCard));
 ok('both boxes are there, with the names the save button reads',
    /id="f-keep-request"/.test(logsCard) && /id="f-keep-register"/.test(logsCard) &&
    /id="btn-keep"/.test(logsCard));
