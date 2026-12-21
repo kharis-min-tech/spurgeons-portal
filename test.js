@@ -2510,8 +2510,13 @@ ok('and an empty week does not explain what a week is for',
 as('Samuel Boateng', 'admin', 9);
 ok('Configurations does not explain what a refused scan does',
    !/the room stays booked and the scan is refused/i.test(run("S.page='config'; viewConfig()")));
+ok('nor what happens when the grace period runs out',
+   !/the room is freed for someone else/i.test(run("viewConfig()")) &&
+   !/A late scan can still take it back/i.test(run("viewConfig()")));
 ok('but the settings themselves are all still there',
-   /id="f-early"/.test(run("viewConfig()")) && /When check-in opens/.test(run("viewConfig()")));
+   /id="f-early"/.test(run("viewConfig()")) && /When check-in opens/.test(run("viewConfig()")) &&
+   /id="f-grace"/.test(run("viewConfig()")) && /Grace period/.test(run("viewConfig()")) &&
+   /Freed after/.test(run("viewConfig()")));
 run("S.page = 'calendar'; true");
 
 section('Who made the meeting');

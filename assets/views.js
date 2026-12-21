@@ -896,9 +896,7 @@ function viewConfig(){
       '<label class="field">Opens' +
         '<select id="f-early">' + opt(early, S.openEarlyMin, ' before the start') + '</select></label></div>' +
     '<div class="card stack"><span class="eyebrow">Grace period</span>' +
-      '<p class="muted">The latest a booking will wait for somebody to arrive. ' +
-      'If nobody has checked in by then, the room is freed for someone else. ' +
-      'A late scan can still take it back if it is still free.</p>' +
+      '<p class="muted">The latest a booking will wait for somebody to arrive.</p>' +
       '<label class="field">Freed after' +
         '<select id="f-grace">' + opt(grace, S.graceMin, ' after the start') + '</select></label></div>' +
     '<button class="btn" id="btn-saveconfig" style="align-self:flex-start">Save</button></div>';
