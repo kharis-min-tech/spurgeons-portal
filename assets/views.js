@@ -797,12 +797,20 @@ function viewCodes(){
         [5,10,15,20,30].map(m => '<option value="' + m + '"' + (m === S.graceMin ? ' selected' : '') + '>' +
         m + ' minutes after the start</option>').join('') + '</select>' +
       '<span class="dim">applies to every room, and to the countdowns running now</span></div></div>' +
+    /* Ruth took the wording off this card on 12 December — "the heading says
+       it" — and on 21 December pointed at the two bare numbers: "this
+       dosent really have explanation." So it says what the numbers mean and
+       what happens to anything older, and the boxes say days. */
     '<div class="card stack"><span class="eyebrow">How long data is kept</span>' +
+      '<p class="muted">Anything older than this is deleted in the early morning clear-out, ' +
+      'and it cannot be brought back. An answered request is one you have already said yes or ' +
+      'no to. The register is the record of who turned up, and it is the furthest back a ' +
+      'download can reach.</p>' +
       '<div class="row">' +
-        '<label class="field">An answered request' +
+        '<label class="field">An answered request, in days' +
           '<input id="f-keep-request" type="number" min="1" max="365" step="1" ' +
           'value="' + (S.requestKeepDays || 14) + '"></label>' +
-        '<label class="field">The register' +
+        '<label class="field">The register, in days' +
           '<input id="f-keep-register" type="number" min="30" max="3650" step="1" ' +
           'value="' + (S.registerKeepDays || 400) + '"></label>' +
       '</div>' +

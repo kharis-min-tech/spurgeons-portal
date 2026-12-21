@@ -1335,8 +1335,19 @@ ok('the sample day card is gone',          !/sample day/i.test(cfg));
 ok('and nothing starts it again',          !/btn-reset/.test(cfg) && !/btn-reset/.test(APP_SRC));
 ok('how long data is kept, and no more',
    /How long data is kept/.test(cfg) &&
-   !/conversation that led to a booking/.test(cfg) &&
-   !/nightly tidy/.test(cfg));
+   !/conversation that led to a booking/.test(cfg));
+/* Ruth cleared this card's wording on 12 December and asked for it back on
+   21 December: "this dosent really have explanation." Two numbers, 14 and
+   400, with nothing saying days or what happens when something is older. */
+ok('but the two numbers say what they are',
+   /An answered request, in days/.test(cfg) && /The register, in days/.test(cfg));
+ok('and the card says what happens to anything older',
+   /deleted in the early morning clear-out/.test(cfg) &&
+   /cannot be brought back/.test(cfg));
+ok('it says what an answered request is',
+   /already said yes or no to/.test(cfg));
+ok('and that the register is also how far a download reaches',
+   /furthest back a download can reach/.test(cfg));
 ok('saving how long asks first',
    /btn-dokeep/.test(APP_SRC) && /Save how long things are kept\?/.test(APP_SRC));
 ok('and warns when the answer is shorter than it is now',
