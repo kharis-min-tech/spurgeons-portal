@@ -220,25 +220,4 @@ union all select 'terms', count(*) from public.recurring_bookings
 union all select 'prayer sign-ups', count(*) from public.prayer_signups;
 
 
--- ---------------------------------------------------------------------------
--- TO TAKE IT ALL AWAY AGAIN, run this on its own:
---
---   begin;
---   delete from public.bookings where booked_by in
---     (select id from public.people where email like '%@demo.invalid'
---                                      or email = 'demo@kharis.org');
---   delete from public.requests where requested_by in
---     (select id from public.people where email like '%@demo.invalid'
---                                      or email = 'demo@kharis.org');
---   delete from public.recurring_bookings where created_by in
---     (select id from public.people where email like '%@demo.invalid');
---   delete from public.prayer_signups where person_id in
---     (select id from public.people where email like '%@demo.invalid'
---                                      or email = 'demo@kharis.org');
---   delete from public.people where email like '%@demo.invalid';
---   delete from public.rooms where slug in ('main','r2','r4','hb','r5');
---   commit;
---
--- The demo account itself (demo@kharis.org) is left alone: it came from a
--- migration, not from here. Untick it on the People screen to shut it.
--- ---------------------------------------------------------------------------
+
