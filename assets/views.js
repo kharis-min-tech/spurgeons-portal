@@ -874,8 +874,7 @@ function viewLogs(){
   const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
   const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'booked' : 'flat';
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Logs</h1>' +
-    '<p class="sub">Who did what, and what the room was doing. For when something has to be traced back. ' +
-    'A missing item, a room that should have been empty, a check-in that did not match the booking.</p></div>' +
+    '<p class="sub">A record of who used each room and when, so you can look back if something goes wrong.</p></div>' +
     '<div class="logfilters">' +
       '<label class="field">Show<select id="f-logkind">' + kinds.map(([v, label]) =>
         '<option value="' + v + '"' + (v === kind ? ' selected' : '') + '>' + label + '</option>').join('') +
