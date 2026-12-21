@@ -71,6 +71,13 @@ export function bookingFor(row, who) {
     status: !mine && row.status === 'in-use' ? 'booked' : row.status,
     // Only the people entitled to it are told the name or the scan.
     by: mine ? row.booked_by_name : null,
+    /* Whether the person reading this is the one who made it. Their own
+       business, so it is told to everybody about their own bookings and to
+       nobody about anybody else's — it says nothing a viewer does not
+       already know. Worked out from the id rather than the name, because two
+       people called John Mensah are two people. Ruth, 21 December: "just put
+       'made by you'". */
+    byMe: row.booked_by === who.id,
     holder: mine ? (row.holder || null) : null,
     /* Who else is named on it. The same rule as the booker's name: the people
        on the booking, and the office. Everybody else is told the room is

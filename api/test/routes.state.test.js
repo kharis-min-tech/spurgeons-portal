@@ -140,6 +140,24 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
         'a leader is not handed the church directory');
     });
 
+    /* Ruth, 21 December: "just put 'made by you' ... admin and themselves
+       should see their meeting". The screen can only say that if the API
+       tells it whose booking it is, and it must be the id that says so: two
+       people called the same thing are two people. */
+    await t.test('a booking says whether it is the reader’s own', async () => {
+      const hers = await (await ask('/state', joy)).json();
+      const herBooking = hers.bookings.find(b => b.id === joys.id);
+      assert.equal(herBooking.byMe, true, 'she made it');
+
+      const office = await (await ask('/state', owner)).json();
+      assert.equal(office.bookings.find(b => b.id === joys.id).byMe, false,
+        'the office did not make it, however much else it may see');
+
+      const other = office.bookings.find(b => b.id !== joys.id && b.room === 'hb');
+      assert.equal(hers.bookings.find(b => b.id === other.id).byMe, false,
+        'and somebody else’s is not hers either');
+    });
+
     /* Ruth, 21 December, looking at a prayer meeting in a room she had
        retired: "r5". Retiring a room keeps everything booked into it, and
        the portal had no name for the room any more, so it printed the slug

@@ -2485,6 +2485,49 @@ ok('the foyer board refuses to go up with nothing on it, and says so',
    only ever sent rooms still in the building, so every screen that named a
    retired room printed the slug. */
 
+/* Ruth, 21 December, on a prayer meeting in her week: "we dont know who
+   created that meeting, it should be a side small sentence of who made the
+   meeting (admin should only see this)" — and of the person who made it,
+   "just put 'made by you' ... admin and themselves should see their
+   meeting". */
+
+section('Who made the meeting');
+const chipFor = (b, pub) => run("(function(){ var b = " + JSON.stringify(b) + ";" +
+  " return calendarItemHTML(b, " + (pub ? 'true' : 'false') + "); })()");
+const aMeeting = { id: 9001, on: TODAY, room: 'r2', from: 19 * 60, to: 21 * 60,
+                   dept: 'Prayer Meeting', status: 'booked', by: 'Londics', mine: true };
+
+as('Samuel Boateng', 'admin', 9);
+ok('the office is told who made it, by name',
+   /made by Londics/.test(chipFor(aMeeting)), chipFor(aMeeting).slice(-130));
+ok('and it is said quietly, to one side',
+   /class="cvby">made by Londics/.test(chipFor(aMeeting)));
+
+as('Esther Nwosu', 'member', 8);
+ok('somebody else is told nothing about who made it',
+   !/made by/.test(chipFor(aMeeting)), chipFor(aMeeting).slice(-130));
+ok('even where the API has let the name through',
+   !/Londics/.test(chipFor(aMeeting)));
+
+ok('but the person who made it is told it is theirs',
+   /made by you/.test(chipFor({ ...aMeeting, byMe: true })));
+ok('in those words, not their own name read back at them',
+   !/made by Esther/.test(chipFor({ ...aMeeting, byMe: true, by: 'Esther Nwosu' })));
+as('Samuel Boateng', 'admin', 9);
+ok('and the office sees its own the same way, not as a name',
+   /made by you/.test(chipFor({ ...aMeeting, byMe: true })) &&
+   !/made by Londics/.test(chipFor({ ...aMeeting, byMe: true })));
+
+ok('the shared link carries no name, because it has no reader to be',
+   !/made by/.test(chipFor({ ...aMeeting, byMe: true }, true)) &&
+   !/made by/.test(chipFor(aMeeting, true)));
+ok('and a meeting with nobody named on it says nothing at all',
+   !/made by/.test(chipFor({ ...aMeeting, by: null })));
+
+ok('whether it is yours is settled by the API, not by matching names',
+   /byMe: row\.booked_by === who\.id/.test(
+     fs.readFileSync(path.join(__dirname, 'api/src/shape.js'), 'utf8')));
+
 section('A retired room still has a name');
 as('Samuel Boateng', 'admin', 9);
 ok('the API sends names for the rooms it has retired',

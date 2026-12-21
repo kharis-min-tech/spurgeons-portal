@@ -1175,7 +1175,21 @@ function calendarItemHTML(b, pub){
             : b.status === 'released' ? 'released'
             : scan && b.status === 'in-use' ? 'in use'
             : scan && running ? 'not scanned' : '';
-  /* two lines, not four: the time, then the room and what it is for */
+  /* Who made it. Ruth, 21 December: "we dont know who created that meeting,
+     it should be a side small sentence of who made the meeting (admin should
+     only see this)" — and, of the person who made it, "just put 'made by
+     you' ... admin and themselves should see their meeting".
+
+     So the office sees a name on every meeting, and everybody else sees only
+     that their own is their own. Nobody is told who booked somebody else's
+     room, which is the rule the rest of the calendar keeps, and the shared
+     link carries no names at all: it has no reader to be. */
+  const made = pub ? ''
+             : b.byMe ? 'made by you'
+             : (isAdmin() && b.by) ? 'made by ' + b.by
+             : '';
+  /* two lines, or three with a name on it: the time, then the room and what
+     it is for, then who made it */
   return '<div class="cev ' + tone + '">' +
     '<span class="cvt tnum">' + hhmm(b.from) + '–' + hhmm(b.to) +
       (say ? '<i>' + say + '</i>' : '') + '</span>' +
@@ -1185,7 +1199,8 @@ function calendarItemHTML(b, pub){
        "the room is deleted, no more a room, but its still there". */
     '<span class="cvr"><b>' + esc(roomName(b.room)) +
       (roomIsGone(b.room) ? ' <i class="cvgone">retired</i>' : '') + '</b>' +
-    '<span class="cvw">' + esc(b.dept) + (b.repeat ? ' · weekly' : '') + '</span></span>' +
+    '<span class="cvw">' + esc(b.dept) + (b.repeat ? ' · weekly' : '') + '</span>' +
+    (made ? '<span class="cvby">' + esc(made) + '</span>' : '') + '</span>' +
   '</div>';
 }
 function calendarGridHTML(scope, pub, iso){
