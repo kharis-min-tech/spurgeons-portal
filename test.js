@@ -2158,15 +2158,57 @@ ok('the pointer deepens it',
    /\.btn:hover\{background:linear-gradient\(90deg,var\(--wash-on\),var\(--wash-far-on\)\)/.test(CSS));
 ok('nothing green is left on a button',
    !/--go:/.test(CSS) && !/var\(--go\)/.test(CSS) && !/#57C093/.test(CSS));
-/* A pale wash cannot say 'this one is picked' against a pale screen, so the
-   buttons that mark a choice keep the purple they always had. */
-ok('a day already picked is still purple',
-   /\.pday\.sel\{background:var\(--brand\)/.test(CSS) &&
-   /\.dayb\.sel \.dd\{background:var\(--brand\)/.test(CSS));
-ok('and so is a held weekday, and a chosen word in a row of words',
-   /\.weekdays button\[aria-pressed="true"\]\{background:var\(--brand\)/.test(CSS) &&
-   /\.seg button\[aria-pressed="true"\]\{background:var\(--brand\)/.test(CSS));
-ok('purple is still the church\'s colour elsewhere',
+/* I left the buttons that mark a choice purple, reasoning a pale wash could
+   not say 'this one is picked'. Ruth sent back the 'Just once' pill and the
+   day 21, both still solid purple: "still the same". So they are washed too,
+   and the accent round the edge is what says picked. */
+const washed = /background:linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/;
+const pickRule = n => (new RegExp(n + '\\{[^}]*\\}')).exec(CSS);
+for (const [what, sel] of [
+  ['a day already picked',        '\\.pday\\.sel'],
+  ['the day on a month strip',    '\\.dayb\\.sel \\.dd'],
+  ['a weekday held down',         '\\.weekdays button\\[aria-pressed="true"\\]'],
+  ['a chosen word in a row of words', '\\.seg button\\[aria-pressed="true"\\]'],
+]) {
+  const rule = pickRule(sel);
+  ok(what + ' is washed, not filled purple',
+     !!rule && washed.test(rule[0]) && !/background:var\(--brand\)/.test(rule[0]));
+  ok('and its words are ink, not white',
+     !!rule && /color:var\(--text\)/.test(rule[0]) && !/color:#fff/.test(rule[0]));
+}
+ok('the accent is what says picked',
+   /\.pday\.sel\{[^}]*border-color:var\(--brand\)/.test(CSS) &&
+   /\.seg button\[aria-pressed="true"\]\{[^}]*inset 0 0 0 1px rgba\(61,58,223/.test(CSS));
+
+/* Ruth picked the indigo off the bars down the side of the blocks in her
+   picture for the writing and the thin lines. */
+ok('the accent is that indigo',
+   /--brand:#3D3ADF/.test(CSS) && /--brand-lift:#524FE8/.test(CSS) &&
+   /--brand-deep:#2E2BB8/.test(CSS));
+ok('and the old purple is gone from the stylesheet, mixed shades too',
+   !/630ED4/i.test(CSS) && !/99,14,212/.test(CSS) && !/6F1FE0/i.test(CSS));
+ok('the lines and the faint shadows moved with it',
+   /--line:#3D3ADF2E/.test(CSS) && /--line-soft:#3D3ADF1A/.test(CSS) &&
+   /--shadow-lift:0 28px 60px #3d3adf29/.test(CSS));
+
+/* "the other colours like green for example need to have the same style but
+   in their own colour like green" \u2014 pointing at a green note. */
+ok('every colour has a wash of its own',
+   /--wash-free:#DCF5E7; --wash-free-far:#E0F3F4/.test(CSS) &&
+   /--wash-held:#FBEDD3; --wash-held-far:#FAF4E2/.test(CSS) &&
+   /--wash-gone:#FBDEE0; --wash-gone-far:#FAE6E2/.test(CSS));
+ok('a green note wears the green one',
+   /\.note\.good\{[^}]*linear-gradient\(90deg,var\(--wash-free\),var\(--wash-free-far\)\)/.test(CSS));
+ok('an amber one the amber, a red one the red',
+   /\.note\.warn\{[^}]*linear-gradient\(90deg,var\(--wash-held\),var\(--wash-held-far\)\)/.test(CSS) &&
+   /\.note\.bad\{[^}]*linear-gradient\(90deg,var\(--wash-gone\),var\(--wash-gone-far\)\)/.test(CSS));
+ok('and a plain note the lilac one',
+   /\.note\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS));
+ok('each keeps its own bar down the side',
+   /\.note\.good\{border-left-color:var\(--free\)/.test(CSS) &&
+   /\.note\.warn\{border-left-color:var\(--held\)/.test(CSS) &&
+   /\.note\.bad\{border-left-color:var\(--gone\)/.test(CSS));
+ok('the accent still runs along the top of a card and round an avatar',
    /\.card\.topline::before\{[^}]*background:var\(--brand\)/.test(CSS) &&
    /\.avatar\{[^}]*background:var\(--brand\)/.test(CSS));
 

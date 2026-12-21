@@ -1,19 +1,26 @@
 
 :root{
   color-scheme: light;
-  --brand:#630ED4; --brand-lift:#6F1FE0; --brand-deep:#4C08A8; --lilac:#B9A6E6;
+  --brand:#3D3ADF; --brand-lift:#524FE8; --brand-deep:#2E2BB8; --lilac:#B9A6E6;
   /* Ruth, 21 December: "any button this colour make it this colour." I read
      the green pill in her picture; she meant the soft wash on the blocks
      beside it — "i said this colour, not green". Sampled off the crop she
      sent: lilac on the left running to a pale blue on the right. */
   --wash:#ECD9FA; --wash-far:#E0E8FA;
   --wash-on:#E2C9F8; --wash-far-on:#CFDCF8;
+  /* and the same cut in the other colours, so a green note is the same
+     shape of thing as a lilac button. Ruth, 21 December: "the other colours
+     like green for example need to have the same style but in their own
+     colour like green". */
+  --wash-free:#DCF5E7; --wash-free-far:#E0F3F4;
+  --wash-held:#FBEDD3; --wash-held-far:#FAF4E2;
+  --wash-gone:#FBDEE0; --wash-gone-far:#FAE6E2;
   --paper:#FFFFFF; --surface:#FFFFFF; --surface-2:#F4F1F8; --surface-3:#EBE6F2;
-  --line:#630ED42E; --line-soft:#630ED41A;
+  --line:#3D3ADF2E; --line-soft:#3D3ADF1A;
   --text:#1C1C1F; --text-soft:#3A3A40; --muted:#4A4A52; --dim:#73737E;
   --free:#0F8A4F; --held:#D4920A; --gone:#CC2936;
   --dark:#0C0814; --dark-raised:#151021;
-  --shadow:0 18px 50px #280a501a; --shadow-lift:0 28px 60px #630ed429;
+  --shadow:0 18px 50px #280a501a; --shadow-lift:0 28px 60px #3d3adf29;
   /* density — compact by default, because a real building has hundreds of bookings */
   --fs:14px; --lh:1.55; --gap:11px; --cardpad:14px; --rowpad:9px; --cellpad:7px 10px;
   --shellpad:18px; --railgap:22px; --r:6px;
@@ -65,10 +72,10 @@ p{margin:0} a{color:var(--brand)}
 /* ---------- buttons, pills, fields ---------- */
 .btn{font:inherit; font-weight:500; font-size:.85rem; letter-spacing:0; cursor:pointer;
   background:linear-gradient(90deg,var(--wash),var(--wash-far)); color:var(--text);
-  border:1px solid rgba(99,14,212,.16); padding:9px 18px; border-radius:999px;
+  border:1px solid rgba(61,58,223,.16); padding:9px 18px; border-radius:999px;
   transition:background .18s, transform .18s, color .18s, border-color .18s}
 .btn:hover{background:linear-gradient(90deg,var(--wash-on),var(--wash-far-on));
-  border-color:rgba(99,14,212,.3); color:var(--text); transform:translateY(-1px)}
+  border-color:rgba(61,58,223,.3); color:var(--text); transform:translateY(-1px)}
 .btn.ghost{background:var(--surface); color:var(--text); border-color:var(--line)}
 .btn.ghost:hover{background:var(--surface-2); border-color:var(--brand); color:var(--brand)}
 .btn.danger{background:transparent; color:var(--gone); border-color:rgba(204,41,54,.45)}
@@ -98,7 +105,7 @@ a.btn,a.btn:hover{text-decoration:none}
 .pill.free{color:var(--free); border-color:rgba(15,138,79,.35); background:rgba(15,138,79,.1)}
 .pill.held{color:var(--held); border-color:rgba(212,146,10,.35); background:rgba(212,146,10,.1)}
 .pill.gone{color:var(--gone); border-color:rgba(204,41,54,.35); background:rgba(204,41,54,.1)}
-.pill.info{color:var(--brand); border-color:rgba(99,14,212,.3); background:rgba(99,14,212,.08)}
+.pill.info{color:var(--brand); border-color:rgba(61,58,223,.3); background:rgba(61,58,223,.08)}
 /* What a room is, in a colour. Ruth, 12 December:
    "purple anyone can use, amber waiting, red booked and in use now — booked
    and in use shouldnt be seperate."
@@ -130,7 +137,7 @@ a.btn,a.btn:hover{text-decoration:none}
 .dot.held{background:var(--held); box-shadow:0 0 0 3px rgba(212,146,10,.17)}
 /* Waiting on the calendar, which Ruth asked for in purple. The room tiles
    still say waiting in amber; see the note on .cev.wait. */
-.dot.waiting{background:var(--brand); box-shadow:0 0 0 3px rgba(99,14,212,.17)}
+.dot.waiting{background:var(--brand); box-shadow:0 0 0 3px rgba(61,58,223,.17)}
 .dot.gone{background:var(--gone); box-shadow:0 0 0 3px rgba(204,41,54,.17)}
 /* Absent is grey, not red. Ruth, 20 December, pointing at the greyed out
    days of a month: "this should be grey, like this." Nobody came, so there
@@ -155,7 +162,7 @@ input,select,textarea{font:inherit; font-size:.9rem; font-weight:500; color:var(
   background:var(--surface-2); border:1px solid var(--line); border-radius:3px; padding:10px 12px; width:100%;
   text-transform:none; letter-spacing:0; transition:border-color .2s, box-shadow .2s}
 input:focus,select:focus,textarea:focus{outline:0; border-color:var(--brand);
-  box-shadow:0 0 0 3px rgba(99,14,212,.1)}
+  box-shadow:0 0 0 3px rgba(61,58,223,.1)}
 input::placeholder{color:var(--dim)}
 input[type=checkbox]{width:auto}
 .grid-form{display:grid; grid-template-columns:repeat(auto-fit,minmax(142px,1fr)); gap:10px}
@@ -163,12 +170,16 @@ table{width:100%; border-collapse:collapse; font-size:.92rem}
 th{text-align:left; font-size:.78rem; letter-spacing:0; color:var(--muted);
   font-weight:500; padding:0 10px 7px; position:sticky; top:0; background:var(--surface); z-index:1}
 td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align:middle}
-.note{border-left:3px solid var(--brand); background:var(--surface-3); padding:12px 16px;
+.note{border-left:3px solid var(--brand);
+  background:linear-gradient(90deg,var(--wash),var(--wash-far)); padding:12px 16px;
   border-radius:0 3px 3px 0; font-size:.88rem; color:var(--muted)}
 .note strong{color:var(--text)}
-.note.warn{border-left-color:var(--held); background:rgba(212,146,10,.09)}
-.note.bad{border-left-color:var(--gone); background:rgba(204,41,54,.09)}
-.note.good{border-left-color:var(--free); background:rgba(15,138,79,.09)}
+.note.warn{border-left-color:var(--held);
+  background:linear-gradient(90deg,var(--wash-held),var(--wash-held-far))}
+.note.bad{border-left-color:var(--gone);
+  background:linear-gradient(90deg,var(--wash-gone),var(--wash-gone-far))}
+.note.good{border-left-color:var(--free);
+  background:linear-gradient(90deg,var(--wash-free),var(--wash-free-far))}
 
 /* ---------- the logo and wordmark, in the top bar ---------- */
 .brand{display:flex; align-items:center; gap:11px; min-width:0}
@@ -440,10 +451,11 @@ main{min-width:0}
 .pday.blank{pointer-events:none}
 .pday[disabled]{color:var(--dim); opacity:.45; cursor:not-allowed}
 .pday.today{border-color:var(--brand); font-weight:600}
-.pday.sel{background:var(--brand); border-color:var(--brand); color:#fff}
+.pday.sel{background:linear-gradient(90deg,var(--wash),var(--wash-far));
+  border-color:var(--brand); color:var(--text); font-weight:600}
 .pday.has::after{content:''; position:absolute; left:50%; bottom:5px; width:4px; height:4px; margin-left:-2px;
   border-radius:50%; background:var(--brand)}
-.pday.sel.has::after{background:#fff}
+.pday.sel.has::after{background:var(--brand)}
 /* A day the room cannot be had on. Greyed like the past, with a line
    through it so it reads as 'taken' rather than 'not loaded yet'. */
 .pday.taken{color:var(--dim); opacity:.5; text-decoration:line-through;
@@ -463,7 +475,8 @@ main{min-width:0}
 .pday.is-bad:hover:not([disabled]) {background:rgba(204,41,54,.24)}
 /* the day somebody has actually picked still reads as picked */
 .pday.sel, .pday.sel.is-good, .pday.sel.is-warn, .pday.sel.is-bad{
-  background:var(--brand); border-color:var(--brand); color:#fff}
+  background:linear-gradient(90deg,var(--wash),var(--wash-far));
+  border-color:var(--brand); color:var(--text); font-weight:600}
 
 /* the little words in the key under the grid */
 .key{padding:1px 6px; border-radius:5px; font-weight:600}
@@ -507,7 +520,7 @@ main{min-width:0}
    office': "purple." On the calendar nothing else is purple, so it is free
    to mean this; on the room tiles purple already means a room anybody can
    have, and those still say waiting in amber. */
-.cev.wait{box-shadow:inset 2px 0 0 var(--brand); background:rgba(99,14,212,.07)}
+.cev.wait{box-shadow:inset 2px 0 0 var(--brand); background:rgba(61,58,223,.07)}
 .cev.wait .cvt i{color:var(--brand)}
 /* Late kept the amber that waiting used to have. They shared one class
    until waiting went purple, which would have turned late purple too. */
@@ -601,8 +614,8 @@ main{min-width:0}
 .mark.held i{background:rgba(212,146,10,.22)}
 .mark.gone{color:var(--gone); border-color:rgba(204,41,54,.4); background:rgba(204,41,54,.09)}
 .mark.gone i{background:rgba(204,41,54,.22)}
-.mark.info{color:var(--brand); border-color:rgba(99,14,212,.32); background:rgba(99,14,212,.07)}
-.mark.info i{background:rgba(99,14,212,.16)}
+.mark.info{color:var(--brand); border-color:rgba(61,58,223,.32); background:rgba(61,58,223,.07)}
+.mark.info i{background:rgba(61,58,223,.16)}
 .mark.flat{color:var(--muted); border-color:var(--line); background:var(--surface-2)}
 .mark.flat i{background:var(--line)}
 
@@ -694,7 +707,8 @@ main{min-width:0}
   -webkit-tap-highlight-color:transparent}
 .weekdays button:hover{border-color:var(--brand)}
 .weekdays button:active{transform:scale(.96)}
-.weekdays button[aria-pressed="true"]{background:var(--brand); border-color:var(--brand); color:#fff}
+.weekdays button[aria-pressed="true"]{background:linear-gradient(90deg,var(--wash),var(--wash-far));
+  border-color:var(--brand); color:var(--text); font-weight:600}
 /* A narrow phone cannot give seven days 44px across as well, so they go two
    rows deep rather than shrinking out of reach. */
 @media (max-width:380px){
@@ -796,7 +810,8 @@ main{min-width:0}
 .dayb .dd{width:32px; height:32px; border-radius:50%; display:grid; place-items:center;
   font-family:var(--mono); font-size:.86rem; font-weight:600; border:1px solid transparent}
 .dayb.today .dd{border-color:var(--brand); color:var(--text)}
-.dayb.sel .dd{background:var(--brand); border-color:var(--brand); color:#fff}
+.dayb.sel .dd{background:linear-gradient(90deg,var(--wash),var(--wash-far));
+  border-color:var(--brand); color:var(--text); font-weight:600}
 .dayb.sel .dl{color:var(--brand)}
 
 .sesslist{display:flex; flex-direction:column; gap:9px}
@@ -821,7 +836,7 @@ main{min-width:0}
 .sess.free .sicon{background:rgba(15,138,79,.18); border-color:rgba(15,138,79,.5); color:var(--free)}
 .sess.held .sicon{background:rgba(212,146,10,.18); border-color:rgba(212,146,10,.5); color:var(--held)}
 .sess.gone .sicon{background:rgba(204,41,54,.18); border-color:rgba(204,41,54,.5); color:var(--gone)}
-.sess.flat .sicon{background:rgba(99,14,212,.2); border-color:var(--brand); color:var(--brand)}
+.sess.flat .sicon{background:rgba(61,58,223,.2); border-color:var(--brand); color:var(--brand)}
 .sess .slabel{font-size:.7rem; font-weight:600; color:var(--muted); white-space:nowrap}
 .sess .sact{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
 
@@ -836,7 +851,8 @@ main{min-width:0}
 .seg button{font:inherit; font-size:.82rem; font-weight:600; color:var(--muted); cursor:pointer;
   background:none; border:0; padding:6px 13px; border-radius:3px}
 .seg button:hover{color:var(--text)}
-.seg button[aria-pressed="true"]{background:var(--brand); color:#fff; border-radius:999px}
+.seg button[aria-pressed="true"]{background:linear-gradient(90deg,var(--wash),var(--wash-far));
+  color:var(--text); border-radius:999px; box-shadow:inset 0 0 0 1px rgba(61,58,223,.38)}
 button.availrow{width:100%; text-align:left; font:inherit; color:var(--text); border:0; cursor:pointer}
 .availrow .when{font-size:.82rem; font-weight:600; white-space:nowrap}
 .availrow .when.isfree{color:var(--free)}
