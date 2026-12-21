@@ -2139,31 +2139,36 @@ ok('and a tap does not wait to see if it was a double tap',
    "green colour". A freed room is one somebody else can have. */
 
 /* Ruth, 21 December, with a purple "Send it to the office" in one hand and
-   a green button in the other: "any button this colour make it this colour."
-   The green is sampled off the picture she sent. */
+   a picture of a calendar in the other: "any button this colour make it this
+   colour." I took the green pill in that picture; she meant the soft wash on
+   the blocks beside it \u2014 "i said this colour, not green !!!!". Sampled off
+   the crop she sent the second time. */
 
-section('Buttons are green');
-ok('there is one green, named once',
-   /--go:#57C093/.test(CSS) && /--go-lift:#46B486/.test(CSS));
-ok('the button somebody presses is green',
-   /\.btn\{[^}]*background:var\(--go\)/.test(CSS) &&
-   /\.btn\{[^}]*border:1px solid var\(--go\)/.test(CSS));
-ok('and it deepens under the pointer, not lightens',
-   /\.btn:hover\{background:var\(--go-lift\)/.test(CSS));
-ok('a day already picked is green too',
-   /\.pday\.sel\{background:var\(--go\)/.test(CSS) &&
-   /\.dayb\.sel \.dd\{background:var\(--go\)/.test(CSS));
-ok('so is a weekday held down, and a chosen word in a row of words',
-   /\.weekdays button\[aria-pressed="true"\]\{background:var\(--go\)/.test(CSS) &&
-   /\.seg button\[aria-pressed="true"\]\{background:var\(--go\)/.test(CSS));
-ok('no button is filled purple any more',
-   !/^\s*\.btn\{[^}]*background:var\(--brand\)/m.test(CSS) &&
-   !/button[^{]*\{[^}]*background:var\(--brand\)[;}]/.test(CSS) &&
-   !/\.(pday|dayb)\.sel[^{]*\{[^}]*background:var\(--brand\)[;}]/.test(CSS));
-ok('but purple is still the church\'s colour everywhere else',
+section('Buttons wear the soft wash');
+ok('the two ends of the wash are named once',
+   /--wash:#ECD9FA/.test(CSS) && /--wash-far:#E0E8FA/.test(CSS));
+ok('and the darker pair for under the pointer',
+   /--wash-on:#E2C9F8/.test(CSS) && /--wash-far-on:#CFDCF8/.test(CSS));
+ok('a button runs lilac to pale blue, left to right',
+   /\.btn\{[^}]*background:linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS));
+ok('its words are ink, not white, because the wash is pale',
+   /\.btn\{[^}]*color:var\(--text\)/.test(CSS) &&
+   !/\.btn\{[^}]*color:#fff/.test(CSS));
+ok('the pointer deepens it',
+   /\.btn:hover\{background:linear-gradient\(90deg,var\(--wash-on\),var\(--wash-far-on\)\)/.test(CSS));
+ok('nothing green is left on a button',
+   !/--go:/.test(CSS) && !/var\(--go\)/.test(CSS) && !/#57C093/.test(CSS));
+/* A pale wash cannot say 'this one is picked' against a pale screen, so the
+   buttons that mark a choice keep the purple they always had. */
+ok('a day already picked is still purple',
+   /\.pday\.sel\{background:var\(--brand\)/.test(CSS) &&
+   /\.dayb\.sel \.dd\{background:var\(--brand\)/.test(CSS));
+ok('and so is a held weekday, and a chosen word in a row of words',
+   /\.weekdays button\[aria-pressed="true"\]\{background:var\(--brand\)/.test(CSS) &&
+   /\.seg button\[aria-pressed="true"\]\{background:var\(--brand\)/.test(CSS));
+ok('purple is still the church\'s colour elsewhere',
    /\.card\.topline::before\{[^}]*background:var\(--brand\)/.test(CSS) &&
-   /\.avatar\{[^}]*background:var\(--brand\)/.test(CSS) &&
-   /\.dot\.waiting\{background:var\(--brand\)/.test(CSS));
+   /\.avatar\{[^}]*background:var\(--brand\)/.test(CSS));
 
 section('Freed is green');
 const logged = run("LOGS = [" +

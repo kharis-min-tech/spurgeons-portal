@@ -2,10 +2,12 @@
 :root{
   color-scheme: light;
   --brand:#630ED4; --brand-lift:#6F1FE0; --brand-deep:#4C08A8; --lilac:#B9A6E6;
-  /* Ruth, 21 December, holding a purple 'Send it to the office' next to a
-     green one: "any button this colour make it this colour". Sampled off
-     the picture she sent: #57C093, deepening on hover. */
-  --go:#57C093; --go-lift:#46B486;
+  /* Ruth, 21 December: "any button this colour make it this colour." I read
+     the green pill in her picture; she meant the soft wash on the blocks
+     beside it — "i said this colour, not green". Sampled off the crop she
+     sent: lilac on the left running to a pale blue on the right. */
+  --wash:#ECD9FA; --wash-far:#E0E8FA;
+  --wash-on:#E2C9F8; --wash-far-on:#CFDCF8;
   --paper:#FFFFFF; --surface:#FFFFFF; --surface-2:#F4F1F8; --surface-3:#EBE6F2;
   --line:#630ED42E; --line-soft:#630ED41A;
   --text:#1C1C1F; --text-soft:#3A3A40; --muted:#4A4A52; --dim:#73737E;
@@ -62,11 +64,13 @@ p{margin:0} a{color:var(--brand)}
 
 /* ---------- buttons, pills, fields ---------- */
 .btn{font:inherit; font-weight:500; font-size:.85rem; letter-spacing:0; cursor:pointer;
-  background:var(--go); color:#fff; border:1px solid var(--go); padding:9px 18px; border-radius:999px;
+  background:linear-gradient(90deg,var(--wash),var(--wash-far)); color:var(--text);
+  border:1px solid rgba(99,14,212,.16); padding:9px 18px; border-radius:999px;
   transition:background .18s, transform .18s, color .18s, border-color .18s}
-.btn:hover{background:var(--go-lift); border-color:var(--go-lift); color:#fff; transform:translateY(-1px)}
+.btn:hover{background:linear-gradient(90deg,var(--wash-on),var(--wash-far-on));
+  border-color:rgba(99,14,212,.3); color:var(--text); transform:translateY(-1px)}
 .btn.ghost{background:var(--surface); color:var(--text); border-color:var(--line)}
-.btn.ghost:hover{background:var(--surface-2); border-color:var(--go); color:var(--go-lift)}
+.btn.ghost:hover{background:var(--surface-2); border-color:var(--brand); color:var(--brand)}
 .btn.danger{background:transparent; color:var(--gone); border-color:rgba(204,41,54,.45)}
 .btn.danger:hover{background:rgba(204,41,54,.12)}
 .btn.good{background:transparent; color:var(--free); border-color:rgba(15,138,79,.45)}
@@ -436,7 +440,7 @@ main{min-width:0}
 .pday.blank{pointer-events:none}
 .pday[disabled]{color:var(--dim); opacity:.45; cursor:not-allowed}
 .pday.today{border-color:var(--brand); font-weight:600}
-.pday.sel{background:var(--go); border-color:var(--go); color:#fff}
+.pday.sel{background:var(--brand); border-color:var(--brand); color:#fff}
 .pday.has::after{content:''; position:absolute; left:50%; bottom:5px; width:4px; height:4px; margin-left:-2px;
   border-radius:50%; background:var(--brand)}
 .pday.sel.has::after{background:#fff}
@@ -459,7 +463,7 @@ main{min-width:0}
 .pday.is-bad:hover:not([disabled]) {background:rgba(204,41,54,.24)}
 /* the day somebody has actually picked still reads as picked */
 .pday.sel, .pday.sel.is-good, .pday.sel.is-warn, .pday.sel.is-bad{
-  background:var(--go); border-color:var(--go); color:#fff}
+  background:var(--brand); border-color:var(--brand); color:#fff}
 
 /* the little words in the key under the grid */
 .key{padding:1px 6px; border-radius:5px; font-weight:600}
@@ -690,7 +694,7 @@ main{min-width:0}
   -webkit-tap-highlight-color:transparent}
 .weekdays button:hover{border-color:var(--brand)}
 .weekdays button:active{transform:scale(.96)}
-.weekdays button[aria-pressed="true"]{background:var(--go); border-color:var(--go); color:#fff}
+.weekdays button[aria-pressed="true"]{background:var(--brand); border-color:var(--brand); color:#fff}
 /* A narrow phone cannot give seven days 44px across as well, so they go two
    rows deep rather than shrinking out of reach. */
 @media (max-width:380px){
@@ -792,7 +796,7 @@ main{min-width:0}
 .dayb .dd{width:32px; height:32px; border-radius:50%; display:grid; place-items:center;
   font-family:var(--mono); font-size:.86rem; font-weight:600; border:1px solid transparent}
 .dayb.today .dd{border-color:var(--brand); color:var(--text)}
-.dayb.sel .dd{background:var(--go); border-color:var(--go); color:#fff}
+.dayb.sel .dd{background:var(--brand); border-color:var(--brand); color:#fff}
 .dayb.sel .dl{color:var(--brand)}
 
 .sesslist{display:flex; flex-direction:column; gap:9px}
@@ -832,7 +836,7 @@ main{min-width:0}
 .seg button{font:inherit; font-size:.82rem; font-weight:600; color:var(--muted); cursor:pointer;
   background:none; border:0; padding:6px 13px; border-radius:3px}
 .seg button:hover{color:var(--text)}
-.seg button[aria-pressed="true"]{background:var(--go); color:#fff; border-radius:999px}
+.seg button[aria-pressed="true"]{background:var(--brand); color:#fff; border-radius:999px}
 button.availrow{width:100%; text-align:left; font:inherit; color:var(--text); border:0; cursor:pointer}
 .availrow .when{font-size:.82rem; font-weight:600; white-space:nowrap}
 .availrow .when.isfree{color:var(--free)}
