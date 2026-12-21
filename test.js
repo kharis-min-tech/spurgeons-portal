@@ -2135,6 +2135,27 @@ ok('and a tap does not wait to see if it was a double tap',
    greyed out days of a month: "this should be grey, like this." Nobody
    came, so there is nothing to raise an alarm about. */
 
+/* Ruth, 21 December, pointing at the grey 'freed' pill in the logs:
+   "green colour". A freed room is one somebody else can have. */
+
+section('Freed is green');
+const logged = run("LOGS = [" +
+  "{at:'2026-12-21T09:00:00Z', action:'released', standing:'freed', room:'Main Hall', who:'System'}," +
+  "{at:'2026-12-21T08:00:00Z', action:'checked-in', standing:'in use', room:'Room 4', who:'Ada'}," +
+  "{at:'2026-12-21T07:00:00Z', action:'booked', standing:'booked', room:'Room 2', who:'Ada'}" +
+  "]; S.page='logs'; viewLogs()");
+ok('a freed room gets the green pill',
+   /<span class="pill free">freed<\/span>/.test(logged));
+ok('and green is what free is everywhere else',
+   /\.pill\.free\{color:var\(--free\)/.test(CSS));
+ok('it is not the grey one any more',
+   !/<span class="pill flat">freed<\/span>/.test(logged));
+ok('a room in use is still red',
+   /<span class="pill inuse">in use<\/span>/.test(logged));
+ok('and a booked room too',
+   /<span class="pill booked">booked<\/span>/.test(logged));
+run('LOGS = []');
+
 section('Absent is grey');
 ok('the dot is grey',       /\.dot\.away\{background:var\(--dim\)/.test(CSS));
 ok('and so is the meeting it describes',

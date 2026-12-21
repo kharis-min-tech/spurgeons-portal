@@ -880,7 +880,11 @@ function viewLogs(){
   const kind = S.logKind || 'all';
   const room = S.logRoom || '';
   const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
-  const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'booked' : 'flat';
+  /* A freed room is one somebody else can have, so it is green, the same
+     green as a free room everywhere else. Ruth, 21 December, pointing at
+     the grey 'freed' pill: "green colour". */
+  const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'booked' :
+                    s === 'freed' ? 'free' : 'flat';
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Logs</h1>' +
     '<p class="sub">A record of who used each room and when, so you can look back if something goes wrong.</p></div>' +
     '<div class="logfilters">' +
