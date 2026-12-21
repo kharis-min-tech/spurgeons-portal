@@ -1,4 +1,4 @@
-/* Spurgeons Hub — router, actions, QR and the camera scanner. */
+
 
 S.page = 'calendar'; S.openRoom = null; S.bookResult = null; S.pendingEmail = null;
 S.openMail = null; S.openInvite = null; S.inviteBooking = null; S.roomsFilter = 'all'; S.askResult = null;
@@ -12,16 +12,7 @@ function show(which){
   window.scrollTo({ top:0, behavior:'instant' });
 }
 
-/* ---------- the check-in tick ----------
-   Two short notes, built in the browser rather than loaded, so it still works
-   in a church hall with no signal.
 
-   A browser will not let a page make a sound until somebody has touched it,
-   and it does not tell you it has refused — which is why nothing was heard on
-   a check-in. Two things fix it: the audio is opened on the first touch of the
-   page, whatever that touch was, and a scan waits for the sound card to be
-   running before it schedules the notes rather than firing them into a
-   suspended context, where they are simply dropped.                         */
 let audioCtx = null;
 function soundOn(){
   try { return localStorage.getItem('spurgeons-sound') !== 'off'; } catch (e){ return true; }
@@ -138,17 +129,6 @@ function render(){
   if (S.openRoom && !isAdmin()) S.openRoom = null;   // belt and braces
   const fn = (isAdmin() && S.page === 'rooms') ? viewAdminRooms : VIEWS[S.page];
 
-  /* A screen that will not build must not leave the last one on the glass.
-   *
-   * The menu is painted a few lines above this, so when a view threw, the Hub
-   * showed the new page highlighted in the menu and the old page underneath
-   * it — a press that did nothing, silently, with nothing in the console the
-   * person could see. Ruth, 12 December: "at times i click on sections like
-   * scheduled booking but it dosent take me there i either need to refresh my
-   * page or click multiple times."
-   *
-   * Whatever is wrong with one screen, the rest of the Hub still works, and
-   * the person is told rather than left pressing. */
   let html;
   try {
     // a room tapped anywhere opens its day, not just on the Rooms page
@@ -286,13 +266,7 @@ function go(p){
   if (p === 'logs') refreshLogs().then(render);
   if (p === 'book'){
     openOnAnHourThatIsLeft();
-    /* And again once the building has answered.
-     *
-     * S.now starts at 0 and is only the real time of day after the API has
-     * said so. On a fresh load the move above asked whether 19:00 had gone
-     * when it believed the time was midnight, decided it had not, and left
-     * the form sitting on a dead hour until the clock arrived and the
-     * warning with it. Ruth, 16 December, at 21:56: "bug." */
+   
     refreshBuilding(scheduleWindow()).then(() => {
       if (S.page !== 'book') return;
       openOnAnHourThatIsLeft();
@@ -316,14 +290,7 @@ function go(p){
   window.scrollTo({ top:0, behavior:'instant' });
 }
 
-/* ---------- the shared calendar ----------
-   The one link in the portal that works without an account. It is read only:
-   the page it opens has no nav, nothing that books a room and no way to check
-   one in.                                                                   */
-/* A phone camera opens the door square as a link. This is where it lands:
-   the room and the code are in the link, and everything else — is it their
-   booking, is the window open, has the code expired — is checked here, the
-   same way it is checked when the portal's own camera reads it.            */
+
 function openScanFromHash(){
   const hit = parseScanPayload(location.hash || '');
   if (!hit) return false;
@@ -344,12 +311,7 @@ function openScanFromHash(){
   return true;
 }
 
-/* A shared link, calendar or invite.
- *
- * The token is the whole of the permission and the API holds it: what the
- * link opens, what it shows and whether it still works are all decided there.
- * The portal used to work these tokens out for itself, which meant the link
- * was a formula anybody could run. Now it asks. */
+
 function openSharedFromHash(){
   const m = /^#shared-([0-9a-f]{32})$/.exec(location.hash || '');
   if (!m) return false;
@@ -363,9 +325,7 @@ async function openShared(token){
   try {
     const out = await API.get('/shared/' + token);
     if (out.kind === 'invite'){
-      /* The API answers an invite link with the booking, shaped the way the
-         screens read one: the room, the time, what it is for and who is
-         inviting you. Never who else accepted, never a scan. */
+      
       S.inviteBooking = { id: out.bookingId, room: out.roomId, when: out.on,
                           from: out.from, to: out.to, dept: out.dept,
                           by: out.from_whom, holder: out.holder, status: out.status,
@@ -514,30 +474,11 @@ async function scanConfirm(roomId, code, byAdmin){
   }
   const wasLate = S.now > b.from + S.graceMin;
 
-  /* The code goes to the API, which is the only thing that can tell whether
-     it is right: the secret it is made from lives in the Worker and nowhere
-     else. The portal used to check it here, against a code it worked out for
-     itself from a string printed in the page source — which is to say it
-     checked nothing.
-
-     Everything else is checked at both ends: whether the window is open,
-     whether this person is named on the booking, whether the office has
-     answered it. The portal says so before the round trip so the usual
-     refusals are instant, and the API is what actually decides. */
+  
   return sendCheckIn(b, room, code, byAdmin, wasLate, null);
 }
 
-/* The scan itself, and the one question that sometimes goes with it.
- *
- * Ruth, 11 December: "a notification will come up saying 'are you the one
- * that booked it or someone else', only when the system is unsure or when it
- * knows its not the same person."
- *
- * The API decides when that is, and refuses the scan until it has an answer —
- * so the question cannot be skipped by anybody calling the API directly, and
- * the screen does not have to guess. The booker scanning their own booking is
- * asked nothing at all.
- */
+
 async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
   const said = byAdmin
     ? 'Confirmed on their behalf. The entry records that you did it.'
@@ -550,14 +491,7 @@ async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
       code: code || '', byHand: byAdmin === true,
       ...(arrivedAs ? { arrivedAs } : {}),
     });
-    /* Here, and not when the code was typed.
-     *
-     * It used to sound the moment a scan was sent, which meant a refused
-     * code, a scan too early and the 'who is at the door' question all made
-     * the noise that says 'you are in' — and answering that question, or
-     * taking a released room back, made no noise at all. Ruth, 15 December:
-     * "sound is not working when one in checking in." The sound now means
-     * the one thing it ought to: the API has let them in. */
+   
     tick();
     await refreshBuilding();
     render();
@@ -574,13 +508,7 @@ async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
   }
 }
 
-/* Two answers, both of them true for somebody.
- *
- * The office books a room in its own name for a group leader, who arrives and
- * is both the right person and not the booker. And a guest who gets there
- * first is opening the room for somebody still on their way. The record has
- * to be able to tell those apart, so it asks rather than assuming.
- */
+
 function askWhoArrived(b, room, code, byAdmin, wasLate, asked){
   const whose = asked.heldFor || asked.bookedBy || 'somebody else';
   openModal('<h2>Who is at the door?</h2>' +
@@ -606,17 +534,7 @@ async function answerWhoArrived(arrivedAs){
   return sendCheckIn(b, room, a.code, a.byAdmin, a.wasLate, arrivedAs);
 }
 
-/* The office answering a booking that is waiting on it.
- *
- * This used to be two lines that set b.status = 'booked' on the array in
- * memory and said so in a toast. Nothing was sent anywhere. The office
- * approved a room, saw 'Room 2 approved for Youth', and the next refresh
- * brought it back still waiting — and the person who asked was never told,
- * because no email can be sent by a browser changing its own mind.
- *
- * Ruth found it on 12 December, from the other end: she could not see what
- * was waiting, and what she answered did not stay answered.
- */
+
 function answerBooking(id, decision){
   const b = allKnownBookings().find(x => x.id === id);
   if (!b) return;
@@ -632,15 +550,7 @@ function answerBooking(id, decision){
     decision === 'approve' ? 'good' : 'bad');
 }
 
-/* ---------- people ----------
- *
- * The screen that was missing until 14 December. API.addPerson and
- * API.editPerson had been in api.js from the beginning with nothing calling
- * them, so there was no way in the whole Hub to make somebody an admin, or
- * to stop somebody signing in.
- *
- * Who may do what is the API's rule and it enforces it; these only ask.
- */
+
 function savePerson(id){
   const p = PEOPLE.find(x => x.id === id);
   if (!p) return;
@@ -663,8 +573,7 @@ function savePerson(id){
     'good');
 }
 
-/* Taking somebody out of the Hub. Asked first, because it cannot be undone
-   and because the person is emailed when it happens. */
+
 function confirmRemovePerson(id){
   const p = PEOPLE.find(x => x.id === id);
   if (!p) return;
@@ -799,12 +708,7 @@ async function tryBook(){
   const on = dayFromForm(f.day);
   if (!on){ S.bookResult = 'badtime'; render(); return; }
 
-  // Said here so the answer is instant for the usual case. The API checks it
-  // again, and the database refuses it outright, so this is a courtesy and
-  // never the thing that actually keeps two groups out of one room.
-  /* A weekly booking is the same form with the tick on, so it is answered
-     here rather than on a screen of its own. Ruth, 15 December: "put book a
-     room and schedule booking all together and not seperate." */
+
   if (f.repeat){
     const weeks = +(($('f-weeks') || {}).value || 4);
     return thenRefresh(
@@ -909,17 +813,7 @@ async function sendAsk(){
   }
 }
 
-/* ---------- coming in to pray ----------
- *
- * One person praying is never a clash with another: two people in the same
- * room at the same hour is the point of the thing.
- *
- * The room is another matter. Ruth, 11 December: "people shouldn't come if the
- * rooms are in use, so the system should work together and not separate." So a
- * room with a church meeting in it is refused, and a room with no space left
- * is refused, and the API is what refuses them — this screen only says so
- * early, while somebody is still filling the form in.
- */
+
 function readPray(){
   const from = toMin($('pr-from').value);
   /* Moving the start moves what a finish can be. Without this, somebody who
@@ -971,9 +865,7 @@ async function sendPray(){
        worse than no confirmation at all. */
     S.prayPost = out && out.emailed ? 'sent'
                : (out && out.emailProblem) || 'not sent';
-    /* Ruth: "every time a person books 'room 2' the system should say for
-       example 2 more spaces left." Worked out by the API, counting this one,
-       so it is what the next person will actually find. */
+   
     S.praySpaces = (out && out.spaces && out.spaces.words) || '';
     await refreshBuilding();
     // The day and the time stay — somebody putting down two hours in a week
@@ -1011,21 +903,7 @@ async function rulePrayer(id, decision){
     decision === 'approve' ? 'good' : '');
 }
 
-/* What the office is told once it has answered.
- *
- * Ruth, 11 December: "when i rejected it from the admins section it said on
- * the screen something like 'you rejected your booking', but that's a big
- * error and not true."
- *
- * It read 'Daniel Okoro told no, with your reason', which says the wrong
- * thing twice over: it reads as Daniel doing the telling, and with no verb to
- * hang it on a reader supplies their own. Worse, when the office answered a
- * booking it had put down itself, the only name in the sentence was the
- * reader's own — and 'rejected your booking' is exactly what that looks like.
- *
- * On its own, and not buried in the call, because wording is what went wrong
- * and wording is what the checks have to be able to read.
- */
+
 function prayerAnswerSaid(s, decision){
   /* A toast is set as text rather than as HTML, so the name goes in as it is
      — escaping it here would put &#039; on the screen. */
@@ -1044,9 +922,7 @@ async function stopPraying(id){
   const s = PRAYER.find(x => x.id === id);
   const own = !!s && s.yours === true;
 
-  /* The office taking somebody else off has to say why: they will have got
-     up at five for it, and they are emailed what is written here. The box is
-     the one already open on the row, so there is nothing extra to find. */
+
   if (isAdmin() && !own){
     const box = $('pr-note-' + id);
     const reason = box ? (box.value || '').trim() : '';
@@ -1472,9 +1348,7 @@ function confirmRoomDelete(id){
   const r = roomById(id);
   if (!r) return;
   if (!isAdmin()){ toast('Only an admin can retire a room.', 'bad'); return; }
-  /* Ruth, 21 December: an admin may retire every room. The portal used to
-     keep the last one back, which left a room in the building that nobody
-     could take out. An empty building is a state the screens handle. */
+ 
   const today = BOOKINGS.filter(b => b.room === id && b.status !== 'released').length;
   const later = LATER.filter(b => b.room === id).length;
   const asked = REQUESTS.filter(q => q.room === id && q.status === 'processing').length;
