@@ -2226,9 +2226,21 @@ ok('each keeps its own bar down the side',
    /\.note\.good\{border-left-color:var\(--free\)/.test(CSS) &&
    /\.note\.warn\{border-left-color:var\(--held\)/.test(CSS) &&
    /\.note\.bad\{border-left-color:var\(--gone\)/.test(CSS));
-ok('the accent still runs along the top of a card and round an avatar',
-   /\.card\.topline::before\{[^}]*background:var\(--brand\)/.test(CSS) &&
-   /\.avatar\{[^}]*background:var\(--brand\)/.test(CSS));
+ok('the accent still runs along the top of a card',
+   /\.card\.topline::before\{[^}]*background:var\(--brand\)/.test(CSS));
+/* Ruth, 21 December, pointing at the solid circle her initials sit in:
+   "this has not changed". A filled shape, so it takes the wash. */
+ok('the initials ring takes the wash too',
+   /\.avatar\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS) &&
+   !/\.avatar\{[^}]*background:var\(--brand\)/.test(CSS));
+ok('with ink initials and the accent round the edge',
+   /\.avatar\{[^}]*color:var\(--text\)/.test(CSS) &&
+   !/\.avatar\{[^}]*color:#fff/.test(CSS) &&
+   /\.avatar\{[^}]*inset 0 0 0 1px rgba\(61,58,223/.test(CSS));
+/* What is left solid is a bar or a dot, which is what they are in the
+   picture too \u2014 nothing filled is solid any more. */
+ok('nothing filled is solid colour with white on it',
+   !/\{[^}]*background:var\(--brand\)[^}]*color:#fff/.test(CSS));
 
 section('Freed is green');
 const logged = run("LOGS = [" +

@@ -210,8 +210,13 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .who{display:flex; align-items:center; gap:9px; background:var(--surface); border:1px solid var(--line);
   border-radius:3px; padding:5px 6px 5px 12px}
 .who .nm{font-size:.84rem; font-weight:600}
-.avatar{width:26px;height:26px;border-radius:50%;background:var(--brand);display:grid;place-items:center;
-  font-size:.74rem;font-weight:500;color:#fff;flex:none}
+/* The initials ring is a filled shape, not a bar, so it takes the wash like
+   a button does — the accent round the edge, ink in the middle. Ruth,
+   21 December, pointing at a solid indigo circle: "this has not changed". */
+.avatar{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(90deg,var(--wash),var(--wash-far));
+  box-shadow:inset 0 0 0 1px rgba(61,58,223,.32);
+  font-size:.74rem;font-weight:600;color:var(--text);flex:none}
 .shell{display:grid; grid-template-columns:188px minmax(0,1fr); gap:var(--railgap); max-width:1340px;
   margin:0 auto; padding:var(--shellpad) 18px 56px}
 .navwrap{align-self:start; position:sticky; top:calc(env(safe-area-inset-top,0px) + 74px);
