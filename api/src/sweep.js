@@ -42,6 +42,10 @@ async function tidyUp(sql) {
     requests: out.requests, bookings: out.bookings,
     codes: out.codes, handshakes: out.handshakes, sessions: out.sessions,
     devices: out.devices,
+    /* Addresses that let themselves in and never answered their code. The
+       column arrives with migration 0026; until that is run it is simply
+       not there, and nothing here should mind. */
+    halfSignedIn: out.half_signed_in ?? 0,
     keptFor: { requests: out.kept_requests, register: out.kept_register },
   };
 }

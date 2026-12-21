@@ -2265,6 +2265,27 @@ ok('with ink initials and the accent round the edge',
 ok('nothing filled is solid colour with white on it',
    !/\{[^}]*background:var\(--brand\)[^}]*color:#fff/.test(CSS));
 
+/* Ruth, 21 December: "some emails are not even real emails ... somone can
+   put riirirj@gnail.com and still get accepted ... so it needs to check."
+   The rule itself lives in the API, where it cannot be got round; these are
+   about what the sign-in box says and does. */
+
+section('The front door checks the address');
+ok('the box no longer offers a mobile number, because one never worked',
+   !/Email or mobile/.test(INDEX_HTML) && /Email address/.test(INDEX_HTML));
+ok('and shows what one looks like',
+   /id="in-email"[^>]*placeholder="rose@gmail\.com"/.test(INDEX_HTML));
+ok('nothing corrects the spelling of an address on the way in',
+   /id="in-email"[^>]*spellcheck="false"/.test(INDEX_HTML) &&
+   /id="in-email"[^>]*autocapitalize="off"/.test(INDEX_HTML));
+ok('a near miss comes back as one press, not something to retype',
+   /e\.body && e\.body\.meant/.test(APP_SRC) &&
+   /data-usemeant="/.test(APP_SRC));
+ok('and pressing it tries that address',
+   /d\.usemeant\)\{[^}]*in-email'\)\.value = d\.usemeant[^}]*btn-send'\)\.click\(\)/.test(APP_SRC));
+ok('the portal does not judge addresses itself, so there is one rule, not two',
+   !/gnail|gmial|levenshtein/i.test(APP_SRC));
+
 section('Freed is green');
 const logged = run("LOGS = [" +
   "{at:'2026-12-21T09:00:00Z', action:'released', standing:'freed', room:'Main Hall', who:'System'}," +

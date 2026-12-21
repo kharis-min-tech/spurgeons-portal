@@ -73,7 +73,11 @@ export function newToken() {
 }
 
 /* Normalise what somebody typed into the email box. */
-export const tidyEmail = s => String(s || '').trim().toLowerCase();
+/* One judge for addresses, so the front door, the office's add-somebody
+ * box and this all agree. Re-exported because half the API already
+ * imports tidyEmail from here. */
+import { tidyEmail, judgeEmail } from './email.js';
+export { tidyEmail };
 
 /* --------------------------------------------------------------- the flow */
 
@@ -135,7 +139,10 @@ export function nameFrom(email) {
  * barring and switched-off accounts standing. */
 export async function admit(sql, env, email) {
   const who = tidyEmail(email);
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)) return null;
+  /* The last gate before a row exists. The sign-in route judges first and
+     says why; this one only has to say no, and it is the one that catches
+     anything reaching admit() by another road. */
+  if (!judgeEmail(who).ok) return null;
   if (!mayJoin(env, who)) return null;
 
   const [{ lately }] = await sql`

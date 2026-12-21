@@ -11,6 +11,7 @@
 import { json, refuse } from './http.js';
 import { record } from './record.js';
 import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
+import { judgeEmail } from './email.js';
 import { isAdmin, roomFor, isoDay, minutesNow, minutesOf } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
 import { tellTheirRole, tellRemoved } from './notify.js';
@@ -217,7 +218,10 @@ export async function addPerson(sql, request, who, body, env) {
   const email = tidyEmail(body.email);
   const role = String(body.role || 'member');
   if (!name) return refuse('What is their name?');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return refuse('That does not look like an email address.');
+  /* The same judge the sign-in box uses, so the office cannot type in an
+     address the front door would have turned away. */
+  const verdict = judgeEmail(email);
+  if (!verdict.ok) return refuse(verdict.why, 400, verdict.meant ? { meant: verdict.meant } : {});
   if (!['member', 'leader', 'admin', 'owner'].includes(role)) return refuse('Member, group leader, admin or owner.');
   if (!isOwner(who) && (role === 'admin' || role === 'owner')) {
     return refuse('Only an Owner can appoint an admin.', 403);

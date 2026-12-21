@@ -199,6 +199,57 @@ test('what the church does not keep', { skip: skipWithoutPostgres }, async t => 
       assert.equal(out.codes, 1);
     });
 
+    /* An address that let itself in to ask for a code and never answered it.
+       The row has to exist for the code to hang off it; what it must not do
+       is sit in public.people for ever. Ruth, 21 December: "some emails are
+       not even real emails". */
+    await t.test('a sign-in nobody ever finished is cleared out', async () => {
+      await sql`insert into public.people (name, email, role, signs_in, signed_up_at, verified_at)
+                values ('Never Came', 'nevercame@gmail.com', 'member', true,
+                        now() - interval '3 days', null)`;
+      const [out] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(out.half_signed_in, 1);
+      const [left] = await sql`select id from public.people where email = 'nevercame@gmail.com'`;
+      assert.equal(left, undefined, 'it is still there');
+    });
+
+    await t.test('one from this morning is given its two days', async () => {
+      await sql`insert into public.people (name, email, role, signs_in, signed_up_at, verified_at)
+                values ('Just Now', 'justnow@gmail.com', 'member', true, now(), null)`;
+      const [out] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(out.half_signed_in, 0);
+      const [still] = await sql`select id from public.people where email = 'justnow@gmail.com'`;
+      assert.ok(still, 'somebody who asked for a code an hour ago was thrown away');
+      await sql`delete from public.people where email = 'justnow@gmail.com'`;
+    });
+
+    await t.test('and somebody the office added is never touched', async () => {
+      /* signed_up_at is null when the office typed them in, so a member who
+         has simply never signed in is not a half-finished sign-in. */
+      await sql`insert into public.people (name, email, role, signs_in, signed_up_at, verified_at)
+                values ('Office Added', 'added@kharis.org', 'member', true, null, null)`;
+      const [out] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(out.half_signed_in, 0);
+      const [still] = await sql`select id from public.people where email = 'added@kharis.org'`;
+      assert.ok(still, 'THE OFFICE PUT THEM THERE');
+    });
+
+    await t.test('and one who left a trace stays, whatever the clock says', async () => {
+      const [them] = await sql`
+        insert into public.people (name, email, role, signs_in, signed_up_at, verified_at)
+        values ('Left A Trace', 'trace@gmail.com', 'member', true,
+                now() - interval '9 days', null)
+        returning id`;
+      await sql`insert into public.prayer_signups (person_id, name, on_date, starts_at, ends_at, how_many)
+                values (${them.id}, 'Left A Trace', current_date + 1, '19:00', '20:00', 1)`;
+      const [out] = await sql`select * from public.tidy_old_records()`;
+      assert.equal(out.half_signed_in, 0);
+      const [still] = await sql`select id from public.people where email = 'trace@gmail.com'`;
+      assert.ok(still, 'a row that something else points at was deleted');
+      await sql`delete from public.prayer_signups where person_id = ${them.id}`;
+      await sql`delete from public.people where id = ${them.id}`;
+    });
+
     await t.test('the sweep cannot be aimed at today', async () => {
       // It takes no arguments at all. There is no date to pass and no row to
       // name, which is the point: the API can ask for the sweep and cannot

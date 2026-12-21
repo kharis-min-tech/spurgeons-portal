@@ -10,6 +10,7 @@
  */
 
 import { json, refuse, bodyOf, tokenFrom } from './http.js';
+import { judgeEmail } from './email.js';
 import { sendCode } from './mail.js';
 import {
   beginSignIn, passwordIsRight, issueCode, redeemCode,
@@ -20,7 +21,7 @@ import {
 /* Step one. Which box does the portal show next? */
 export async function begin(sql, env, request) {
   const { email, remember } = await bodyOf(request);
-  if (!tidyEmail(email)) return refuse('Type your email address or mobile number.');
+  if (!tidyEmail(email)) return refuse('Type your email address.');
 
   const { method, person } = await beginSignIn(sql, email);
 
@@ -62,6 +63,16 @@ export async function begin(sql, env, request) {
      barred or switched-off address is already in the table, so admit() makes
      nothing and the silence stays. */
   if (method === 'code' && !person) {
+    /* Judged here and nowhere else on this path, so that somebody who really
+       is at a near-miss domain is never second-guessed once they have an
+       account. The cost is that a near-miss domain tells a stranger the
+       address is not known; the alternative is a member whose code goes
+       quietly nowhere for ever, which is the bug Ruth found. */
+    const verdict = judgeEmail(email);
+    if (!verdict.ok) {
+      return refuse(verdict.why, 400, verdict.meant ? { meant: verdict.meant } : {});
+    }
+
     const newcomer = await admit(sql, env, email);
     if (newcomer) {
       const code = await issueCode(sql, newcomer.id, 'sign-in');

@@ -168,6 +168,13 @@ export async function state(sql, request, who, env) {
           select p.id, p.name, p.email, p.role, p.signs_in, p.barred_at,
                  (p.password_hash is not null) as has_password
             from public.people p
+           /* Somebody who typed an address at the front door and never
+              answered the code is not a member of anything. The row has to
+              exist for the code to be attached to it, but it is a sign-in
+              half done, not a person, and it used to show up in the church's
+              directory as one. Ruth, 21 December: "some emails are not even
+              real emails". The sweep clears them out after two days. */
+           where p.verified_at is not null or p.signed_up_at is null
            order by p.name`
       : null,
 

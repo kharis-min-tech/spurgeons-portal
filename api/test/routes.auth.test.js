@@ -122,6 +122,89 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       assert.equal(begun.code, undefined);
     });
 
+    /* A pass for the office, for the checks that have to read the directory. */
+    const signedInAsOffice = async () => {
+      const begun = await (await call('POST', '/auth/begin', { email: 'tech@kharis.org' })).json();
+      if (begun.next === 'password') {
+        const pw = await (await call('POST', '/auth/password',
+          { email: 'tech@kharis.org', password: 'a-good-long-password' })).json();
+        if (pw.token) return pw.token;
+        const done = await (await call('POST', '/auth/verify',
+          { email: 'tech@kharis.org', code: pw.code })).json();
+        return done.token;
+      }
+      const done = await (await call('POST', '/auth/verify',
+        { email: 'tech@kharis.org', code: begun.code })).json();
+      return done.token;
+    };
+
+    /* Ruth, 21 December: "somone can put riirirj@gnail.com and still get
+       accepted". It did: the row went into public.people, the code went to
+       a domain nobody owns, and the address stayed in the church's
+       directory for good. */
+    await t.test('a made-up address never becomes a person', async () => {
+      const out = await call('POST', '/auth/begin', { email: 'riirirj@gnail.com' });
+      const said = await out.json();
+      assert.equal(out.status, 400);
+      assert.equal(said.ok, false);
+      assert.match(said.message, /Did you mean riirirj@gmail\.com\?/);
+      assert.equal(said.meant, 'riirirj@gmail.com');
+
+      const [row] = await sql`select id from public.people where email = 'riirirj@gnail.com'`;
+      assert.equal(row, undefined, 'the address was written down anyway');
+    });
+
+    await t.test('nor does a phone number, or a name, or nothing much', async () => {
+      for (const typed of ['07700900123', 'rose smith', 'rose@', 'rose@gmail']) {
+        const out = await call('POST', '/auth/begin', { email: typed });
+        assert.equal(out.status, 400, typed + ' was accepted');
+        const [row] = await sql`select id from public.people where email = ${typed.toLowerCase()}`;
+        assert.equal(row, undefined, typed + ' was written down');
+      }
+    });
+
+    await t.test('a good address still makes itself an account, as before', async () => {
+      const said = await (await call('POST', '/auth/begin',
+        { email: 'brand.new@gmail.com' })).json();
+      assert.match(said.code, /^\d{6}$/);
+      const [row] = await sql`select verified_at from public.people where email = 'brand.new@gmail.com'`;
+      assert.ok(row, 'the newcomer was not made');
+      assert.equal(row.verified_at, null, 'the newcomer counted as proved before answering');
+    });
+
+    /* The row has to exist for the code to hang off it. What must not
+       happen is the church's directory calling it a member. */
+    await t.test('a sign-in half done is not in the directory', async () => {
+      const token = await signedInAsOffice();
+      const state = await (await call('GET', '/state', null, token)).json();
+      const them = (state.people || []).map(p => p.email);
+      assert.ok(!them.includes('brand.new@gmail.com'),
+        'an address that never answered its code is listed as a person');
+      assert.ok(them.includes('tech@kharis.org'), 'the office is missing from its own directory');
+    });
+
+    await t.test('and is in it the moment the code is answered', async () => {
+      const begun = await (await call('POST', '/auth/begin',
+        { email: 'brand.new@gmail.com' })).json();
+      const done = await (await call('POST', '/auth/verify',
+        { email: 'brand.new@gmail.com', code: begun.code })).json();
+      assert.equal(done.ok, true);
+
+      const token = await signedInAsOffice();
+      const state = await (await call('GET', '/state', null, token)).json();
+      assert.ok((state.people || []).map(p => p.email).includes('brand.new@gmail.com'),
+        'somebody who answered their code is still not listed');
+    });
+
+    /* Somebody who really is at a near-miss domain must never be locked
+       out of their own account by this. */
+    await t.test('a member on an odd domain is never second-guessed', async () => {
+      await sql`insert into public.people (name, email, role, signs_in, verified_at)
+                values ('Odd Domain', 'rose@gnail.com', 'member', true, now())`;
+      const said = await (await call('POST', '/auth/begin', { email: 'rose@gnail.com' })).json();
+      assert.match(said.code, /^\d{6}$/, 'a member was turned away from their own account');
+    });
+
     await t.test('the church can narrow it to its own addresses', async () => {
       const only = (method, path, body) => api.fetch(
         new Request('http://api.test' + path, {

@@ -1815,9 +1815,15 @@ function showCodeForTesting(code){
     'not for the church.</div>');
 }
 
-/* Everything that can go wrong while signing in says so in the same place. */
+/* Everything that can go wrong while signing in says so in the same place.
+   A near miss on the domain comes back with the address somebody probably
+   meant, as one press rather than something to retype \u2014 the whole point is
+   that they could not see the slip in the first place. */
 function signinProblem(e){
-  signinMsg('<div class="note bad">' + esc(e.message) + '</div>');
+  const meant = e && e.body && e.body.meant;
+  signinMsg('<div class="note bad">' + esc(e.message) +
+    (meant ? '<br><button class="linkbtn" id="btn-usemeant" data-usemeant="' + esc(meant) +
+             '">Use ' + esc(meant) + '</button>' : '') + '</div>');
 }
 
 async function doSignIn(person){
@@ -1885,6 +1891,7 @@ document.addEventListener('click', e => {
   if (d.signin){ show('screen-signin'); resetSignin(); $('in-email').focus(); return; }
   /* A wrong address should not need a page reload */
   if (d.signinback){ resetSignin(); $('in-email').focus(); $('in-email').select(); return; }
+  if (d.usemeant){ $('in-email').value = d.usemeant; signinMsg(''); $('btn-send').click(); return; }
   if (d.toggleshare){ S.showShare = !S.showShare; render(); return; }
   if (d.sharecal){ shareCalendar(); return; }
   if (d.copycal){ copyCalendar(); return; }
