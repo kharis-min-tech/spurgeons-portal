@@ -1,4 +1,4 @@
-/* Signing in — what it lets through, and what it does not. */
+
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +12,6 @@ import {
   whoIs, endSession, CODE_MAX_ATTEMPTS,
 } from '../src/auth.js';
 
-/* ------------------------------------------------------- no database needed */
 
 test('a password is never kept as it was typed', async () => {
   const stored = await hashPassword('a-good-long-password');
@@ -29,8 +28,7 @@ test('the right password is accepted and a wrong one is not', async () => {
 });
 
 test('the same password hashed twice gives two different values', async () => {
-  // Without this, two people with the same password are visibly the same in
-  // the table, and one cracked password is two accounts.
+  
   assert.notEqual(await hashPassword('the-same-password'), await hashPassword('the-same-password'));
 });
 
@@ -90,7 +88,7 @@ test('signing in, end to end', { skip }, async t => {
   const sql = postgres(`postgres:///${DB}`, { max: 1, onnotice: () => {} });
 
   try {
-    // The Owner is the only person the seed puts in, and has no password yet.
+    
     await t.test('somebody with no password is sent to the code step', async () => {
       const { method, person } = await beginSignIn(sql, 'tech@kharis.org');
       assert.equal(method, 'code');
@@ -110,7 +108,7 @@ test('signing in, end to end', { skip }, async t => {
       assert.equal(person, null, 'a person an Owner has not switched on must not get in');
     });
 
-    // Give the Owner a password, as the People screen would.
+  
     const [owner] = await sql`select id from public.people where email = 'tech@kharis.org'`;
     const stored = await hashPassword('the-owners-long-password');
     await sql`update public.people set password_hash = ${stored}, password_set_at = now()
@@ -148,7 +146,7 @@ test('signing in, end to end', { skip }, async t => {
       for (let i = 0; i < CODE_MAX_ATTEMPTS; i++) {
         assert.equal((await redeemCode(sql, owner.id, wrong)).ok, false);
       }
-      // Even the real code is no good now — the attempt count is spent.
+     
       const out = await redeemCode(sql, owner.id, code);
       assert.equal(out.ok, false, 'a code must stop working after three wrong guesses');
       assert.match(out.why, /Too many tries/);
@@ -162,9 +160,7 @@ test('signing in, end to end', { skip }, async t => {
     });
 
     await t.test('three minutes means three minutes', async () => {
-      /* Somebody of their own, with no codes behind them: redeeming looks at
-         the newest code a person has, so a test that winds one backwards
-         past the others would be testing the wrong row. */
+    
       const [clock] = await sql`insert into public.people (name, email, role, signs_in)
                                 values ('Clock Watcher', 'clock@kharis.org', 'member', true)
                                 returning id`;
@@ -188,9 +184,7 @@ test('signing in, end to end', { skip }, async t => {
 
     await t.test('a code that has run out does not work', async () => {
       const code = await issueCode(sql, owner.id);
-      // Wind the whole row back rather than setting an expiry before its own
-      // making — the schema refuses that, and rightly: it is not a thing that
-      // can happen. This is what twenty minutes passing looks like.
+     
       await sql`update public.auth_codes
                    set created_at = now() - interval '20 minutes',
                        expires_at = now() - interval '10 minutes'
@@ -236,9 +230,7 @@ test('signing in, end to end', { skip }, async t => {
     });
 
     await t.test('taking away access takes away the pass, at once', async () => {
-      // An Owner switching somebody off must not have to wait for their pass
-      // to run out. This is the whole reason the pass is one the database
-      // knows about rather than a signed one.
+    
       const [m] = await sql`insert into public.people (name, email, role, signs_in)
                             values ('Temp Person', 'temp@kharis.org', 'member', true)
                             returning id`;
