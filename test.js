@@ -1084,6 +1084,7 @@ ok('and there is somewhere to write back',      /data-bookingnote="10"/.test(app
    next refresh brought the ask back still waiting, and the person who asked
    was never told, because a browser cannot send an email. */
 const APP_SRC = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
+const VIEWS_SRC = fs.readFileSync(path.join(dir, 'views.js'), 'utf8');
 const DATA_SRC = fs.readFileSync(path.join(dir, 'data.js'), 'utf8');
 ok('answering an ask goes to the API',
    /API\.approve\(id/.test(APP_SRC) && /API\.decline\(id/.test(APP_SRC));
@@ -2565,6 +2566,42 @@ ok('and the office is told it was added',       /Room 6 added/.test(addedRoom.sa
    again: nothing downstream reaches back into the modal. */
 ok('nothing reads a box after the modal has been closed',
    !/closeModal\(\);[\s\S]{0,400}\$\('n-/.test(APP_SRC));
+
+/* --------------------------------------------- how long things are kept
+   Ruth, 21 December, asked when the logs are deleted. They have no clock of
+   their own: a line goes when the booking or the request it is about goes.
+   Told that the two numbers live on the Door codes screen, she said "it
+   should be a part of the logs too" — which is where somebody stands when
+   they wonder. One card, on both screens, so they cannot drift apart.     */
+
+section('How long things are kept, where the question gets asked');
+as('Samuel Boateng', 'admin', 9);
+run("S.openCode = null; S.openRoom = null; true");
+const codesCard = run('viewCodes()');
+const logsCard  = run('viewLogs()');
+
+ok('the Door codes screen still has it',
+   /How long data is kept/.test(codesCard));
+ok('and the Logs screen has it now too',
+   /How long data is kept/.test(logsCard));
+ok('it is the same card on both, not two that can drift apart',
+   run('keepHowLongHTML()') === run('keepHowLongHTML()') &&
+   codesCard.indexOf(run('keepHowLongHTML()')) >= 0 &&
+   logsCard.indexOf(run('keepHowLongHTML()')) >= 0);
+ok('the log is told it runs on the same two numbers',
+   /A line in it goes when the booking or the request it is about goes/.test(logsCard));
+ok('and which of them says how far the log reaches back',
+   /the register number is how far the log reaches back/.test(logsCard));
+ok('both boxes are there, with the names the save button reads',
+   /id="f-keep-request"/.test(logsCard) && /id="f-keep-register"/.test(logsCard) &&
+   /id="btn-keep"/.test(logsCard));
+ok('they carry the church’s own numbers, not something written in',
+   new RegExp('id="f-keep-request"[^>]*value="' + run('S.requestKeepDays || 14') + '"').test(logsCard) &&
+   new RegExp('id="f-keep-register"[^>]*value="' + run('S.registerKeepDays || 400') + '"').test(logsCard));
+ok('the card is written once, not copied',
+   (APP_SRC + VIEWS_SRC).split('How long data is kept').length - 1 === 1);
+ok('and the save button reads the boxes before anything closes',
+   !/closeModal\(\);[\s\S]{0,200}\$\('f-keep-/.test(APP_SRC));
 
 /* ------------------------------------------------------- and the API's own */
 
