@@ -2273,8 +2273,14 @@ ok('nothing filled is solid colour with white on it',
 section('The front door checks the address');
 ok('the box no longer offers a mobile number, because one never worked',
    !/Email or mobile/.test(INDEX_HTML) && /Email address/.test(INDEX_HTML));
-ok('and shows what one looks like',
-   /id="in-email"[^>]*placeholder="rose@gmail\.com"/.test(INDEX_HTML));
+/* Ruth, 21 December: take the example address out of the box. It was
+   placeholder="rose@gmail.com", and on screen it reads like somebody's
+   address already typed in. The label above the box already says what goes
+   there. */
+ok('the box shows no example address, only the label above it',
+   !/id="in-email"[^>]*placeholder=/.test(INDEX_HTML) &&
+   !/rose@gmail\.com/.test(INDEX_HTML) &&
+   /Email address/.test(INDEX_HTML));
 ok('nothing corrects the spelling of an address on the way in',
    /id="in-email"[^>]*spellcheck="false"/.test(INDEX_HTML) &&
    /id="in-email"[^>]*autocapitalize="off"/.test(INDEX_HTML));
