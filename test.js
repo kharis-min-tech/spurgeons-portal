@@ -2381,6 +2381,95 @@ ok('a room typed into an empty building is answered, not listed at',
      ' roomFromTyped("Hall B"); toast = w; return t; })()')));
 ok('five rooms are back after the empty checks',  run('ROOMS.length') === 5);
 
+/* Ruth, 21 December, after retiring every room: "this should then mean on the
+   members perspective they shouldnt have the ability to even type or search
+   for a room ... or even access these pages to be honest when admin removes
+   all rooms." Not drawing without throwing is not enough: the pages have to
+   be shut. */
+
+section('With no rooms, the pages that need one are shut');
+const menuWithNoRooms = () => withNoRooms('navFor().map(n => n[0]).join(",")').split(',');
+
+as('Esther Nwosu', 'member', 8);
+const memberMenu = menuWithNoRooms();
+ok('a member is not offered a room to request',  memberMenu.indexOf('book') < 0, memberMenu.join(' '));
+ok('nor anything to check into',                 memberMenu.indexOf('scan') < 0);
+ok('but the page that says there are none stays', memberMenu.indexOf('rooms') >= 0);
+ok('and her own day is still there',             memberMenu.indexOf('myday') >= 0);
+ok('so she is never left on a page that is gone',
+   memberMenu.indexOf(run('homePage()')) >= 0);
+
+as('Samuel Boateng', 'admin', 9);
+const officeMenu = menuWithNoRooms();
+ok('the office is not offered booking either',   officeMenu.indexOf('book') < 0, officeMenu.join(' '));
+ok('nor door codes for rooms that are gone',     officeMenu.indexOf('codes') < 0);
+ok('nor the foyer board',                        officeMenu.indexOf('foyer') < 0);
+ok('but Rooms stays, because it is the way back', officeMenu.indexOf('rooms') >= 0);
+ok('and the calendar stays, because what was booked is still booked',
+   officeMenu.indexOf('calendar') >= 0);
+
+ok('every one of them is offered again once a room exists',
+   ['book','scan','codes','foyer'].every(k => run('navFor()').some(n => n[0] === k)));
+
+/* Reaching one anyway: a bookmark, a link in a message, or the last room
+   going while somebody stands on the form. */
+as('Esther Nwosu', 'member', 8);
+const shutBook = withNoRooms('viewBook()');
+ok('the booking screen offers no room box at all',
+   !/id="f-room"/.test(shutBook) && !/Type or pick a room/.test(shutBook), shutBook.slice(0, 100));
+ok('and no way to send a request for one',
+   !/id="btn-book"/.test(shutBook) && !/send the request/i.test(shutBook));
+ok('it says there are no rooms instead',
+   /There are no rooms/.test(shutBook) && /An admin puts the rooms back/.test(shutBook));
+ok('asking for a room is shut the same way',
+   !/id="a-room"/.test(withNoRooms('viewAsk()')) &&
+   /There are no rooms/.test(withNoRooms('viewAsk()')));
+ok('checking in is shut too',
+   /There are no rooms/.test(withNoRooms('viewScan()')) &&
+   !/id="scan-code"/.test(withNoRooms('viewScan()')));
+as('Samuel Boateng', 'admin', 9);
+ok('and the door codes',
+   /There are no rooms/.test(withNoRooms('viewCodes()')) &&
+   !/codegrid/.test(withNoRooms('viewCodes()')));
+ok('the office is told where to put a room back',
+   /Add one on the Rooms screen/.test(withNoRooms('viewCodes()')));
+ok('the foyer board refuses to go up with nothing on it',
+   /no rooms to put on the board/i.test(withNoRooms(
+     '(function(){ var t = "", w = toast; toast = m => { t = m; };' +
+     ' showFoyer(); toast = w; return t; })()')));
+
+/* Retiring a room keeps everything booked into it — that is the promise the
+   modal makes. So those bookings are still on somebody's day after the room
+   has gone, and every screen that draws one has to stand up without it.
+   Before today they read the room's name straight off and would have thrown. */
+
+section('A booking whose room has been retired');
+as('Joy Mensah', 'leader', 2);
+const herDay = withNoRooms('viewMyRegister()');
+ok('her day still draws when the room has gone',
+   !/^THREW: /.test(herDay), herDay.slice(0, 120));
+ok('and her bookings page with it',
+   !/^THREW: /.test(withNoRooms('viewMine()')));
+ok('the card is still there and says the room has been taken out',
+   /sesslist/.test(herDay) && /taken out of the portal/.test(herDay));
+ok('and never offers to check in to a room that is gone',
+   !/data-nav="scan"/.test(herDay));
+ok('nothing is offered to book when there is nothing to book',
+   !/data-nav="book"/.test(herDay) && !/data-nav="book"/.test(withNoRooms('viewMine()')));
+ok('an invitation to a retired room still opens',
+   !/^THREW: /.test(withNoRooms(
+     '(function(){ var k = S.inviteBooking; S.inviteBooking = BOOKINGS[0];' +
+     ' var out = viewInvite(); S.inviteBooking = k; return out; })()')));
+ok('and the words of one do not throw either',
+   !/^THREW: /.test(withNoRooms('inviteWords(BOOKINGS[0])')));
+ok('a retired room still has a name on the booking that outlived it',
+   run('roomOf("gone-room").name') === 'gone-room' && run('roomOf("gone-room").gone') === true);
+ok('and a room still in the building is itself, not a stand-in',
+   run('roomOf("main").name') === 'Main Hall' && run('roomOf("main").gone') === undefined);
+
+
+
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');

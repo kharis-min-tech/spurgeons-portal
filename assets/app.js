@@ -1598,6 +1598,8 @@ function stopCamera(){
 
 /* ---------- foyer ---------- */
 function showFoyer(){
+  /* It is its own screen, not a page render() guards, so it checks for itself. */
+  if (!ROOMS.length){ toast('There are no rooms to put on the board.', 'bad'); return; }
   $('foyer-day').textContent = S.dayLabel + ' · ' + hhmm(S.now);
   $('foyer-list').innerHTML = ROOMS.map(r => {
     const st = roomState(r.id);

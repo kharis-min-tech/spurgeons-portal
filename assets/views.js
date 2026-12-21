@@ -74,8 +74,29 @@ const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
  */
 function homePage(){ return isAdmin() ? 'calendar' : 'myday'; }
 
+/* Ruth, 21 December, having retired every room: a member "shouldnt have the
+   ability to even type or search for a room ... or even access these pages".
+   Booking, checking in, the door codes and the foyer board all need a room to
+   exist. With none, they leave the menu, and render() puts anybody standing
+   on one back on their own day. Rooms stays, because it is the page that says
+   there are none — and for an admin it is the way to add one back.      */
+const PAGES_NEEDING_A_ROOM = ['book', 'ask', 'scan', 'codes', 'foyer'];
 function navFor(){
-  return NAVS[isAdmin() ? 'admin' : 'person'];
+  const nav = NAVS[isAdmin() ? 'admin' : 'person'];
+  return ROOMS.length ? nav : nav.filter(([k]) => PAGES_NEEDING_A_ROOM.indexOf(k) < 0);
+}
+
+/* And what one of those screens says if somebody reaches it anyway — a
+   bookmark, a link in a message, or the last room going while they stand on
+   it. No form, nothing to type a room into. */
+function noRoomsHTML(title){
+  return '<div class="stack"><div class="band"><h1>' + esc(title) + '</h1></div>' +
+    '<div class="card plain stack"><h2>There are no rooms</h2>' +
+    '<p class="muted">Every room has been taken out of the portal, so there is nothing to book, ' +
+    'nothing to check into and no door codes to show. ' +
+    (isAdmin() ? 'Add one on the Rooms screen and this comes back.'
+               : 'An admin puts the rooms back, and this comes back with them.') +
+    '</p></div></div>';
 }
 
 /* ---------- door codes ----------
@@ -383,6 +404,7 @@ function viewMine(){
 }
 
 function viewBook(){
+  if (!ROOMS.length) return noRoomsHTML((needsApproval() ? 'Request a room' : 'Book a room'));
   const f = S.form;
   const allowed = ROOMS.filter(r => mayBook(r, f.dept));
   const depts = S.user.depts && S.user.depts.length ? S.user.depts : ['Youth','Kids','Choir','Prayer','Alpha','Setup'];
@@ -525,6 +547,7 @@ function viewBook(){
 }
 
 function viewScan(){
+  if (!ROOMS.length) return noRoomsHTML('Check in');
   const notice = checkInNotice();
   const target = notice && notice.kind === 'open' ? notice.b : null;
   const lost = notice && notice.kind === 'lost' ? notice.b : null;
@@ -775,6 +798,7 @@ function viewOneCode(){
 }
 
 function viewCodes(){
+  if (!ROOMS.length) return noRoomsHTML('Door codes');
   if (S.openCode) return viewOneCode();
   return '<div class="stack"><div class="dashhead"><div class="band"><h1>Door codes</h1>' +
     '<p class="muted">One code per room, on the screen by that door. A scan checks a booking in, ' +
@@ -1205,7 +1229,9 @@ function viewCalendar(){
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
         '<p class="muted">Rooms you are given, and meetings somebody invites you to, show up here. ' +
         'Somebody else\u2019s booking never does.</p>' +
-        '<button class="btn" data-nav="' + 'book' + '">Request a room</button></div>') +
+        (ROOMS.length
+          ? '<button class="btn" data-nav="book">Request a room</button>'
+          : '<p class="muted">There are no rooms in the portal at the moment.</p>') + '</div>') +
     /* the sharing block is folded away until it is wanted \u2014 a page of bookings
        should be a page of bookings                                          */
     (S.showShare ? shareCalendarHTML() : '') +
@@ -1495,13 +1521,16 @@ function viewRegister(){
    the room, the time, and the mark as a round symbol with its word under it. */
 function sessionCardHTML(b){
   const k = markFor(b);
-  const room = roomById(b.room);
-  const open = checkInOpen(b) && canCheckIn(b);
+  const room = roomOf(b.room);
+  // a room that has been retired cannot be checked into, so no button says it can
+  const open = !room.gone && checkInOpen(b) && canCheckIn(b);
   return '<div class="sess ' + (open ? 'flat' : MARKS[k].tone) + '">' +
     '<span class="sbody"><span class="skind">' + esc(b.dept) + '</span>' +
     '<b>' + esc(room.name) + (b.repeat ? ' · every week' : '') + '</b>' +
-    '<span class="swhere">' + room.seats + ' seats' +
-      (room.facilities && room.facilities !== '—' ? ' · ' + esc(room.facilities) : '') + '</span>' +
+    '<span class="swhere">' + (room.gone ? 'This room has been taken out of the portal'
+      : room.seats + ' seats' +
+        (room.facilities && room.facilities !== '—' ? ' · ' + esc(room.facilities) : '')) +
+      '</span>' +
     '<span class="stime">' + hhmm(b.from) + ' – ' + hhmm(b.to) +
       (b.checkInAt != null ? ' · in at ' + hhmm(b.checkInAt) : '') + '</span></span>' +
     /* it is either a mark or a check-in button, never both */
@@ -1544,8 +1573,11 @@ function viewMyRegister(){
       : '') +
     (list.length
       ? '<div class="sesslist">' + list.map(sessionCardHTML).join('') + '</div>'
-      : '<div class="card plain stack"><p class="muted">Nothing booked today.</p>' +
-        '<button class="btn" data-nav="book" style="align-self:flex-start">Request a room</button></div>') +
+      : '<div class="card plain stack"><p class="muted">Nothing booked today.' +
+        (ROOMS.length ? '' : ' There are no rooms in the portal at the moment.') + '</p>' +
+        (ROOMS.length
+          ? '<button class="btn" data-nav="book" style="align-self:flex-start">Request a room</button>'
+          : '') + '</div>') +
 
   '</div>';
 }
@@ -1652,6 +1684,7 @@ function viewSchedule(){
    after it is filed against the person it went to.                           */
 /* ---------- a member asks for a room ---------- */
 function viewAsk(){
+  if (!ROOMS.length) return noRoomsHTML('Ask for a room');
   const f = S.ask;
   const room = roomById(f.room) || ROOMS[0] || null;
   let result = '';
@@ -1720,7 +1753,7 @@ function requestListHTML(list, title){
    Messages, AirDrop, Mail — through the same share sheet the device already
    has. Copy and email stay for a browser without one.                       */
 function inviteWords(b){
-  const r = roomById(b.room);
+  const r = roomOf(b.room);
   return S.user.name + ' has invited you to ' + r.name + ' (' + b.dept + ') on ' +
     (b.when || longDate(TODAY_ISO)) + ', ' + hhmm(b.from) + '–' + hhmm(b.to) + '.';
 }
@@ -1760,7 +1793,7 @@ function viewInvite(){
     '<p class="muted">The link may be old, or the booking may have been cancelled.</p>' +
     '<button class="btn" data-nav="overview">Go to the portal</button></div>';
 
-  const room = roomById(b.room);
+  const room = roomOf(b.room);
   const already = S.user && onBooking(b, S.user.name);
   const k = markFor(b);
   return '<div class="stack">' +
@@ -1781,9 +1814,13 @@ function viewInvite(){
         ? '<div class="note">Sign in with your Kharis account to accept this invite.</div>' +
           '<button class="btn" data-signin="1">Sign in to accept</button>'
         : already
-          ? '<div class="note good"><strong>You are on this booking.</strong> You can check the room in at the door.</div>' +
-            '<div class="row"><button class="btn" data-nav="scan">Scan at the room</button>' +
-            '<button class="btn ghost" data-nav="overview">Go to the portal</button></div>'
+          ? (room.gone
+              ? '<div class="note bad"><strong>You are on this booking.</strong> The room has since been ' +
+                'taken out of the portal, so there is nothing to check in at the door.</div>' +
+                '<div class="row"><button class="btn" data-nav="overview">Go to the portal</button></div>'
+              : '<div class="note good"><strong>You are on this booking.</strong> You can check the room in at the door.</div>' +
+                '<div class="row"><button class="btn" data-nav="scan">Scan at the room</button>' +
+                '<button class="btn ghost" data-nav="overview">Go to the portal</button></div>')
           : '<div class="row"><button class="btn" data-acceptinvite="' + b.id + '">Accept the invite</button>' +
             '<button class="btn ghost" data-nav="overview">No thanks</button></div>') +
     '</div>' +

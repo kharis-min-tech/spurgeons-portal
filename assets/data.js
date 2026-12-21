@@ -162,6 +162,16 @@ function roomName(id){
   return id ? String(id) : 'No room';
 }
 
+/* A booking outlives its room. Retiring one keeps everything booked into it,
+   and the API still sends those bookings, but roomById answers only for rooms
+   still in the building. So anything that draws a booking asks for this and
+   gets a stand-in it can read a name off instead of throwing on one.
+   Ruth, 21 December, having retired every room in the portal. */
+function roomOf(id){
+  return roomById(id) ||
+    { id, name: roomName(id), seats: 0, facilities: '', bookableBy: 'anyone', gone: true };
+}
+
 /* ---- bookings ------------------------------------------------------------
    status: pending | booked | in-use | released | cancelled
    BOOKINGS is today's; LATER is every other day the portal has been told
