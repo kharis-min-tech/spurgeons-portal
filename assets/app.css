@@ -6,6 +6,10 @@
      the green pill in her picture; she meant the soft wash on the blocks
      beside it — "i said this colour, not green". Sampled off the crop she
      sent: lilac on the left running to a pale blue on the right. */
+  /* The accent as writing. Bright indigo on white is a shout, and Ruth went
+     round the Hub pointing at every bit of it: "these also have not
+     changed". Deep enough to read as ink with colour in it. */
+  --accent-ink:#282676;
   --wash:#ECD9FA; --wash-far:#E0E8FA;
   --wash-on:#E2C9F8; --wash-far-on:#CFDCF8;
   /* and the same cut in the other colours, so a green note is the same
@@ -41,7 +45,7 @@ img{max-width:100%}
 h1,h2,h3{font-family:var(--display); font-weight:600; text-wrap:balance; margin:0; letter-spacing:-.01em;
   line-height:1.25}
 h1{font-size:1.32rem} h2{font-size:1.05rem} h3{font-size:.95rem}
-p{margin:0} a{color:var(--brand)}
+p{margin:0} a{color:var(--accent-ink)}
 :focus-visible{outline:2px solid var(--brand); outline-offset:2px; border-radius:6px}
 #view:focus,#view:focus-visible{outline:none}
 .num,.tnum{font-family:var(--mono); font-weight:450; font-variant-numeric:tabular-nums; letter-spacing:0}
@@ -77,7 +81,7 @@ p{margin:0} a{color:var(--brand)}
 .btn:hover{background:linear-gradient(90deg,var(--wash-on),var(--wash-far-on));
   border-color:rgba(61,58,223,.3); color:var(--text); transform:translateY(-1px)}
 .btn.ghost{background:var(--surface); color:var(--text); border-color:var(--line)}
-.btn.ghost:hover{background:var(--surface-2); border-color:var(--brand); color:var(--brand)}
+.btn.ghost:hover{background:var(--surface-2); border-color:var(--brand); color:var(--accent-ink)}
 .btn.danger{background:transparent; color:var(--gone); border-color:rgba(204,41,54,.45)}
 .btn.danger:hover{background:rgba(204,41,54,.12)}
 .btn.good{background:transparent; color:var(--free); border-color:rgba(15,138,79,.45)}
@@ -90,14 +94,14 @@ a.btn,a.btn:hover{text-decoration:none}
 .btn.shareb{display:inline-flex; align-items:center; gap:7px; padding:8px 16px}
 .btn.shareb svg{width:16px; height:16px; flex:none}
 /* a small control, not a web link — the portal has no underlined text anywhere */
-.linkbtn{background:var(--surface-2); border:1px solid var(--line-soft); color:var(--brand);
+.linkbtn{background:var(--surface-2); border:1px solid var(--line-soft); color:var(--accent-ink);
   font:inherit; font-size:.82rem; font-weight:600; cursor:pointer; padding:4px 12px; border-radius:999px;
   text-decoration:none; transition:background .14s, border-color .14s, color .14s}
 .linkbtn:hover{background:var(--surface-3); border-color:var(--brand); color:var(--text)}
 /* a name in a table is a name, not a chip */
 .linkbtn.name{background:none; border-color:transparent; color:var(--text); padding:0;
   font-size:.9rem; font-weight:700}
-.linkbtn.name:hover{background:none; border-color:transparent; color:var(--brand)}
+.linkbtn.name:hover{background:none; border-color:transparent; color:var(--accent-ink)}
 .linkbtn.quiet{color:var(--muted)}
 .linkbtn.quiet:hover{color:var(--text)}
 .pill{display:inline-flex; align-items:center; gap:6px; font-size:.75rem; font-weight:500; letter-spacing:0;
@@ -105,7 +109,7 @@ a.btn,a.btn:hover{text-decoration:none}
 .pill.free{color:var(--free); border-color:rgba(15,138,79,.35); background:rgba(15,138,79,.1)}
 .pill.held{color:var(--held); border-color:rgba(212,146,10,.35); background:rgba(212,146,10,.1)}
 .pill.gone{color:var(--gone); border-color:rgba(204,41,54,.35); background:rgba(204,41,54,.1)}
-.pill.info{color:var(--brand); border-color:rgba(61,58,223,.3); background:rgba(61,58,223,.08)}
+.pill.info{color:var(--accent-ink); border-color:rgba(61,58,223,.3); background:rgba(61,58,223,.08)}
 /* What a room is, in a colour. Ruth, 12 December:
    "purple anyone can use, amber waiting, red booked and in use now — booked
    and in use shouldnt be seperate."
@@ -201,7 +205,7 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .codeboxes input{width:46px; text-align:center; font-family:var(--mono); font-size:1.3rem; padding:12px 0}
 .demobox{border:1px dashed var(--line); border-radius:6px; padding:13px 15px; text-align:left; background:var(--surface-2)}
 .demobox b{display:block; font-size:.82rem; margin-bottom:3px}
-.demobox code{font-family:var(--mono); font-size:.85rem; color:var(--brand)}
+.demobox code{font-family:var(--mono); font-size:.85rem; color:var(--accent-ink)}
 
 /* ---------- app shell ---------- */
 .topbar{position:sticky; top:env(safe-area-inset-top,0px); z-index:30; display:flex; align-items:center; gap:11px;
@@ -232,14 +236,18 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   font-weight:500; padding:22px 2px 10px; margin-top:14px; border-top:1px solid var(--line-soft)}
 .nav .grp:first-child{padding-top:0; margin-top:0; border-top:0}
 .nav button{font:inherit; font-weight:450; font-size:.94rem; text-align:left; cursor:pointer; background:none;
-  border:0; color:var(--text); padding:11px 2px; border-radius:3px; display:flex; align-items:center; gap:14px;
-  width:100%; position:relative; transition:color .14s}
+  border:0; color:var(--text); padding:11px 10px; margin:0 -10px; border-radius:6px;
+  display:flex; align-items:center; gap:14px;
+  width:calc(100% + 20px); position:relative; transition:color .14s, background .14s}
 .nav button span{min-width:0; line-height:1.25}
 .nav button svg{width:18px; height:18px; flex:none; color:var(--muted); transition:color .14s}
-.nav button:hover{color:var(--brand)}
-.nav button:hover svg{color:var(--brand)}
-.nav button[aria-current=page]{color:var(--brand); font-weight:600}
-.nav button[aria-current=page] svg{color:var(--brand)}
+.nav button:hover{color:var(--accent-ink)}
+.nav button:hover svg{color:var(--accent-ink)}
+.nav button[aria-current=page]{color:var(--accent-ink); font-weight:600;
+  background:linear-gradient(90deg,var(--wash),var(--wash-far))}
+.nav button[aria-current=page]::before{content:''; position:absolute; left:0; top:5px; bottom:5px;
+  width:3px; border-radius:0 3px 3px 0; background:var(--brand)}
+.nav button[aria-current=page] svg{color:var(--accent-ink)}
 .nav .badge{margin-left:auto; font-size:.72rem; font-weight:500; background:var(--gone);
   color:#fff; border-radius:999px; min-width:19px; text-align:center; padding:2px 6px}
 .nav .badge.quiet{background:var(--line); color:var(--muted)}
@@ -300,20 +308,20 @@ main{min-width:0}
 /* one room, filling the screen — what you leave on a tablet by the door */
 .qrcard{cursor:pointer; text-align:left; font:inherit; color:inherit; width:100%}
 .qrcard:hover{border-color:var(--brand)}
-.qrcard .qropen{display:block; margin-top:9px; font-size:.82rem; font-weight:400; color:var(--brand)}
+.qrcard .qropen{display:block; margin-top:9px; font-size:.82rem; font-weight:400; color:var(--accent-ink)}
 .doorcard{display:flex; gap:26px; align-items:center; flex-wrap:wrap}
 .doorcard .qrbox.big{padding:18px; flex:none}
 .doorcard .qrbox.big img,.doorcard .qrbox.big canvas{width:260px!important; height:260px!important}
 .doormeta{flex:1 1 240px; min-width:0; display:flex; flex-direction:column; gap:10px}
 .doormeta .code.big{font-family:var(--mono); font-size:2.1rem; font-weight:500; letter-spacing:.16em;
-  color:var(--brand); line-height:1}
+  color:var(--accent-ink); line-height:1}
 @media (max-width:560px){
   .doorcard .qrbox.big img,.doorcard .qrbox.big canvas{width:210px!important; height:210px!important}
   .doormeta .code.big{font-size:1.7rem}
 }
 .qrbox img,.qrbox canvas{display:block; width:160px; height:160px}
 .qrmeta{text-align:center}
-.qrmeta .code{font-family:var(--mono); font-size:1.05rem; font-weight:500; letter-spacing:.12em; color:var(--brand)}
+.qrmeta .code{font-family:var(--mono); font-size:1.05rem; font-weight:500; letter-spacing:.12em; color:var(--accent-ink)}
 .rotring{display:inline-flex; align-items:center; gap:7px; font-size:.75rem; color:var(--dim)}
 .rotring .barwrap{width:60px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
 .rotring .barwrap i{display:block;height:100%;background:var(--brand)}
@@ -517,7 +525,7 @@ main{min-width:0}
 .calhd b{font-size:.82rem; letter-spacing:0; font-weight:600}
 .calhd span{font-size:.72rem; color:var(--dim)}
 .calhd i{margin-left:auto; font-style:normal; font-size:.72rem; font-weight:500; letter-spacing:0;
-  color:var(--brand)}
+  color:var(--accent-ink)}
 .calnone{color:var(--dim); font-size:.8rem; padding:5px 3px}
 .cev{display:flex; flex-direction:column; gap:0; padding:4px 7px; border-radius:3px; min-width:0;
   background:var(--surface-2); box-shadow:inset 2px 0 0 var(--gone); border:1px solid var(--line-soft)}
@@ -526,7 +534,7 @@ main{min-width:0}
    to mean this; on the room tiles purple already means a room anybody can
    have, and those still say waiting in amber. */
 .cev.wait{box-shadow:inset 2px 0 0 var(--brand); background:rgba(61,58,223,.07)}
-.cev.wait .cvt i{color:var(--brand)}
+.cev.wait .cvt i{color:var(--accent-ink)}
 /* Late kept the amber that waiting used to have. They shared one class
    until waiting went purple, which would have turned late purple too. */
 .cev.lately{box-shadow:inset 2px 0 0 var(--held); background:rgba(212,146,10,.08)}
@@ -619,7 +627,7 @@ main{min-width:0}
 .mark.held i{background:rgba(212,146,10,.22)}
 .mark.gone{color:var(--gone); border-color:rgba(204,41,54,.4); background:rgba(204,41,54,.09)}
 .mark.gone i{background:rgba(204,41,54,.22)}
-.mark.info{color:var(--brand); border-color:rgba(61,58,223,.32); background:rgba(61,58,223,.07)}
+.mark.info{color:var(--accent-ink); border-color:rgba(61,58,223,.32); background:rgba(61,58,223,.07)}
 .mark.info i{background:rgba(61,58,223,.16)}
 .mark.flat{color:var(--muted); border-color:var(--line); background:var(--surface-2)}
 .mark.flat i{background:var(--line)}
@@ -672,7 +680,7 @@ main{min-width:0}
   padding:9px 12px; cursor:pointer; width:100%; text-align:left; font:inherit; color:var(--text); background:none; border:0}
 .mailtop:hover{background:var(--surface-2)}
 .mailtop .env{width:30px;height:30px;border-radius:3px;display:grid;place-items:center;flex:none;
-  background:var(--surface-3); border:1px solid var(--line-soft); color:var(--brand)}
+  background:var(--surface-3); border:1px solid var(--line-soft); color:var(--accent-ink)}
 .mailtop .env svg{width:15px;height:15px}
 .mailtop .subj{display:block; font-weight:600; font-size:.93rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .mailtop .to{display:block; font-size:.8rem; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
@@ -796,7 +804,7 @@ main{min-width:0}
 .qrbox.sm{background:#fff; border-radius:3px; padding:7px; line-height:0; flex:none}
 .qrbox.sm img,.qrbox.sm canvas{width:104px; height:104px; display:block}
 .iv{flex:1 1 240px; min-width:0; display:flex; flex-direction:column; gap:8px}
-.ivurl{display:block; font-family:var(--mono); font-size:.76rem; color:var(--brand);
+.ivurl{display:block; font-family:var(--mono); font-size:.76rem; color:var(--accent-ink);
   background:var(--surface-2); border:1px solid var(--line-soft); border-radius:3px; padding:8px 10px;
   overflow-wrap:anywhere}
 
@@ -817,7 +825,7 @@ main{min-width:0}
 .dayb.today .dd{border-color:var(--brand); color:var(--text)}
 .dayb.sel .dd{background:linear-gradient(90deg,var(--wash),var(--wash-far));
   border-color:var(--brand); color:var(--text); font-weight:600}
-.dayb.sel .dl{color:var(--brand)}
+.dayb.sel .dl{color:var(--accent-ink)}
 
 .sesslist{display:flex; flex-direction:column; gap:9px}
 .sess{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:14px; align-items:center;
@@ -841,7 +849,7 @@ main{min-width:0}
 .sess.free .sicon{background:rgba(15,138,79,.18); border-color:rgba(15,138,79,.5); color:var(--free)}
 .sess.held .sicon{background:rgba(212,146,10,.18); border-color:rgba(212,146,10,.5); color:var(--held)}
 .sess.gone .sicon{background:rgba(204,41,54,.18); border-color:rgba(204,41,54,.5); color:var(--gone)}
-.sess.flat .sicon{background:rgba(61,58,223,.2); border-color:var(--brand); color:var(--brand)}
+.sess.flat .sicon{background:rgba(61,58,223,.2); border-color:var(--brand); color:var(--accent-ink)}
 .sess .slabel{font-size:.7rem; font-weight:600; color:var(--muted); white-space:nowrap}
 .sess .sact{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
 
@@ -887,7 +895,7 @@ button.availrow{width:100%; text-align:left; font:inherit; color:var(--text); bo
 .demorow:hover{border-color:var(--brand); background:var(--surface-2)}
 .demorow .dr{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:1px}
 .demorow .dr b{font-size:.85rem}
-.demorow .dr code{font-family:var(--mono); font-size:.76rem; color:var(--brand)}
+.demorow .dr code{font-family:var(--mono); font-size:.76rem; color:var(--accent-ink)}
 .demorow .dr .dim b{color:var(--text)}
 .demorow .go{color:var(--dim); font-size:1.05rem}
 
@@ -904,7 +912,7 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 .reqrow .rq{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:1px}
 .reqrow .rqtop{display:flex; align-items:baseline; gap:7px; flex-wrap:wrap}
 .reqrow .rqtop b{font-size:.9rem}
-.reqrow .kind{font-size:.78rem; color:var(--brand)}
+.reqrow .kind{font-size:.78rem; color:var(--accent-ink)}
 .reqrow .meta{font-family:var(--mono); font-size:.74rem; color:var(--dim)}
 .reqrow .sidenote{font-size:.78rem; color:var(--muted); margin-top:3px}
 
@@ -983,7 +991,7 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
    list the operating system draws — those belong to somebody else's app. */
 .prayhero{padding:6px 0 2px}
 .prayhero h1{font-size:1.9rem; letter-spacing:-.02em; line-height:1.12}
-.prayhero p{margin-top:6px; font-size:1rem; color:var(--brand); font-weight:600;
+.prayhero p{margin-top:6px; font-size:1rem; color:var(--accent-ink); font-weight:600;
   letter-spacing:.01em}
 
 .prayform{gap:18px}
@@ -1000,7 +1008,7 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
   padding:12px 13px}
 .daybtn:hover{border-color:var(--brand)}
 .daybtn b{font-size:1.05rem; font-weight:600}
-.daybtn span{font-size:.78rem; color:var(--brand); margin-left:auto}
+.daybtn span{font-size:.78rem; color:var(--accent-ink); margin-left:auto}
 .pickwrap{border:1px solid var(--line-soft); border-radius:var(--r); padding:12px;
   background:var(--surface-2)}
 

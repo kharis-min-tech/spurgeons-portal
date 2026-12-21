@@ -2226,6 +2226,27 @@ ok('each keeps its own bar down the side',
    /\.note\.good\{border-left-color:var\(--free\)/.test(CSS) &&
    /\.note\.warn\{border-left-color:var\(--held\)/.test(CSS) &&
    /\.note\.bad\{border-left-color:var\(--gone\)/.test(CSS));
+/* Ruth went round the Hub with six screenshots \u2014 'today', 'Register now.',
+   'Come and pray' in the menu, 'Show this one', a room code \u2014 all bright
+   indigo writing: "these also have not changed". Bright accent on white is
+   a shout; as writing it is deep enough to read as ink with colour in it. */
+ok('there is one ink for coloured writing',
+   /--accent-ink:#282676/.test(CSS));
+ok('and nothing is written in the bright accent any more',
+   !/(?<![-a-zA-Z])color:var\(--brand\)/.test(CSS));
+ok('the writing Ruth pointed at wears it',
+   /\.prayhero p\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
+   /\.daybtn span\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
+   /\.qrcard \.qropen\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
+   /\.qrmeta \.code\{[^}]*color:var\(--accent-ink\)/.test(CSS));
+ok('and so does an ordinary link',
+   /a\{color:var\(--accent-ink\)\}/.test(CSS));
+ok('the page you are on is a washed block with the accent down its side',
+   /\.nav button\[aria-current=page\]\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS) &&
+   /\.nav button\[aria-current=page\]::before\{[^}]*background:var\(--brand\)/.test(CSS));
+ok('the accent is still what an edge is drawn in',
+   /\.pday\.today\{border-color:var\(--brand\)/.test(CSS) &&
+   /\.daybtn:hover\{border-color:var\(--brand\)/.test(CSS));
 ok('the accent still runs along the top of a card',
    /\.card\.topline::before\{[^}]*background:var\(--brand\)/.test(CSS));
 /* Ruth, 21 December, pointing at the solid circle her initials sit in:
