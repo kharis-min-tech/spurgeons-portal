@@ -1270,9 +1270,7 @@ function publicCalendarHTML(out){
             '<span class="spacer"></span><span class="muted">' + esc(d.dept) + '</span></div>').join('') +
           '</div>').join('') + '</div>'
       : '<div class="note">Nothing is booked in the weeks this link covers.</div>') +
-    '<p class="dim" style="margin-top:16px">Read only, and updated the moment a booking changes. ' +
-    'It shows the room, the time and what the room is for. It never shows who booked a room, and never ' +
-    'whether anybody turned up. That is between them and the church office.</p>';
+    '<p class="dim" style="margin-top:16px">Read only, and updated the moment a booking changes.</p>';
 }
 
 /* ================= the register ==========================================
@@ -1950,12 +1948,7 @@ function prayDatePickerHTML(selected){
     '</div>' +
     '<div class="pgrid">' + ['M','T','W','T','F','S','S'].map(d =>
       '<span class="pdow">' + d + '</span>').join('') + cells + '</div>' +
-    '<p class="dim">Coloured for ' + esc(roomById(f.room) ? roomName(f.room) : 'the room') +
-      ' at ' + esc(f.from) + '. ' +
-      '<span class="key good">green</span> plenty of space, ' +
-      '<span class="key warn">orange</span> filling up, ' +
-      '<span class="key bad">red</span> almost full. ' +
-      'A plain day is one the church is using, or one that is full.</p></div>';
+    '</div>';
 }
 
 /* Quarter hours, all the way round the clock. A church prays at six in the
@@ -1973,7 +1966,9 @@ function lengthNote(fromStr, toStr){
   const a = toMin(fromStr), b = toMin(toStr);
   if (a == null || b == null || a === b) return '';
   const mins = b > a ? b - a : (24 * 60 - a) + b;
-  return '<span class="dim">' + esc(spanWords(mins)) +
+  /* Ruth, 22 December: the plain-English time belongs in the end corner and
+     the length in the middle, rather than both stacked down the left. */
+  return '<span class="dim lengthsaid">' + esc(spanWords(mins)) +
          (b > a ? '' : ', past midnight') + '</span>';
 }
 
@@ -2158,7 +2153,7 @@ function viewPray(){
   return '<div class="stack prayer">' +
     '<div class="prayhero">' +
       '<h1>Come and pray at Spurgeons</h1>' +
-      '<p>Register now.</p>' +
+      '<p>Register now</p>' +
     '</div>' + result +
 
     '<div class="card stack prayform">' +

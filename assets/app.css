@@ -678,7 +678,11 @@ main{min-width:0}
 
 .timebox{font-variant-numeric:tabular-nums; letter-spacing:.02em}
 
-.timesaid{display:block; margin-top:3px; font-size:.74rem; color:var(--dim)}
+/* Ruth, 22 December: the plain-English time sits in the end corner under the
+   box, and how long it runs sits in the middle. They were stacked down the
+   left, one under the other, reading as one lump. */
+.timesaid{display:block; margin-top:3px; font-size:.74rem; color:var(--dim); text-align:right}
+.lengthsaid{display:block; margin-top:3px; text-align:center}
 
 .filters input,.filters select{width:auto; min-width:0; font-size:.82rem; padding:6px 9px}
 .filters input{flex:1 1 180px; max-width:280px}

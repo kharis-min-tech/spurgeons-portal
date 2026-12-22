@@ -811,7 +811,7 @@ ok('and runs to the end of the day',
    the box, by lengthNote. */
 ok('how long it makes it is said once, not on every row',
    !/\d\d:\d\d \u00b7 an hour/.test(until) &&
-   /class="dim">an hour<\/span>/.test(prayHTML));
+   /class="dim lengthsaid">an hour<\/span>/.test(prayHTML));
 ok('and the form does not nag about a limit there is not one of',
    !/Up to .* at a time/.test(prayHTML));
 const startList = (() => {
@@ -863,9 +863,13 @@ run('S.pray = Object.assign({}, S.pray, { room:"r5" })');
 run('S.prayPick = true');
 const pickHTML = run('viewPray()');
 ok('the calendar colours its days',          /class="pday[^"]*is-good/.test(pickHTML));
-ok('and says what the colours mean',         /class="key good"/.test(pickHTML) &&
-                                             /class="key warn"/.test(pickHTML) &&
-                                             /class="key bad"/.test(pickHTML));
+/* Ruth, 22 December: "remove this Coloured for the room at 22:30. A plain day
+   is one the church is using, or one that is full." The whole line went, the
+   colour key in the middle of it with the rest. The colours are still there to
+   read; it is the paragraph about them that is not. */
+ok('and says nothing underneath about what the colours mean',
+   !/class="key good"/.test(pickHTML) && !/Coloured for/.test(pickHTML) &&
+   !/A plain day is one the church is using/.test(pickHTML));
 ok('each day carries how full it is',        /title="15 more spaces\./.test(pickHTML));
 ok('and the colours are a wash, not a block',
    /\.pday\.is-good\{background:rgba\(/.test(CSS) &&
@@ -1555,15 +1559,21 @@ ok('no option carries a length any more',
    !/<option[^>]*>\d\d:\d\d \u00b7 /.test(bookHTML),
    'that was most of what made it overwhelming');
 ok('the length is said once, under the box',
-   run("lengthNote('10:00','12:00')") === '<span class="dim">2 hours</span>');
+   run("lengthNote('10:00','12:00')") === '<span class="dim lengthsaid">2 hours</span>');
 ok('and a quarter of an hour reads as minutes',
-   run("lengthNote('10:00','10:15')") === '<span class="dim">15 minutes</span>');
+   run("lengthNote('10:00','10:15')") === '<span class="dim lengthsaid">15 minutes</span>');
 ok('a finish before the start is a night that runs on',
    /past midnight/.test(run("lengthNote('22:00','01:00')")) &&
    /3 hours/.test(run("lengthNote('22:00','01:00')")));
 ok('and two times the same say nothing',   run("lengthNote('10:00','10:00')") === '');
 ok('the prayer form says it too',
-   /class="dim">an hour<\/span>/.test(run("S.pray=Object.assign({},S.pray,{from:'10:00',to:'11:00'}); S.page='pray'; viewPray()")));
+   /class="dim lengthsaid">an hour<\/span>/.test(run("S.pray=Object.assign({},S.pray,{from:'10:00',to:'11:00'}); S.page='pray'; viewPray()")));
+/* Ruth, 22 December: the plain time belongs in the end corner and the length
+   in the middle, rather than both down the left as one lump. */
+ok('the time under the box sits in the end corner',
+   /\.timesaid\{[^}]*text-align:right/.test(CSS));
+ok('and how long it runs sits in the middle',
+   /\.lengthsaid\{[^}]*text-align:center/.test(CSS));
 ok('a time already saved off the half hour is what the box says',
    /<input id="x"[^>]*value="09:50"/.test(run("timeOptionsHTML('x', '09:50')")),
    'so opening a form never moves a meeting somebody already has');
@@ -2564,6 +2574,19 @@ run("S.page = 'calendar'; true");
    apart from admin and owner are members". It let somebody do nothing a
    member could not — isLeader was written in both the portal and the API and
    called from neither — so this takes away a word, not a permission. */
+
+/* Four more, 22 December. */
+
+section('Four things Ruth pointed at');
+as('Esther Nwosu', 'member', 8);
+ok('Register now has no full stop after it',
+   /<p>Register now<\/p>/.test(run("S.page='pray'; viewPray()")));
+ok('a shared calendar does not explain what it does not show',
+   !/It shows the room, the time and what the room is for/.test(run("publicCalendarHTML()")) &&
+   !/between them and the church office/.test(run("publicCalendarHTML()")));
+ok('but it still says it is read only and keeps itself up to date',
+   /Read only, and updated the moment a booking changes\./.test(run("publicCalendarHTML()")));
+run("S.page = 'calendar'; true");
 
 section('There is no group leader');
 /* The same comment-stripping the dash check uses, looking for the old words. */
