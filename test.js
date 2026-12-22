@@ -2500,6 +2500,40 @@ ok('the foyer board refuses to go up with nothing on it, and says so',
 /* Ruth, 21 December, pointing at four paragraphs in a row: "remove this".
    Taken off rather than reworded. Each of these says it stays off.        */
 
+/* Ruth, 22 December, at an empty box under "Which room" on Come and pray:
+   "if theres no room say theres no room so the user knows". A sign-up has to
+   name a room, because the office counts the spaces against the room's own
+   seats — so with no rooms there is nothing to pick, and the box said so by
+   being empty, which says nothing at all. */
+
+section('Come and pray, with no room to come to');
+as('Esther Nwosu', 'member', 8);
+const prayNoRooms = withNoRooms('viewPray()');
+ok('the room box is not left empty for somebody to puzzle over',
+   !/<select id="pr-room"><\/select>/.test(prayNoRooms));
+ok('it says there are no rooms, in words',
+   /There are no rooms at the moment/.test(prayNoRooms), prayNoRooms.slice(0, 80));
+ok('and says an admin puts them back, so it is not a dead end',
+   /An admin puts them back/.test(prayNoRooms));
+ok('the button cannot be pressed into a refusal',
+   /id="btn-pray"[^>]*disabled/.test(prayNoRooms));
+ok('and says why it cannot',
+   /There are no rooms to come to/.test(prayNoRooms));
+
+ok('reading the form does not fall over on a box that is not there',
+   withNoRooms('(function(){ try { readPray(); return "read"; }' +
+               ' catch (e) { return "THREW: " + e.message; } })()') === 'read');
+ok('and sending it says there is nothing to come to, not "which room?"',
+   /There are no rooms at the moment/.test(withNoRooms(
+     '(function(){ var k = S.pray, r = S.prayResult;' +
+     ' S.pray = { day: TODAY_ISO, from: "06:00", to: "07:00", room: "" };' +
+     ' sendPray(); var out = S.prayResult; S.pray = k; S.prayResult = r; return out; })()')));
+
+ok('with rooms there, the list is a list again',
+   /<select id="pr-room">[\s\S]*<option/.test(run("S.page='pray'; viewPray()")) &&
+   !/There are no rooms at the moment/.test(run("viewPray()")));
+run("S.page = 'calendar'; true");
+
 section('Lines Ruth has taken off');
 as('Joy Mensah', 'leader', 2);
 ok('My bookings does not explain whose scans are whose',

@@ -945,6 +945,8 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 
 /* how much room is left, said while somebody is choosing */
 .pspace{font-size:.84rem; font-weight:500; display:flex; align-items:center; gap:7px}
+/* Said in place of the room list when there is no room to pick. */
+.pspace.tight{font-weight:450; color:var(--muted); display:block; line-height:1.45}
 .pspace::before{content:''; width:8px; height:8px; border-radius:50%; flex:none;
   background:var(--line)}
 .pspace.good{color:var(--free)} .pspace.good::before{background:var(--free)}

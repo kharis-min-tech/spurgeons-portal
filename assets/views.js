@@ -2197,7 +2197,14 @@ function viewPray(){
       '</div>' +
 
       '<div class="prayfield"><span class="plabel">Which room</span>' +
-        '<select id="pr-room">' +
+        /* Ruth, 22 December, at an empty box under Which room: "if theres no
+           room say theres no room so the user knows". A sign-up has to name a
+           room \u2014 the office counts the spaces \u2014 so with none there is nothing
+           to pick and the box said so by being empty, which says nothing. */
+        (!ROOMS.length
+          ? '<span class="pspace tight">There are no rooms at the moment, so there is ' +
+            'nothing to come to yet. An admin puts them back.</span>'
+          : '<select id="pr-room">' +
         ROOMS.map(r => {
           const l = prayerRoomLoad(r.id, f.day, from, Math.max(to, from + 1));
           /* Spaces, not seats — Ruth's word. And a room with a meeting in it
@@ -2210,7 +2217,7 @@ function viewPray(){
             : '';
           return '<option value="' + esc(r.id) + '"' + (f.room === r.id ? ' selected' : '') +
             '>' + esc(r.name) + ' \u00b7 ' + r.seats + ' spaces' + say + '</option>';
-        }).join('') + '</select>' +
+        }).join('') + '</select>') +
         (load ? '<span class="pspace ' + roomSpaceTone(load) + '">' +
           esc(roomSpaceWords(load)) + '</span>' : '') +
         /* Ruth, 11 December: the picture of the room somebody picks belongs on
@@ -2237,10 +2244,12 @@ function viewPray(){
          a different job and belongs on the office's own screen, not here. */
 
       '<div class="row"><button class="btn" id="btn-pray"' +
-        (roomTakesPrayer(load) ? '' : ' disabled') + '>' +
+        (ROOMS.length && roomTakesPrayer(load) ? '' : ' disabled') + '>' +
         (isAdmin() ? 'Send it to the office' : 'Ask to come and pray') + '</button>' +
-        (roomTakesPrayer(load) ? '' :
-          '<span class="dim">Pick a time or a room that is free first.</span>') +
+        (!ROOMS.length
+          ? '<span class="dim">There are no rooms to come to.</span>'
+          : roomTakesPrayer(load) ? ''
+          : '<span class="dim">Pick a time or a room that is free first.</span>') +
       '</div>' +
     '</div>' +
 

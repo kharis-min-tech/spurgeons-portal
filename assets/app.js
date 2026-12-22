@@ -844,7 +844,7 @@ function readPray(){
   S.pray = Object.assign({}, S.pray, {
     from: $('pr-from').value,
     to: hhmm(to),
-    room: $('pr-room').value,
+    room: ($('pr-room') || {}).value || '',
   });
   return S.pray;
 }
@@ -852,7 +852,13 @@ function readPray(){
 async function sendPray(){
   const f = readPray();
   if (!f.day){ S.prayResult = 'Which day are you coming?'; render(); return; }
-  if (!f.room){ S.prayResult = 'Which room are you coming to?'; render(); return; }
+  if (!f.room){
+    /* Asking which room, when the portal has none, is a question nobody can
+       answer. Ruth, 22 December. */
+    S.prayResult = ROOMS.length ? 'Which room are you coming to?'
+      : 'There are no rooms at the moment, so there is nothing to come to yet.';
+    render(); return;
+  }
   if (toMin(f.to) <= toMin(f.from)){
     S.prayResult = 'The finish time has to be after the start time.'; render(); return;
   }
