@@ -1248,7 +1248,7 @@ let LOGS = [];
 const EMAIL_KINDS = {
   booked:   'Booking confirmed',
   reminder: 'Reminder before the start',
-  checkin:  'Check-in is open',
+  checkin:  'The room is open for checking in',
   request:  'Room request, and the answer to it',
   warning:  'Warning before a room is released',
   released: 'Room released',

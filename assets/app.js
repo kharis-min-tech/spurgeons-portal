@@ -24,10 +24,10 @@ function setSound(on, announce){
   const b = $('btn-sound');
   if (b){
     b.setAttribute('aria-pressed', String(on));
-    b.title = on ? 'Check-in sound is on' : 'Check-in sound is off';
+    b.title = on ? 'The sound is on' : 'The sound is off';
     b.classList.toggle('muted-ctl', !on);
   }
-  if (announce){ toast(on ? 'Check-in sound on.' : 'Check-in sound off.', 'good'); if (on) tick(); }
+  if (announce){ toast(on ? 'Sound on.' : 'Sound off.', 'good'); if (on) tick(); }
 }
 function audioOut(){
   try {
@@ -472,7 +472,7 @@ async function scanConfirm(roomId, code, byAdmin){
     if (byAdmin){
       const early = BOOKINGS.find(x => x.room === roomId && x.status === 'booked' && x.from > S.now);
       toast(early
-        ? 'Too early. Check-in for ' + room.name + ' opens at ' + hhmm(checkInOpensAt(early)) + '.'
+        ? 'Too early. ' + room.name + ' opens for checking in at ' + hhmm(checkInOpensAt(early)) + '.'
         : 'Nothing is booked in ' + room.name + ' right now.', 'bad');
       return false;
     }
@@ -503,7 +503,7 @@ async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
     ? 'Confirmed on their behalf. The entry records that you did it.'
     : arrivedAs === 'somebody-else'
       ? room.name + ' is open. The record says you opened it for them.'
-      : wasLate ? room.name + ' is in use, recorded as a late check-in.'
+      : wasLate ? room.name + ' is in use, recorded as late.'
                 : room.name + ' is in use. Everybody can see that now.';
   try {
     const out = await API.checkIn(b.id, {
@@ -1992,7 +1992,7 @@ document.addEventListener('click', e => {
             'invite anybody to. Scan at the door to take it back, if it is still free.'
         : checkInState(b) === 'early'
           ? 'Inviting opens at ' + hhmm(checkInOpensAt(b)) + ', five minutes before it starts, the same ' +
-            'moment check-in does.'
+            'moment checking in does.'
           : 'That meeting is over, so the room is no longer yours.', 'bad');
       return;
     }
@@ -2262,7 +2262,7 @@ function saveConfig(){
     S.graceMin = grace;
     S.openEarlyMin = early;
     armDeadlines();
-    toast('Check-in is set for the whole building.', 'good');
+    toast('Checking in is set for the whole building.', 'good');
   }).catch(apiProblem);
 }
 

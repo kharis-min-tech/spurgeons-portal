@@ -2592,6 +2592,32 @@ run("S.page = 'calendar'; true");
 
 /* Four more, 22 December. */
 
+/* Ruth, 22 December, at "How check-in works" and "When check-in opens":
+   "remove the dahses". It is the only hyphenated word the portal ever said
+   to anybody. The API's own name for that set of log actions is still
+   'check-in', and the address a scan is sent to is still /check-in — those
+   are not words, they are names, and nobody reads them. */
+
+section('Nothing the portal says is hyphenated');
+const hyphenated = src => (noComments(src)
+  .match(/'[^'\n]{0,200}'|"[^"\n]{0,200}"/g) || [])
+  .filter(lit => /[a-z]+-[a-z]+/.test(lit))
+  .filter(lit => / /.test(lit.slice(1, -1).trim()))        // a sentence, not an id
+  .filter(lit => !/[<>#.]|data-|aria-|px|rem/.test(lit))
+  .filter(lit => /check-in/i.test(lit));
+[['the app', APP_SRC], ['the screens', VIEWS_SRC], ['the data', DATA_SRC_LOG],
+ ['the page itself', INDEX_HTML]].forEach(([what, src]) => {
+  const left = hyphenated(src);
+  ok(what + ' never says check-in with a dash in it', left.length === 0, left.join('  '));
+});
+ok('the Configurations screen reads as words',
+   /How checking in works for the whole building/.test(run("S.page='config'; viewConfig()")) &&
+   /When checking in opens/.test(run("viewConfig()")));
+ok('and the log filter still asks the API by its own name',
+   /\['check-in', 'Checking in'\]/.test(VIEWS_SRC),
+   'the value is the API’s, the word on the button is ours');
+run("S.page = 'calendar'; true");
+
 section('Four things Ruth pointed at');
 as('Esther Nwosu', 'member', 8);
 ok('Register now has no full stop after it',
@@ -2675,7 +2701,7 @@ ok('nor what happens when the grace period runs out',
    !/the room is freed for someone else/i.test(run("viewConfig()")) &&
    !/A late scan can still take it back/i.test(run("viewConfig()")));
 ok('but the settings themselves are all still there',
-   /id="f-early"/.test(run("viewConfig()")) && /When check-in opens/.test(run("viewConfig()")) &&
+   /id="f-early"/.test(run("viewConfig()")) && /When checking in opens/.test(run("viewConfig()")) &&
    /id="f-grace"/.test(run("viewConfig()")) && /Grace period/.test(run("viewConfig()")) &&
    /Freed after/.test(run("viewConfig()")));
 

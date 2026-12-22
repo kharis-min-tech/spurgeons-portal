@@ -501,10 +501,10 @@ function viewScan(){
         'Nobody scanned in time. A scan at the door still takes it back, as long as nobody else has it.</div>'
       : target
       ? '<div class="note good"><strong>' + esc(roomName(target.room)) + ' · ' + esc(target.dept) +
-        ', ' + hhmm(target.from) + '–' + hhmm(target.to) + '</strong> is open for check-in' +
+        ', ' + hhmm(target.from) + '–' + hhmm(target.to) + '</strong> is open for checking in' +
         (S.now > target.from + S.graceMin ? '. A scan now is recorded as late.' : '.') + '</div>'
       : soon
-        ? '<div class="note warn"><strong>Not yet.</strong> Check-in for ' + esc(roomName(soon.room)) +
+        ? '<div class="note warn"><strong>Not yet.</strong> ' + esc(roomName(soon.room)) +
           ' opens at ' + hhmm(checkInOpensAt(soon)) + ', five minutes before it starts. ' +
           'You will get an email when it does.</div>'
         : '') +
@@ -809,8 +809,8 @@ function viewConfig(){
     '<option value="' + m + '"' + (m === current ? ' selected' : '') + '>' +
     m + ' minutes' + tail + '</option>').join('');
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Configurations</h1>' +
-    '<p class="sub">How check-in works for the whole building. One setting, every room.</p></div>' +
-    '<div class="card stack"><span class="eyebrow">When check-in opens</span>' +
+    '<p class="sub">How checking in works for the whole building. One setting, every room.</p></div>' +
+    '<div class="card stack"><span class="eyebrow">When checking in opens</span>' +
       '<p class="muted">How long before a booking starts somebody can scan the door.</p>' +
       '<label class="field">Opens' +
         '<select id="f-early">' + opt(early, S.openEarlyMin, ' before the start') + '</select></label></div>' +
@@ -857,7 +857,9 @@ function viewLogs(){
   const kind = S.logKind || 'all';
   const room = S.logRoom || '';
   const day = S.logDay || '';
-  const kinds = [['all', 'Everything'], ['check-in', 'Check-in'], ['bookings', 'Bookings']];
+  /* The value is the API's own name for that set of actions and stays as it
+     is; only the word on the button is ours to write. */
+  const kinds = [['all', 'Everything'], ['check-in', 'Checking in'], ['bookings', 'Bookings']];
   /* A freed room is one somebody else can have, so it is green, the same
      green as a free room everywhere else. Ruth, 21 December, pointing at
      the grey 'freed' pill: "green colour". */
@@ -1564,8 +1566,8 @@ function viewMyRegister(){
     '<p class="sub">Your bookings today.</p></div>' +
     (notice
       ? (notice.kind === 'open'
-          ? '<div class="note good"><strong>Check-in is open for ' + esc(roomName(notice.b.room)) +
-            '.</strong> Go to the room and scan the code by the door.</div>'
+          ? '<div class="note good"><strong>' + esc(roomName(notice.b.room)) +
+            ' is open for checking in.</strong> Go to the room and scan the code by the door.</div>'
           : '<div class="note warn"><strong>' + esc(roomName(notice.b.room)) +
             ' went back to free.</strong> Nobody scanned in time, so anybody can take it. ' +
             'Scan at the door and it is yours again, as long as nobody else has it.</div>')
