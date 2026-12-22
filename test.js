@@ -60,16 +60,12 @@ try {
 }
 const run = src => vm.runInContext(src, ctx);
 
-/* The stylesheet, as text. Some of what Ruth asks for is a colour and lives
-   nowhere else — 'faded, seethrough-ish, still showing the colours' is a
-   promise about app.css, so the checks read app.css. */
+
 const CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
 const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const API_SRC = fs.readFileSync(path.join(dir, 'api.js'), 'utf8');
 
-/* ------------------------------------------------- a building to check against
-   Shaped exactly as the API's /state answer, so these checks are a contract on
-   that shape too: change what the API sends and these stop passing.        */
+
 
 const day = n => {
   const d = new Date(Date.UTC(2026, 2, 11) + n * 86400000);
@@ -127,9 +123,7 @@ const BUILDING = {
     // A day behind us, so the register has something to look back at.
     { id: 7, on: day(-2), room: 'main', from: 540, to: 660, dept: 'Administration',
       status: 'released', by: null, holder: null, mine: false },
-    /* And a meeting booked straight on top of a prayer time somebody has
-       already been told yes to — the Main Hall at six on the Saturday. The
-       meeting wins, and the office has to be able to see that it has. */
+   
     { id: 8, on: day(3), room: 'main', from: 360, to: 450, dept: "Children's Department",
       status: 'booked', by: null, holder: null, mine: false },
   ],
@@ -139,9 +133,7 @@ const BUILDING = {
       status: 'processing', note: '', ruledBy: null, bookingId: null },
   ],
   recurring: [],
-  /* The office is sent the directory and nobody else is. It was empty here,
-     which is part of why nothing ever noticed that the People screen did not
-     exist at all. */
+ 
   people: [
     { id: 1, name: 'Ruth Hilary', email: 'tech@kharis.org', role: 'owner',
       signsIn: true, barred: false, hasPassword: true },
@@ -152,9 +144,7 @@ const BUILDING = {
     { id: 8, name: 'Esther Nwosu', email: 'esther@kharis.org', role: 'member',
       signsIn: false, barred: false, hasPassword: false },
   ],
-  /* Coming in to pray, as shape.js hands it over. Joy's own comes with the
-     name, the contact and the focus on it; somebody else's comes with all
-     three already taken off, because the API took them off. */
+  
   prayer: [
     { id: 40, on: TODAY, from: 360, to: 420, room: 'r5', howMany: 3, status: 'coming',
       firstTime: false, at: TODAY + 'T06:10:00.000Z', name: 'Joy Mensah',
@@ -222,12 +212,7 @@ as('Esther Nwosu', 'member', 8);
 ok('a member sees none',                    run('!canSeeScan(BOOKINGS.find(b=>b.id===1))'));
 
 section('Who may check a room in');
-/* Ruth, 11 December: "people who arrive first before the one who booked it,
-   and their invited, should be able to check in for them." They always could,
-   in the API. The screens never offered it, because the check was worked out
-   again here from names and nobody had sent the names of who else was on a
-   booking. It now goes by `mine`, which the API works out and sends — the
-   very same test the API applies when the scan arrives. */
+
 ok('somebody invited onto a booking may open it',
    run('canCheckIn(BOOKINGS.find(b => b.id === 9))') === true,
    'she is on the guest list, and she got there first');
