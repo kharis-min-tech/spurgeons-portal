@@ -1237,12 +1237,9 @@ function shareCalendarHTML(){
     '<p class="muted">' + (mine
       ? 'One link to the week you are looking at \u2014 your own meetings, nobody else\u2019s. '
       : 'One link to the whole building\u2019s week, for the noticeboard or a group chat. ') +
-    'Whoever opens it needs no account, and sees the room, the time and what the room is for \u2014 never ' +
-    'who booked it, never whether anybody scanned, and never anything still waiting for the office. ' +
-    'It always opens on the current week, whichever week you are looking at here.</p>' +
+    '</p>' +
     (!url
-      ? '<div class="row"><button class="btn" data-makecal="1">Make a link</button>' +
-        '<span class="dim">A link is made when you ask for one, and can be stopped again.</span></div>'
+      ? '<div class="row"><button class="btn" data-makecal="1">Make a link</button></div>'
       : '<div class="invite"><span class="qrbox sm" data-qrcal="1"></span>' +
       '<span class="iv"><code class="ivurl">' + esc(url) + '</code>' +
       '<span class="row"><button class="btn shareb" data-sharecal="1">' + SHARE_ICON + 'Share</button>' +
@@ -1251,8 +1248,7 @@ function shareCalendarHTML(){
       '<a class="btn ghost sm" href="mailto:?subject=' + encodeURIComponent(subject) +
         '&body=' + encodeURIComponent(body) + '">Email it</a>' +
       '<button class="btn ghost sm" data-opencal="1">See what they see</button></span></span></div>') +
-    '<p class="dim">\u201CShare\u201D opens whatever this device already has \u2014 WhatsApp, AirDrop, Messages, ' +
-    'Files. Or pin the square up and anybody can scan it to the same page.</p></div>';
+    '</div>';
 }
 
 function viewCalendar(){

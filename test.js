@@ -2517,6 +2517,25 @@ ok('but the settings themselves are all still there',
    /id="f-early"/.test(run("viewConfig()")) && /When check-in opens/.test(run("viewConfig()")) &&
    /id="f-grace"/.test(run("viewConfig()")) && /Grace period/.test(run("viewConfig()")) &&
    /Freed after/.test(run("viewConfig()")));
+
+/* Ruth, 22 December, on the sharing card. */
+const shareCard = run("S.showShare = true; shareCalendarHTML()");
+ok('the sharing card does not explain what a reader of the link sees',
+   !/Whoever opens it needs no account/.test(shareCard) &&
+   !/It always opens on the current week/.test(shareCard));
+ok('nor that a link can be made and stopped',
+   !/A link is made when you ask for one/.test(shareCard));
+ok('nor what the Share button opens',
+   !/opens whatever this device already has/.test(shareCard) &&
+   !/pin the square up/.test(shareCard));
+ok('but the one line saying what the link covers stays',
+   /One link to/.test(shareCard));
+ok('and every button on it still works',
+   /data-makecal="1"/.test(shareCard) ||
+   (/data-sharecal="1"/.test(shareCard) && /data-stopcal="1"/.test(shareCard) &&
+    /data-copycal="1"/.test(shareCard) && /data-opencal="1"/.test(shareCard)),
+   shareCard.slice(0, 120));
+run("S.showShare = false; true");
 run("S.page = 'calendar'; true");
 
 section('Who made the meeting');
