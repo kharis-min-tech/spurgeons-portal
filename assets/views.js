@@ -60,6 +60,11 @@ function lockedPage(k){
   return PAGES_NEEDING_A_ROOM.indexOf(k) >= 0 && !ROOMS.length;
 }
 
+/* Why it is shut, in a sentence, and what opens it again. Never a dead end.
+   The line declaring this function was taken out by a comment clean-up, which
+   left its body loose and views.js unable to parse at all — so every screen
+   in the portal would have come up blank. Put back 22 December. */
+function lockedWhy(k){
   if (!lockedPage(k)) return '';
   return (LOCK_WHY[k] || 'There are no rooms in the portal.') + ' ' +
     (isAdmin() ? 'Add one on the Rooms screen and this opens again.'
