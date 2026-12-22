@@ -1,27 +1,4 @@
-/* Spurgeons Hub — screens. Every view is a pure function returning HTML. */
 
-/* nav items: [key, label, group]  — the group label starts a new section */
-/* No home page and no dashboard: signing in puts you on the screen you came
-   for. Every role starts on the calendar of the week, which is also the one
-   screen they can share with somebody who has no account.                   */
-/* Two ways of using the Hub, not four.
- *
- * Everybody who books a room wants the same thing, whether the church calls
- * them a member, a group leader or a pastor: a room, on a day, for something.
- * They all ask the office and the office answers. There was a member set of
- * screens and a leader set, which meant the same job done two ways depending
- * on a label — so they are one set now.
- *
- * The office is the exception, and the only one. An admin books outright,
- * answers everybody else, and runs the building.
- */
-/* Prayer is first, and on purpose. Ruth, 10 December 2026: it goes at the
- * top of the Hub, above the building. It is not a room booking and it never
- * becomes one — see api/src/routes_prayer.js for why.
- *
- * First in the list is not the same as the screen somebody lands on. Landing
- * on a form nobody asked for would be the Hub nagging; see homePage().
- */
 const NAVS = {
   person: [['pray','Come and pray','Prayer'],
            ['myday','My day','Mine'],['calendar','My calendar'],['mine','My bookings'],
@@ -55,38 +32,18 @@ const ICONS = {
   calendar:'M8 3v3M16 3v3M3 10h18M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 14h2M14 14h2M8 17h2M14 17h2',
   config:'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 15a1.7 1.7 0 0 0 .34 1.84l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.84.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.84l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 .4 1.1 1.7 1.7 0 0 0 1 .6 1.7 1.7 0 0 0 1.84-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.26.6.78 1.02 1.4 1.1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.9z',
   logs:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
-  /* A candle. The two-hands shape it had read as a lightbulb at 18 pixels —
-     Ruth, 11 December: "i dont like the icon of come and pray, change that."
-     A lit candle is the one thing in a church nobody has to be told the
-     meaning of, and a flame and a stem survive being drawn this small. */
+ 
   pray:'M12 3c2.2 2.6 3.3 4.3 3.3 5.8a3.3 3.3 0 0 1-6.6 0C8.7 7.3 9.8 5.6 12 3zM12 12v4M8 21h8M9.5 16h5a1 1 0 0 1 1 1v4h-7v-4a1 1 0 0 1 1-1z',
-  /* a list of people with a tick */
+
   prayer:'M4 6h10M4 12h10M4 18h7M16.5 17.5l1.6 1.6 3.4-3.4',
-  /* a padlock, for a page that is there but shut */
+
   lock:'M8 11V7.5a4 4 0 0 1 8 0V11M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z'
 };
 const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="' + (ICONS[k] || ICONS.rooms) + '"/></svg>';
-/* The screen somebody lands on when nothing says otherwise.
- *
- * Kept as its own answer rather than 'whatever is first in the nav', so that
- * moving something to the top of the list moves it up the list and nothing
- * else. Prayer went to the top in December and the landing screen did not
- * move with it, which is the point.
- */
+
 function homePage(){ return isAdmin() ? 'calendar' : 'myday'; }
 
-/* Ruth, 21 December, having retired every room: a member "shouldnt have the
-   ability to even type or search for a room ... or even access these pages".
-   Booking, asking, checking in, the door codes and the foyer board all need a
-   room to exist.
-
-   They came out of the menu first, and that was wrong. Ruth, the same day:
-   "it should still be seen, but cant be accessed and must have a reason told
-   to members not just dissapear without explanation." So they stay where they
-   have always been, locked, and say why when they are pressed. Rooms is never
-   locked: it is the page that says there are none, and for an admin it is the
-   way to add one back.                                                      */
 const PAGES_NEEDING_A_ROOM = ['book', 'ask', 'scan', 'codes', 'foyer'];
 const LOCK_WHY = {
   book: 'There are no rooms to book.',
@@ -98,21 +55,17 @@ const LOCK_WHY = {
 function navFor(){
   return NAVS[isAdmin() ? 'admin' : 'person'];
 }
-/* A page that is there, and shut. */
+
 function lockedPage(k){
   return PAGES_NEEDING_A_ROOM.indexOf(k) >= 0 && !ROOMS.length;
 }
-/* Why it is shut, in a sentence, and what opens it again. Never a dead end. */
-function lockedWhy(k){
+
   if (!lockedPage(k)) return '';
   return (LOCK_WHY[k] || 'There are no rooms in the portal.') + ' ' +
     (isAdmin() ? 'Add one on the Rooms screen and this opens again.'
                : 'An admin puts the rooms back, and this opens again.');
 }
 
-/* And what one of those screens says if somebody reaches it anyway — a
-   bookmark, or a link in a message. No form, nothing to type a room into,
-   and the same reason the locked menu gives. */
 function noRoomsHTML(title, key){
   return '<div class="stack"><div class="band"><h1>' + esc(title) + '</h1></div>' +
     '<div class="card plain stack"><h2>There are no rooms</h2>' +
@@ -120,21 +73,10 @@ function noRoomsHTML(title, key){
     esc(lockedWhy(key) || 'An admin puts them back.') + '</p></div></div>';
 }
 
-/* ---------- door codes ----------
- *
- * The browser no longer knows how to make one. It used to: six letters from a
- * string printed in this very file, which meant anybody who opened the
- * developer tools could produce any room's code, for any minute, from
- * anywhere in the world. The printed cards were the same trick with no expiry
- * at all.
- *
- * Now the office asks the API for this minute's codes and is told them, a
- * member is refused, and the code a camera reads is checked by the server at
- * check-in. What is left here is display and parsing.
- */
+
 const CODE_SECONDS = 60;
 
-/* This minute's codes, as the API last gave them. Nothing is worked out. */
+
 let DOOR = { codes: {}, secondsLeft: 60, at: 0 };
 const codeFor = roomId => DOOR.codes[roomId] || '\u00b7\u00b7\u00b7\u00b7\u00b7\u00b7';
 function codeSecondsLeft(){
@@ -142,20 +84,14 @@ function codeSecondsLeft(){
   return Math.max(0, DOOR.secondsLeft - gone);
 }
 
-/* What the square by the door holds: a link to the portal with the room and
-   the code in it, so any phone's camera app offers to open it. */
+
 const scanHash = (roomId, code) => '#scan-' + roomId + '-' + (code || codeFor(roomId));
 const payloadFor = roomId => portalBase() + scanHash(roomId);
 
-/* A printed card carries a token of its own, because a card cannot carry a
-   code that changes every minute. The office prints it; the API makes it and
-   shows it once. The difference is worth keeping: a screen's code says
-   somebody was at that door this minute, a card says they hold the card. */
+
 const cardPayloadFor = (roomId, token) => portalBase() + scanHash(roomId, token);
 
-/* Read any of the three: the link off a screen, the link off a printed card,
-   or the bare text the very first cards were printed with. The server decides
-   whether any of it is right. */
+
 function parseScanPayload(text){
   const t = String(text || '').trim();
   let m = /#scan-([a-z0-9-]+)-(card[0-9a-f]{32}|[A-Z0-9]{6})$/.exec(t);
@@ -206,9 +142,7 @@ function dayViewHTML(roomId){
     '</p></div>';
 }
 
-/* A room's picture. With photographs on it the square turns them over slowly,
-   one at a time, and opens them full size when pressed. With none it is the
-   drawn plan, and there is nothing to press.                               */
+                        
 function roomShotHTML(r, cls){
   const shots = roomPhotos(r);
   if (!shots.length)
@@ -221,14 +155,7 @@ function roomShotHTML(r, cls){
   '</button>';
 }
 
-/* What the church uses a room for, and who may book it.
- *
- * Ruth, 11 December: "add a use cases section too but on the room section."
- * Both are the room's own and neither is a secret — somebody who can see that
- * Room 4 is the toddlers' room on a Sunday stops booking over them, and
- * somebody who can see the hall is the office's to book stops asking for it
- * and rings instead.
- */
+
 function roomRulesHTML(r){
   if (!r) return '';
   const office = r.bookableBy === 'admins';
@@ -523,17 +450,7 @@ function viewBook(){
                 '<option value="' + n + '"' + (n === (f.weeks || 4) ? ' selected' : '') + '>' +
                 n + (n === 1 ? ' week' : ' weeks') + '</option>').join('') +
             '</select></label>' +
-          /* Seven days, and the one it falls on.
-           *
-           * It used to state the weekday and nothing more, worked out from
-           * the day picked above. True, and it read as fixed: Ruth, 20
-           * December, "a member cant pick what they want, its just every
-           * sunday, what if one wanted it every monday." They could, by
-           * changing the day above, and nothing said so.
-           *
-           * Picking a day here moves the first one to the next such day,
-           * so the date is still the only thing that decides the weekday
-           * and the two can never disagree. */
+         
           '<div class="field"><span class="flabel">Which day each week</span>' +
             '<div class="weekdays" role="group" aria-label="Which day each week">' +
               WEEKDAYS.map((name, i) =>
