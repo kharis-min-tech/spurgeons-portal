@@ -1305,7 +1305,6 @@ function addRoomModal(){
     '<div class="grid-form">' +
       '<label class="field">Name<input id="n-name" placeholder="Room 6"></label>' +
       '<label class="field">Seats<input id="n-seats" type="number" value="20" min="1"></label>' +
-      '<label class="field">Facilities<input id="n-fac" placeholder="screen"></label>' +
       /* Two answers, and both of them real. Ruth, 11 December: "put a anyone
          section and make it work !! dont just write it" — the old box offered
          three and the API read none of them, so every room was bookable by
@@ -1335,7 +1334,7 @@ function addRoomModal(){
  * Ruth, 21 December: "theres an error when i try and create a room" —
  * "Cannot read properties of null (reading 'value')". The form was read in
  * two goes. The name and who may book it were taken while the modal was on
- * screen; the seats, the facilities and what the room is used for were taken
+ * screen; the seats and what the room is used for were taken
  * afterwards, inside the call that sends the room — and that runs after
  * closeModal() has emptied the modal, so those boxes were no longer there to
  * read. $('n-seats') was null and the room was never sent.
@@ -1347,7 +1346,6 @@ function readNewRoomForm(){
   return {
     name:       ($('n-name').value || '').trim(),
     seats:      +$('n-seats').value || 10,
-    facilities: ($('n-fac').value || '').trim(),
     may:        $('n-may').value,
     usedFor:    (($('n-usedfor') || {}).value || '').trim(),
     files:      Array.prototype.slice.call(($('n-photos') || {}).files || []),
@@ -1374,7 +1372,7 @@ function saveNewRoom(){
     .then(photos => {
       closeModal();
       return thenRefresh(() => API.addRoom({
-        id: slug, name: form.name, seats: form.seats, facilities: form.facilities,
+        id: slug, name: form.name, seats: form.seats,
         may: form.may, usedFor: form.usedFor, photos,
       }), form.name + (form.may === 'admins'
         ? ' added. Only the church office can book it.'

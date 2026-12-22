@@ -125,8 +125,7 @@ function dayViewHTML(roomId){
 
   return '<div class="card stack">' +
     '<div class="row"><div style="flex:1 1 auto;min-width:0"><h2>' + esc(r.name) + '</h2>' +
-      '<p class="dim">' + esc(S.dayLabel) + ' · ' + r.seats + ' seats · ' + esc(r.facilities) +
-      '</p></div>' +
+      '<p class="dim">' + esc(S.dayLabel) + ' · ' + r.seats + ' seats</p></div>' +
       '<button class="btn ghost" data-close="1">Back</button></div>' +
     roomRulesHTML(r) +
     '<div class="day">' + slots.map(s =>
@@ -179,8 +178,7 @@ function roomPhotosHTML(r){
   const shots = roomPhotos(r);
   const at = Math.min(S.photoAt || 0, Math.max(shots.length - 1, 0));
   return '<h2>' + esc(r.name) + '</h2>' +
-    '<p class="muted">Up to ' + r.seats + ' people' +
-      (r.facilities && r.facilities !== '\u2014' ? ' \u00b7 ' + esc(r.facilities) : '') + '</p>' +
+    '<p class="muted">Up to ' + r.seats + ' people</p>' +
     roomRulesHTML(r) +
     (shots.length
       ? '<div class="shotbig"><img src="' + shots[at] + '" alt="' + esc(r.name) + '">' +
@@ -210,8 +208,7 @@ function roomPhotosHTML(r){
 /* The lists behind the two typable boxes. Typing is not limited to them. */
 function datalistsHTML(){
   return '<datalist id="roomlist">' + ROOMS.map(r =>
-      '<option value="' + esc(r.name) + '" label="' + r.seats + ' seats' +
-      (r.facilities && r.facilities !== '\u2014' ? ', ' + esc(r.facilities) : '') + '"></option>').join('') +
+      '<option value="' + esc(r.name) + '" label="' + r.seats + ' seats"></option>').join('') +
     /* A way out of the list.
      *
      * The box has always taken anything typed into it, and the API makes a
@@ -544,7 +541,7 @@ function viewAdminRooms(){
     '<p class="muted">The room list, and who is allowed to ask for each one.</p></div>' +
     '<span class="spacer"></span><button class="btn" id="btn-addroom">Add a room</button></div>' +
     '<div class="card stack"><div class="scroller"><table>' +
-    '<thead><tr><th>Room</th><th style="text-align:right">Seats</th><th>Facilities</th>' +
+    '<thead><tr><th>Room</th><th style="text-align:right">Seats</th>' +
     '<th style="text-align:right">Now</th><th></th></tr></thead><tbody>' +
     /* Ruth, 21 December: every room can be retired, so the table can be empty.
        An empty table with headings on it looks broken; this says what it is. */
@@ -558,7 +555,7 @@ function viewAdminRooms(){
           (r.bookableBy === 'admins'
             ? '<span class="pill held" title="Only the church office may book it">office</span>'
             : '') + '</span></td>' +
-        '<td class="tnum" style="text-align:right">' + r.seats + '</td><td class="muted">' + esc(r.facilities) + '</td>' +
+        '<td class="tnum" style="text-align:right">' + r.seats + '</td>' +
         '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill roomfree">free</span>'
           : st.kind === 'inuse' ? '<span class="pill inuse">in use</span>' : '<span class="pill booked">booked</span>') +
         '</td>' +
@@ -1312,8 +1309,7 @@ function bookingDetailHTML(b, isToday){
   return '<div class="regdetail">' +
     '<div class="dtgrid">' +
       row('Room', esc(roomName(b.room)) +
-          (r ? ' <span class="dim">' + r.seats + ' seats' +
-               (r.facilities && r.facilities !== '—' ? ' · ' + esc(r.facilities) : '') + '</span>'
+          (r ? ' <span class="dim">' + r.seats + ' seats</span>'
              : ' <span class="dim">no longer one of our rooms</span>')) +
       row('What it is for', esc(b.dept)) +
       row('Day', esc(b.when || longDate(S.regDay || TODAY_ISO))) +
@@ -1530,9 +1526,7 @@ function sessionCardHTML(b){
     '<span class="sbody"><span class="skind">' + esc(b.dept) + '</span>' +
     '<b>' + esc(room.name) + (b.repeat ? ' · every week' : '') + '</b>' +
     '<span class="swhere">' + (room.gone ? 'This room has been taken out of the portal'
-      : room.seats + ' seats' +
-        (room.facilities && room.facilities !== '—' ? ' · ' + esc(room.facilities) : '')) +
-      '</span>' +
+      : room.seats + ' seats') + '</span>' +
     '<span class="stime">' + hhmm(b.from) + ' – ' + hhmm(b.to) +
       (b.checkInAt != null ? ' · in at ' + hhmm(b.checkInAt) : '') + '</span></span>' +
     /* it is either a mark or a check-in button, never both */
@@ -1806,9 +1800,7 @@ function viewInvite(){
     '<div class="card stack"><div class="row">' +
       '<img class="thumb big" src="' + roomThumb(room) + '" alt="">' +
       '<span style="flex:1 1 200px;min-width:0" class="stack" >' +
-        '<span class="chiprow"><span class="chip">Up to ' + room.seats + ' people</span>' +
-        (room.facilities && room.facilities !== '—' ? '<span class="chip">' + esc(room.facilities) + '</span>' : '') +
-        '</span>' +
+        '<span class="chiprow"><span class="chip">Up to ' + room.seats + ' people</span></span>' +
         '<span class="muted">Booked by ' + esc(bookerName(b)) + '. On the day, whoever is there scans the code by the ' +
         'door and the room shows as in use to the whole church.</span>' +
       '</span></div>' +

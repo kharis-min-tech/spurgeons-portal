@@ -2548,10 +2548,35 @@ const dashedStrings = src => (noComments(src)
 
 ok('the empty day on the calendar still has its mark',
    /class="calnone">\u2014</.test(VIEWS_SRC));
-ok('and a room with nothing listed is still compared against it',
-   /facilities !== '\u2014'/.test(VIEWS_SRC));
+ok('and a cell with nothing in it keeps its mark',
+   /\(q\.note \? esc\(q\.note\) : '\u2014'\)/.test(VIEWS_SRC));
 ok('the message Ruth pointed at reads as two sentences',
    /Nothing to export\. Nothing in that week matches\./.test(APP_SRC));
+run("S.page = 'calendar'; true");
+
+/* Ruth, 22 December, at the Facilities box on the Add a room form: "remove
+   this, unecessary". Off the form, and off every screen that printed it. The
+   column stays in the database and the API still has its own default, so a
+   room added before today keeps whatever was written about it — the portal
+   simply stops asking and stops showing. */
+
+section('Facilities is not asked for and not shown');
+as('Samuel Boateng', 'admin', 9);
+ok('the Add a room form does not ask for it',
+   !/id="n-fac"/.test(run(
+     'var m = "", w = openModal; openModal = h => { m = h; };' +
+     'addRoomModal(); openModal = w; m')) &&
+   !/Facilities/.test(run(
+     'var m = "", w = openModal; openModal = h => { m = h; };' +
+     'addRoomModal(); openModal = w; m')));
+ok('the office room list has no column for it',
+   !/<th>Facilities<\/th>/.test(run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()")));
+ok('nor the rooms screen anybody books from',
+   !/facilities/i.test(run("S.page='rooms'; viewRooms()")));
+ok('and nothing anywhere in the screens reads it',
+   !/facilities/i.test(VIEWS_SRC), 'not on one screen, not on any');
+ok('how many it holds is still said, because that is what people choose on',
+   /Up to \d+ people/.test(run("S.page='rooms'; viewRooms()")));
 run("S.page = 'calendar'; true");
 
 section('Lines Ruth has taken off');
@@ -2757,8 +2782,11 @@ ok('with its name, tidied',                     addedRoom.sent && addedRoom.sent
 ok('with the seats that were typed, not the fallback 10',
    addedRoom.sent && addedRoom.sent.seats === 24,
    addedRoom.sent ? 'seats: ' + addedRoom.sent.seats : '');
-ok('with the facilities that were typed',
-   addedRoom.sent && addedRoom.sent.facilities === 'screen, piano');
+/* Ruth, 22 December, at the Facilities box on this very form: "remove this,
+   unecessary". The form no longer asks, so nothing is sent and the API keeps
+   its own default. The check is turned round rather than dropped. */
+ok('and nothing is sent about facilities, because nothing is asked',
+   addedRoom.sent && addedRoom.sent.facilities === undefined);
 ok('with what it is used for',
    addedRoom.sent && addedRoom.sent.usedFor === 'Kids on Sunday');
 ok('with who may book it',                      addedRoom.sent && addedRoom.sent.may === 'admins');

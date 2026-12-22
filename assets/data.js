@@ -179,7 +179,7 @@ function roomName(id){
    Ruth, 21 December, having retired every room in the portal. */
 function roomOf(id){
   return roomById(id) ||
-    { id, name: roomName(id), seats: 0, facilities: '', bookableBy: 'anyone', gone: true };
+    { id, name: roomName(id), seats: 0, bookableBy: 'anyone', gone: true };
 }
 /* Whether a booking is in a room the building no longer has. */
 const roomIsGone = id => !roomById(id) && !!id;
