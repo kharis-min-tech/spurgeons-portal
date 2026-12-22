@@ -2118,11 +2118,17 @@ function timeOptionsHTML(id, value, limit){
   /* And underneath, because whether a datalist shows its labels at all is
      up to the browser, and this is the half somebody actually reads. */
   const said = tidyTime(value) ? amPm(toMin(tidyTime(value))) : '';
+  /* Each one hugs the outside corner of its own box: the start time to the
+     left, the finish to the right, with the length centred between them.
+     Ruth, 22 December, on both of them being on the right: "this should be in
+     the other corner". */
+  const corner = /-from$/.test(id) ? ' start' : ' end';
   return '<input id="' + id + '" list="' + id + '-times" class="timebox" ' +
            'inputmode="numeric" autocomplete="off" maxlength="5" ' +
            'placeholder="09:30" value="' + esc(value || '') + '"' +
            (said ? ' aria-describedby="' + id + '-said"' : '') + '>' +
-         (said ? '<span class="timesaid" id="' + id + '-said">' + esc(said) + '</span>' : '') +
+         (said ? '<span class="timesaid' + corner + '" id="' + id + '-said">' +
+           esc(said) + '</span>' : '') +
          '<datalist id="' + id + '-times">' + out + '</datalist>';
 }
 

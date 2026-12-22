@@ -1570,10 +1570,25 @@ ok('the prayer form says it too',
    /class="dim lengthsaid">an hour<\/span>/.test(run("S.pray=Object.assign({},S.pray,{from:'10:00',to:'11:00'}); S.page='pray'; viewPray()")));
 /* Ruth, 22 December: the plain time belongs in the end corner and the length
    in the middle, rather than both down the left as one lump. */
-ok('the time under the box sits in the end corner',
-   /\.timesaid\{[^}]*text-align:right/.test(CSS));
-ok('and how long it runs sits in the middle',
-   /\.lengthsaid\{[^}]*text-align:center/.test(CSS));
+/* Ruth, 22 December, on both times hugging the right: "this should be in the
+   other corner", and of the length, "this should be in the middle between the
+   two". So each time goes to the outside corner of its own box. */
+ok('the start time sits in the left corner, under its own box',
+   /class="timesaid start"/.test(run("timeOptionsHTML('pr-from', '10:00')")) &&
+   /\.timesaid\.start\{text-align:left\}/.test(CSS));
+ok('and the finish in the right corner, under its own',
+   /class="timesaid end"/.test(run("timeOptionsHTML('pr-to', '11:00')")) &&
+   /\.timesaid\.end\{text-align:right\}/.test(CSS));
+ok('how long it runs is centred between the two, not under one of them',
+   /\.lengthsaid\{[^}]*text-align:center/.test(CSS) &&
+   /\.lengthsaid\{[^}]*margin-left:calc\(-100% - var\(--timegap/.test(CSS) &&
+   /\.lengthsaid\{[^}]*width:calc\(200% \+ var\(--timegap/.test(CSS));
+ok('and each form says what its own gap is, or the middle would be off',
+   /\.grid-form\{--timegap:10px\}/.test(CSS) && /\.prayrow2\{--timegap:14px\}/.test(CSS) &&
+   /\.grid-form\{display:grid[^}]*gap:10px\}/.test(CSS) &&
+   /\.prayrow2\{display:grid[^}]*gap:14px\}/.test(CSS));
+ok('on one narrow column there is nothing to straddle, so it does not',
+   (CSS.match(/\.lengthsaid\{margin-left:0; width:auto\}/g) || []).length === 2);
 ok('a time already saved off the half hour is what the box says',
    /<input id="x"[^>]*value="09:50"/.test(run("timeOptionsHTML('x', '09:50')")),
    'so opening a form never moves a meeting somebody already has');
@@ -2038,7 +2053,7 @@ const saidBox = run("timeOptionsHTML('f-from','18:30')");
 ok('every time in the list carries words as well as a value',
    /<option value="18:30" label="6:30 pm">/.test(saidBox));
 ok('and the one chosen is said under the box',
-   /<span class="timesaid"[^>]*>6:30 pm<\/span>/.test(saidBox),
+   /<span class="timesaid [a-z]+"[^>]*>6:30 pm<\/span>/.test(saidBox),
    'whether a datalist shows its labels at all is the browser\u2019s business');
 ok('the value sent is still the 24 hour one',
    /<input id="f-from"[^>]*value="18:30"/.test(saidBox));

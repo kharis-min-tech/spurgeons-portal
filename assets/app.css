@@ -554,6 +554,7 @@ main{min-width:0}
   .cal{grid-template-columns:minmax(0,1fr)}
   .calday{padding:8px 10px}
   .grid-form{grid-template-columns:1fr}
+  .lengthsaid{margin-left:0; width:auto}
   .reqrow{flex-wrap:wrap}
   .cev b{white-space:normal}
   /* six code boxes must not push the sign-in card wider than the screen */
@@ -678,11 +679,21 @@ main{min-width:0}
 
 .timebox{font-variant-numeric:tabular-nums; letter-spacing:.02em}
 
-/* Ruth, 22 December: the plain-English time sits in the end corner under the
-   box, and how long it runs sits in the middle. They were stacked down the
-   left, one under the other, reading as one lump. */
-.timesaid{display:block; margin-top:3px; font-size:.74rem; color:var(--dim); text-align:right}
-.lengthsaid{display:block; margin-top:3px; text-align:center}
+/* Ruth, 22 December. Each time hugs the outside corner of its own box, the
+   start to the left and the finish to the right, and how long it runs sits
+   centred between the two.
+ *
+ * The length lives inside the Until field, so to centre it across both it is
+ * widened to cover its own column, the gap and the one before it, and pulled
+ * back by that much. Both forms put the two times in equal columns, so the
+ * only thing that differs is the gap, and each says what its own is. */
+.timesaid{display:block; margin-top:3px; font-size:.74rem; color:var(--dim)}
+.timesaid.start{text-align:left}
+.timesaid.end{text-align:right}
+.grid-form{--timegap:10px}
+.prayrow2{--timegap:14px}
+.lengthsaid{display:block; margin-top:3px; text-align:center;
+  margin-left:calc(-100% - var(--timegap, 10px)); width:calc(200% + var(--timegap, 10px))}
 
 .filters input,.filters select{width:auto; min-width:0; font-size:.82rem; padding:6px 9px}
 .filters input{flex:1 1 180px; max-width:280px}
@@ -966,6 +977,7 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 @media (max-width:620px){
   .prayhero h1{font-size:1.55rem}
   .prayrow2{grid-template-columns:1fr}
+  .lengthsaid{margin-left:0; width:auto}
 }
 
 /* ---- how full the rooms get -------------------------------------------- */
