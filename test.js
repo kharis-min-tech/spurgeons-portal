@@ -2560,6 +2560,50 @@ run("S.page = 'calendar'; true");
    room added before today keeps whatever was written about it — the portal
    simply stops asking and stops showing. */
 
+/* Ruth, 22 December: "theres no such thing as group leader anymore everyone
+   apart from admin and owner are members". It let somebody do nothing a
+   member could not — isLeader was written in both the portal and the API and
+   called from neither — so this takes away a word, not a permission. */
+
+section('There is no group leader');
+/* The same comment-stripping the dash check uses, looking for the old words. */
+const dashedStringsOf = src => (noComments(src)
+  .match(/.{0,40}group leader.{0,40}/gi) || []);
+as('Samuel Boateng', 'admin', 9);
+const peopleScreen = run("S.page='people'; S.openPerson = PEOPLE[0] && PEOPLE[0].id; viewPeople()");
+ok('the role picker offers member, admin and owner, and nothing else',
+   /<option value="member"/.test(peopleScreen) &&
+   /<option value="admin"/.test(peopleScreen) &&
+   /<option value="owner"/.test(peopleScreen) &&
+   !/<option value="leader"/.test(peopleScreen));
+/* In what the portal says, not in the notes about why it no longer says it. */
+ok('and the words group leader are nowhere the portal speaks',
+   dashedStringsOf(VIEWS_SRC).concat(dashedStringsOf(APP_SRC)).length === 0,
+   'the comments may remember it; no screen may say it');
+ok('somebody still stored as one reads as a member, not as nothing',
+   run("ROLE_LABEL['leader']") === 'Member');
+ok('the helper nobody ever called is gone from both sides',
+   !/isLeader/.test(APP_SRC) && !/isLeader/.test(VIEWS_SRC) && !/isLeader/.test(DATA_SRC_LOG) &&
+   !/isLeader/.test(fs.readFileSync(path.join(__dirname, 'api/src/http.js'), 'utf8')));
+ok('and the API will not make anybody one',
+   /\['member', 'admin', 'owner'\]/.test(
+     fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')) &&
+   !/'leader'/.test(fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')));
+run("S.page = 'calendar'; S.openPerson = null; true");
+
+/* The three lines off the Add a room form, same day. */
+const roomForm = run('var m = "", w = openModal; openModal = h => { m = h; }; addRoomModal(); openModal = w; m');
+ok('the room form does not explain why a photograph is wanted',
+   !/choosing a room is choosing a space/i.test(roomForm));
+ok('nor that every booking waits for an admin',
+   !/still waits for an admin/i.test(roomForm));
+ok('nor what the used-for box is for',
+   !/knows what they are booking over/i.test(roomForm));
+ok('but the boxes are all still there, and the progress line with them',
+   /id="n-usedfor"/.test(roomForm) && /id="n-photos"/.test(roomForm) &&
+   /id="n-photonote"/.test(roomForm),
+   'saveNewRoom writes "Getting the photographs ready" into that one');
+
 section('Facilities is not asked for and not shown');
 as('Samuel Boateng', 'admin', 9);
 ok('the Add a room form does not ask for it',

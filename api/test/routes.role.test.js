@@ -119,7 +119,7 @@ test('somebody is told what the church has made them', { skip: skipWithoutPostgr
     await t.test('and nothing is copied when nobody has been named', async () => {
       await sql`delete from public.settings where key = 'role_copy_to'`;
       const before = (await lettersTo('office@kharis.org')).length;
-      await read('PATCH', `/people/${people.member}`, { role: 'leader' }, owner);
+      await read('PATCH', `/people/${people.member}`, { role: 'admin' }, owner);
       assert.equal((await lettersTo('office@kharis.org')).length, before);
     });
 
@@ -141,10 +141,10 @@ test('somebody is told what the church has made them', { skip: skipWithoutPostgr
     await t.test('and a letter that will not send never undoes the change', async () => {
       // No way to post at all: the change still has to stand.
       const bare = caller(DB);
-      const r = await bare(api, 'PATCH', `/people/${people.other}`, { role: 'leader' }, owner);
+      const r = await bare(api, 'PATCH', `/people/${people.other}`, { role: 'admin' }, owner);
       assert.equal(r.status, 200);
       const [row] = await sql`select role from public.people where id = ${people.other}`;
-      assert.equal(row.role, 'leader', 'THE CHANGE STANDS WHATEVER THE POST DOES');
+      assert.equal(row.role, 'admin', 'THE CHANGE STANDS WHATEVER THE POST DOES');
     });
   } finally {
     await church.close();

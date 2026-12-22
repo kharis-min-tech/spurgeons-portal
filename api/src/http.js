@@ -71,4 +71,3 @@ export function routeOf(url) {
 }
 
 export const isAdmin = who => !!who && (who.role === 'admin' || who.role === 'owner');
-export const isLeader = who => !!who && (who.role === 'leader' || isAdmin(who));

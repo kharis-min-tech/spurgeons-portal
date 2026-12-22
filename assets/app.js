@@ -1277,7 +1277,7 @@ function editRoomModal(id){
         '<option value="anyone"' + (r.bookableBy !== 'admins' ? ' selected' : '') + '>Anyone</option>' +
         '<option value="admins"' + (r.bookableBy === 'admins' ? ' selected' : '') + '>Admins only</option>' +
       '</select></label>' +
-    '<p class="dim">Admins only means a group leader cannot book it or even ask for it. ' +
+    '<p class="dim">Admins only means a member cannot book it or even ask for it. ' +
       'They are told to ring the office, rather than waiting a day to be told no. ' +
       'Nothing already booked is changed.</p>' +
     '<label class="field">What the room is used for' +
@@ -1317,15 +1317,10 @@ function addRoomModal(){
     '<label class="field">What the room is used for' +
       '<textarea id="n-usedfor" rows="2" maxlength="400" placeholder="Kids\u2019 church on ' +
       'Sunday mornings. Midweek youth."></textarea></label>' +
-    '<p class="dim">So somebody choosing a room knows what they are booking over. ' +
-      'Everybody can see it.</p>' +
     '<label class="field">Photographs of the room *' +
       '<input id="n-photos" type="file" accept="image/*" multiple>' +
     '</label>' +
-    '<p class="dim" id="n-photonote">At least one. Somebody choosing a room is choosing a space. ' +
-      'A name and a seat count do not say whether it has windows or where the chairs are.</p>' +
-    '<p class="dim">Whoever may book it, every booking still waits for an admin, ' +
-      'the same as every other room.</p>' +
+    '<p class="dim" id="n-photonote"></p>' +
     '<div class="row"><button class="btn" id="btn-saveroom">Add it</button>' +
     '<button class="btn ghost" data-closemodal="1">Cancel</button></div>');
 }

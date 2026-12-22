@@ -85,9 +85,11 @@ function filterBookings(list, f){
    There is no list of accounts here any more, and there are no demo accounts
    with passwords in a public file. Who may sign in, and how, is the church's
    own People screen, kept in the database and answered by the Hub API.    */
-const ROLE_LABEL = { member:'Member', leader:'Group leader', admin:'Admin', owner:'Owner' };
+/* Group leader was taken off on 22 December: it let somebody do nothing a
+   member could not. Anybody still stored as one reads as a member until the
+   database is put right, rather than as a role that no longer exists. */
+const ROLE_LABEL = { member:'Member', leader:'Member', admin:'Admin', owner:'Owner' };
 const isAdmin = () => S.user && (S.user.role === 'admin' || S.user.role === 'owner');
-const isLeader = () => S.user && (S.user.role === 'leader' || isAdmin());
 
 /* ---- the departments of the church ---------------------------------------
    The real list, as the church keeps it. An admin ticks whichever of these run

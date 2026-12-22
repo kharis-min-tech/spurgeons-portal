@@ -223,7 +223,11 @@ export async function addPerson(sql, request, who, body, env) {
      address the front door would have turned away. */
   const verdict = judgeEmail(email);
   if (!verdict.ok) return refuse(verdict.why, 400, verdict.meant ? { meant: verdict.meant } : {});
-  if (!['member', 'leader', 'admin', 'owner'].includes(role)) return refuse('Member, group leader, admin or owner.');
+  /* Ruth, 22 December: "theres no such thing as group leader anymore everyone
+     apart from admin and owner are members". Nobody new can be made one.
+     The column still accepts it, because people stored as one are real
+     people and their rows are put right by hand, not by a refusal here. */
+  if (!['member', 'admin', 'owner'].includes(role)) return refuse('Member, admin or owner.');
   if (!isOwner(who) && (role === 'admin' || role === 'owner')) {
     return refuse('Only an Owner can appoint an admin.', 403);
   }
@@ -261,8 +265,8 @@ export async function editPerson(sql, request, who, id, body, env) {
   if ((wantsRole || wantsSignIn) && !isOwner(who)) {
     return refuse('Only an Owner can change what somebody may do.', 403);
   }
-  if (wantsRole && !['member', 'leader', 'admin', 'owner'].includes(String(body.role))) {
-    return refuse('Member, group leader, admin or owner.');
+  if (wantsRole && !['member', 'admin', 'owner'].includes(String(body.role))) {
+    return refuse('Member, admin or owner.');
   }
   // An Owner who demotes themselves leaves the church with nobody able to
   // appoint anybody. The portal will not let that happen by accident.

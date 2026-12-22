@@ -400,7 +400,7 @@ function viewBook(){
     '<h1>' + (needsApproval() ? 'Request a room' : 'Book a room') + '</h1><p class="muted">' +
     (needsApproval()
       ? 'Six boxes, then it goes to the church office. Nobody books a room here. You ask for one, and ' +
-        'nothing is held until they say yes. That is the same for a member, a group leader and a pastor.'
+        'nothing is held until they say yes. That is the same for everybody, a pastor included.'
       : 'Six boxes. You are the office, so yours is booked as you make it.') + '</p></div>' +
 
     /* Which kind of booking, at the top of the one screen. Ruth, 15
@@ -950,7 +950,12 @@ function viewPeople(){
     (p.name || '').toLowerCase().indexOf(term) >= 0 ||
     (p.email || '').toLowerCase().indexOf(term) >= 0);
 
-  const roleOptions = (chosen, canAppoint) => ['member', 'leader', 'admin', 'owner']
+  /* Ruth, 22 December: "theres no such thing as group leader anymore everyone
+     apart from admin and owner are members". It is not offered. Somebody
+     still stored as one reads as a member until the database says so, which
+     is what the role always meant in practice: it let them do nothing a
+     member could not. */
+  const roleOptions = (chosen, canAppoint) => ['member', 'admin', 'owner']
     .map(r => '<option value="' + r + '"' + (r === chosen ? ' selected' : '') +
       (!canAppoint && (r === 'admin' || r === 'owner') ? ' disabled' : '') + '>' +
       esc(ROLE_LABEL[r]) + '</option>').join('');

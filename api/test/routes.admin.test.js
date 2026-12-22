@@ -88,7 +88,7 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
     let added;
     await t.test('an admin adds somebody, but cannot let them in', async () => {
       const { status, body } = await read('POST', '/people',
-        { name: 'Grace Adeyemi', email: 'grace@kharis.org', role: 'leader',
+        { name: 'Grace Adeyemi', email: 'grace@kharis.org', role: 'member',
           departments: ['Music'] }, token.admin);
       assert.equal(status, 201);
       assert.equal(body.person.signsIn, false, 'a new person starts unable to sign in');
@@ -98,6 +98,19 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
         { name: 'Sneaky', email: 'sneaky@kharis.org', role: 'member', signsIn: true }, token.admin);
       assert.equal(over.status, 403);
       assert.match(over.body.message, /Only an Owner can let somebody sign in/);
+    });
+
+    /* Ruth, 22 December: "theres no such thing as group leader anymore everyone
+       apart from admin and owner are members". */
+    await t.test('and group leader is not a role anybody can be given', async () => {
+      const no = await read('POST', '/people',
+        { name: 'Would Lead', email: 'wouldlead@kharis.org', role: 'leader' }, token.owner);
+      assert.equal(no.status, 400);
+      assert.match(no.body.message, /Member, admin or owner/);
+      assert.doesNotMatch(no.body.message, /group leader/i, 'and it is not offered in the refusal');
+
+      const nor = await read('PATCH', `/people/${added}`, { role: 'leader' }, token.owner);
+      assert.equal(nor.status, 400, 'nor can somebody be moved to it');
     });
 
     await t.test('only an Owner appoints an admin', async () => {
