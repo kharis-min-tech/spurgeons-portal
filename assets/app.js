@@ -144,7 +144,7 @@ function render(){
     html = '<div class="stack"><div class="card stack">' +
       '<h2>That screen would not open</h2>' +
       '<p class="muted">Something on it is not what the Hub expected. Nothing is lost and ' +
-      'nothing is booked or cancelled by this — every other screen still works.</p>' +
+      'nothing is booked or cancelled by this. Every other screen still works.</p>' +
       '<p class="dim">' + esc(S.page + ': ' + String((e && e.message) || e)) + '</p>' +
       '<button class="btn ghost" data-nav="' + (isAdmin() ? 'calendar' : 'myday') +
       '" style="align-self:flex-start">Go back</button>' +
@@ -368,7 +368,7 @@ function showPublicCalendar(scope){
 function copyCalendar(){
   const url = calendarUrl(calendarScope());
   if (navigator.clipboard) navigator.clipboard.writeText(url)
-    .then(() => toast('Calendar link copied. Anybody can open it — no account needed.', 'good'))
+    .then(() => toast('Calendar link copied. Anybody can open it, no account needed.', 'good'))
     .catch(() => toast('Your browser would not let the page copy. The link is on screen to select.', 'bad'));
   else toast('The link is on screen to select.', 'bad');
 }
@@ -377,8 +377,8 @@ function copyCalendar(){
 function shareCalendar(){
   const scope = calendarScope();
   const url = calendarUrl(scope);
-  const title = scope.kind === 'person' ? 'My room bookings — Spurgeons Road'
-                                        : 'Room calendar — Spurgeons Road';
+  const title = scope.kind === 'person' ? 'My room bookings at Spurgeons Road'
+                                        : 'Room calendar for Spurgeons Road';
   if (navigator.share){
     navigator.share({ title, text:title + ' (read only, no account needed)', url })
       .then(() => toast('Sent.', 'good'))
@@ -386,7 +386,7 @@ function shareCalendar(){
     return;
   }
   copyCalendar();
-  toast('This browser has no share sheet, so the link is copied instead — paste it anywhere.', '');
+  toast('This browser has no share sheet, so the link is copied instead. Paste it anywhere.', '');
 }
 
 /* ---------- QR codes ---------- */
@@ -423,8 +423,8 @@ function apiProblem(e){
   if (where && where.local && !S.saidAboutApi){
     S.saidAboutApi = true;
     toast('That is the API running on this machine. If it cannot reach the ' +
-          'database \u2014 port 6543 is blocked on some networks \u2014 open this page ' +
-          'as ?api=live to use the real one instead.', '');
+          'database, open this page as ?api=live to use the real one instead. ' +
+          'Port 6543 is blocked on some networks.', '');
   }
   if (e.signedOut){ S.user = null; resetSignin(); show('screen-signin'); }
   return false;
@@ -504,7 +504,7 @@ async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
     : arrivedAs === 'somebody-else'
       ? room.name + ' is open. The record says you opened it for them.'
       : wasLate ? room.name + ' is in use, recorded as a late check-in.'
-                : room.name + ' is in use \u2014 everybody can see that now.';
+                : room.name + ' is in use. Everybody can see that now.';
   try {
     const out = await API.checkIn(b.id, {
       code: code || '', byHand: byAdmin === true,
@@ -565,7 +565,7 @@ function answerBooking(id, decision){
     () => decision === 'approve' ? API.approve(id, { note }) : API.decline(id, { note }),
     decision === 'approve'
       ? where + ' is theirs. ' + (b.by || 'Whoever asked') + ' has been emailed.'
-      : where + ' \u2014 told no. ' + (b.by || 'Whoever asked') + ' has been emailed your reason.',
+      : where + ', told no. ' + (b.by || 'Whoever asked') + ' has been emailed your reason.',
     decision === 'approve' ? 'good' : 'bad');
 }
 
@@ -587,7 +587,7 @@ function savePerson(id){
     out => becoming
       ? (out && out.emailed
           ? p.name + ' is now ' + ROLE_LABEL[becoming] + '. They have been emailed.'
-          : p.name + ' is now ' + ROLE_LABEL[becoming] + '. The email did not go \u2014 tell them.')
+          : p.name + ' is now ' + ROLE_LABEL[becoming] + '. The email did not go. Tell them.')
       : 'Saved.',
     'good');
 }
@@ -639,7 +639,7 @@ function saveNewPerson(){
       return office
         ? (out && out.emailed
             ? name + ' added as ' + ROLE_LABEL[body.role] + '. They have been emailed.'
-            : name + ' added as ' + ROLE_LABEL[body.role] + '. The email did not go \u2014 tell them.')
+            : name + ' added as ' + ROLE_LABEL[body.role] + '. The email did not go. Tell them.')
         : name + ' added.';
     },
     'good');
@@ -698,7 +698,7 @@ function roomFromTyped(typed){
   if (r) return r;
   toast('There is no room called \u201C' + String(typed).trim() + '\u201D. ' +
         (ROOMS.length ? 'The rooms are: ' + ROOMS.map(x => x.name).join(', ') + '. An admin adds new ones.'
-                      : 'There are no rooms yet \u2014 an admin adds them.'), 'bad');
+                      : 'There are no rooms yet. An admin adds them.'), 'bad');
   return null;
 }
 /* The day a form is showing, as a date the API understands. */
@@ -717,7 +717,7 @@ async function tryBook(){
   const f = readForm();
   const room = roomFromTyped(f.typedRoom);
   if (!room) return;
-  if (!f.dept){ toast('Say what the room is for \u2014 that is what everybody else sees against it.', 'bad'); return; }
+  if (!f.dept){ toast('Say what the room is for. That is what everybody else sees against it.', 'bad'); return; }
   const from = toMin(f.from), to = toMin(f.to);
   const overnight = looksOvernight(from, to) && S.form.overnight === true;
   if (looksOvernight(from, to) && !overnight){
@@ -752,7 +752,7 @@ async function tryBook(){
   const c = clashFor(room.id, from, to, null, on);
   if (c){
     S.bookResult = { clash:c }; render();
-    toast('Refused \u2014 ' + c.dept + ' already has ' + room.name + '.', 'bad'); return;
+    toast('Refused. ' + c.dept + ' already has ' + room.name + '.', 'bad'); return;
   }
   const q = askedFor(room.id, from, to, null, on);
   if (q){
@@ -763,7 +763,7 @@ async function tryBook(){
 
   noteHolder(S.user.name, f.holder);
   const strangerNote = (f.holder && !knownPerson(f.holder))
-    ? ' ' + f.holder + ' has no Kharis account, so they cannot scan at the door \u2014 send them the invite link.'
+    ? ' ' + f.holder + ' has no Kharis account, so they cannot scan at the door. Send them the invite link.'
     : '';
 
   /* The house rule: nothing is booked until the office says yes. A leader's
@@ -865,7 +865,7 @@ async function sendPray(){
   const span = toMin(f.to) - toMin(f.from);
   if (S.prayMaxMin < 24 * 60 && span > S.prayMaxMin){
     S.prayResult = 'That is ' + spanWords(span) + '. The longest one booking can be is ' +
-      spanWords(S.prayMaxMin) + ' \u2014 ask the office if you would like longer.';
+      spanWords(S.prayMaxMin) + '. Ask the office if you would like longer.';
     render(); return;
   }
   /* A room the church is using is not a room anybody can pray in. Said here
@@ -899,7 +899,7 @@ async function sendPray(){
     render();
     toast((S.prayPost === 'sent'
       ? 'Sent to the office, and we have emailed you.'
-      : 'Sent to the office \u2014 but the email did not go out. See the note on screen.') +
+      : 'Sent to the office, but the email did not go out. See the note on screen.') +
       (S.praySpaces ? ' ' + S.praySpaces : ''),
       S.prayPost === 'sent' ? 'good' : 'bad');
   } catch (e) {
@@ -915,7 +915,7 @@ async function rulePrayer(id, decision){
   const box = $('pr-say-' + id);
   const note = box ? (box.value || '').trim() : '';
   if (decision === 'decline' && !note){
-    toast('Say why first \u2014 they get sent it, and being told no with nothing after it ' +
+    toast('Say why first. They get sent it, and being told no with nothing after it ' +
           'is the thing people complain about.', 'bad');
     if (box && box.focus) box.focus();
     return;
@@ -936,11 +936,11 @@ function prayerAnswerSaid(s, decision){
             : (s && s.name) ? s.name + '\u2019s prayer time'
             : 'that prayer time';
   return decision === 'approve'
-    ? 'Confirmed \u2014 ' + who + '. They have been emailed.'
+    ? 'Confirmed. ' + who + '. They have been emailed.'
     /* It no longer promises what the email no longer says: the line about the
        building being open and somebody being there to meet them came out of
        the letter this afternoon, and this was still announcing it. */
-    : 'Not this time \u2014 ' + who + '. They have been emailed your reason.';
+    : 'Not this time. ' + who + '. They have been emailed your reason.';
 }
 
 async function stopPraying(id){
@@ -953,7 +953,7 @@ async function stopPraying(id){
     const reason = box ? (box.value || '').trim() : '';
     if (!reason){
       S.prayOpen = id; render();
-      toast('Write a line saying why first \u2014 they get sent it, so they are not ' +
+      toast('Write a line saying why first. They get sent it, so they are not ' +
             'turning up to a locked building.', 'bad');
       const put = $('pr-note-' + id);
       if (put && put.focus) put.focus();
@@ -980,7 +980,7 @@ async function savePrayerNote(id){
    what it is for — which is also why it is a file they save, not a link. */
 function exportPrayer(){
   const rows = prayerFiltered();
-  if (!rows.length){ toast('Nothing to export — nothing in that week matches.', 'bad'); return; }
+  if (!rows.length){ toast('Nothing to export. Nothing in that week matches.', 'bad'); return; }
   const head = ['Day','From','Until','Where','Name','How many','First time',
                 'Reach them on','Asked prayer for','Still coming','Office note'];
   const body = rows.map(s => [
@@ -1070,7 +1070,7 @@ function shareInvite(id){
     return;
   }
   copyInvite(id);
-  toast('This browser has no share sheet, so the link is copied instead \u2014 paste it anywhere.', '');
+  toast('This browser has no share sheet, so the link is copied instead. Paste it anywhere.', '');
 }
 
 function copyInvite(id){
@@ -1277,8 +1277,8 @@ function editRoomModal(id){
         '<option value="anyone"' + (r.bookableBy !== 'admins' ? ' selected' : '') + '>Anyone</option>' +
         '<option value="admins"' + (r.bookableBy === 'admins' ? ' selected' : '') + '>Admins only</option>' +
       '</select></label>' +
-    '<p class="dim">Admins only means a group leader cannot book it or even ask for it — ' +
-      'they are told to ring the office, rather than waiting a day to be told no. ' +
+    '<p class="dim">Admins only means a group leader cannot book it or even ask for it. ' +
+      'They are told to ring the office, rather than waiting a day to be told no. ' +
       'Nothing already booked is changed.</p>' +
     '<label class="field">What the room is used for' +
       '<textarea id="e-usedfor" rows="3" maxlength="400" placeholder="Kids’ church on ' +
@@ -1323,9 +1323,9 @@ function addRoomModal(){
     '<label class="field">Photographs of the room *' +
       '<input id="n-photos" type="file" accept="image/*" multiple>' +
     '</label>' +
-    '<p class="dim" id="n-photonote">At least one. Somebody choosing a room is choosing a space \u2014 ' +
-      'a name and a seat count do not say whether it has windows or where the chairs are.</p>' +
-    '<p class="dim">Whoever may book it, every booking still waits for an admin \u2014 ' +
+    '<p class="dim" id="n-photonote">At least one. Somebody choosing a room is choosing a space. ' +
+      'A name and a seat count do not say whether it has windows or where the chairs are.</p>' +
+    '<p class="dim">Whoever may book it, every booking still waits for an admin, ' +
       'the same as every other room.</p>' +
     '<div class="row"><button class="btn" id="btn-saveroom">Add it</button>' +
     '<button class="btn ghost" data-closemodal="1">Cancel</button></div>');
@@ -1470,7 +1470,7 @@ function csvCell(v){
 function exportRegister(){
   const day = S.regDay || TODAY_ISO;
   const rows = filterBookings(bookingsOn(day).slice().sort((a,b) => a.from - b.from), S.reg);
-  if (!rows.length){ toast('Nothing to export \u2014 nothing on ' + longDate(day) + ' matches that.', 'bad'); return; }
+  if (!rows.length){ toast('Nothing to export. Nothing on ' + longDate(day) + ' matches that.', 'bad'); return; }
   const head = ['Day','Room','What it is for','Booked by','Holder','From','Until','Mark',
                 'Checked in at','Minutes late','Approved by'];
   const body = rows.map(b => {
@@ -1623,7 +1623,7 @@ async function printCodes(only){
     makeQR(el, cardPayloadFor(el.dataset.printqr, made[el.dataset.printqr]), 190));
   toast(list.length === 1
     ? 'A new card. Any card printed for that room before has stopped working.'
-    : 'New cards. Any printed before have stopped working \u2014 take the old ones down.', 'good');
+    : 'New cards. Any printed before have stopped working. Take the old ones down.', 'good');
   setTimeout(() => window.print(), 300);
 }
 
@@ -1760,7 +1760,7 @@ function askForCode(second){
      But somebody who has no account should not be left staring at six empty
      boxes wondering what is broken, so the screen says what to do instead. */
   $('code-sub').textContent = second
-    ? 'Second step \u2014 we have emailed a 6-digit code to the address on your account'
+    ? 'Second step. We have emailed a 6-digit code to the address on your account'
     : 'If that address has an account, a 6-digit code is on its way to it.';
   [0,1,2,3,4,5].forEach(i => { $('c' + i).value = ''; });
   $('c0').focus();
@@ -1774,7 +1774,7 @@ function showCodeForTesting(code){
   if (!code) return;
   [0,1,2,3,4,5].forEach(i => { $('c' + i).value = code[i]; });
   signinMsg('<div class="note">Code <b>' + esc(code) + '</b>, filled in for you. ' +
-    'The portal is set to show codes instead of emailing them \u2014 for building it, ' +
+    'The portal is set to show codes instead of emailing them. For building it, ' +
     'not for the church.</div>');
 }
 
@@ -1811,7 +1811,7 @@ async function doSignIn(person){
     const ok = await scanConfirm(q.room, q.code, false);
     S.page = ok ? 'myday' : homePage();
     render();
-    if (!ok) toast('Signed in. Scan the code by the door again \u2014 it changes every minute.', '');
+    if (!ok) toast('Signed in. Scan the code by the door again. It changes every minute.', '');
     return;
   }
 
@@ -1831,7 +1831,7 @@ document.addEventListener('click', e => {
     const page = 'book';
     S.form = Object.assign({}, S.form, { room:r.id, typedRoom:r.name });
     S.askResult = null; S.bookResult = null; S.openRoom = null; go(page);
-    toast('Asking for ' + r.name + ' \u2014 say when, and what it is for.');
+    toast('Asking for ' + r.name + '. Say when, and what it is for.');
     return;
   }
   const t = e.target.closest('button');
@@ -1996,9 +1996,9 @@ document.addEventListener('click', e => {
         ? 'That booking is not yours to invite anybody to.'
         : b.status === 'released'
           ? 'Nobody checked in, so ' + roomName(b.room) + ' went back to free. There is nothing to ' +
-            'invite anybody to \u2014 scan at the door to take it back, if it is still free.'
+            'invite anybody to. Scan at the door to take it back, if it is still free.'
         : checkInState(b) === 'early'
-          ? 'Inviting opens at ' + hhmm(checkInOpensAt(b)) + ', five minutes before it starts \u2014 the same ' +
+          ? 'Inviting opens at ' + hhmm(checkInOpensAt(b)) + ', five minutes before it starts, the same ' +
             'moment check-in does.'
           : 'That meeting is over, so the room is no longer yours.', 'bad');
       return;
@@ -2495,7 +2495,7 @@ async function start(){
     S.pendingEmail = back.verify;
     $('in-email').value = back.verify;
     askForCode(false);
-    $('code-sub').textContent = 'First time here \u2014 we have emailed a 6-digit code to ' + back.verify;
+    $('code-sub').textContent = 'First time here. We have emailed a 6-digit code to ' + back.verify;
     if (back.code) showCodeForTesting(back.code);
     else if (back.why) signinMsg('<div class="note">' + esc(back.why) + '</div>');
     return;

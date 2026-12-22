@@ -564,7 +564,7 @@ function prayDayNote(load){
       : (load ? load.room.name + ' is fully booked at that time. Try another time, ' +
                 'or another room.' : '');
   }
-  if (tone === 'bad') return 'Almost full \u2014 book your space now, before it goes.';
+  if (tone === 'bad') return 'Almost full. Book your space now, before it goes.';
   if (tone === 'warn') return 'Filling up. There is still space, but not a lot of it.';
   return '';
 }
@@ -1057,7 +1057,7 @@ function hasFinished(b){
 
 /* The last entry in the list of what a room is for, which is not a purpose
    at all but a way out of the list. */
-const OTHER_PURPOSE = 'Other \u2014 type your own';
+const OTHER_PURPOSE = 'Other, type your own';
 /* and it is never itself a purpose: picked and sent straight off, it would
    otherwise become a department named 'Other — type your own' */
 const purposeTyped = v => {

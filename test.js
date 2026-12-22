@@ -687,7 +687,7 @@ ok('an over-full room has none either',
 
 /* What it says when somebody picks that day. Green says nothing. */
 ok('a red day says come quickly, professionally',
-   /Almost full \u2014 book your space now, before it goes\./.test(
+   /Almost full\. Book your space now, before it goes\./.test(
      run('prayDayNote(' + free('taken:250, left:50, known:true') + ')')));
 ok('an orange day says it is filling up',
    /Filling up\. There is still space, but not a lot of it\./.test(
@@ -952,12 +952,12 @@ const answerSaid = (id, decision) =>
   run('prayerAnswerSaid(PRAYER.find(p => p.id === ' + id + '), ' +
       JSON.stringify(decision) + ')');
 ok('saying no names whose booking it was',
-   /^Not this time \u2014 Daniel Okoro\u2019s prayer time\./.test(answerSaid(44, 'decline')),
+   /^Not this time\. Daniel Okoro\u2019s prayer time\./.test(answerSaid(44, 'decline')),
    'and never leaves the reader\u2019s own name as the only one in the sentence');
 ok('and says their reason went with it',
    /They have been emailed your reason\.$/.test(answerSaid(44, 'decline')));
 ok('saying yes reads the same way',
-   /^Confirmed \u2014 Daniel Okoro\u2019s prayer time\. They have been emailed\.$/
+   /^Confirmed\. Daniel Okoro\u2019s prayer time\. They have been emailed\.$/
      .test(answerSaid(44, 'approve')));
 ok('and no longer promises what the email no longer says',
    !/building will be open/.test(answerSaid(44, 'approve')),
@@ -2517,6 +2517,41 @@ ok('and sending it says there is nothing to come to, not "which room?"',
 ok('with rooms there, the list is a list again',
    /<select id="pr-room">[\s\S]*<option/.test(run("S.page='pray'; viewPray()")) &&
    !/There are no rooms at the moment/.test(run("viewPray()")));
+run("S.page = 'calendar'; true");
+
+/* Ruth asked for a dash out of one paragraph on 21 December, and on
+   22 December pointed at "Nothing to export \u2014 nothing in that week matches"
+   and said "remove the dashes". Twice is a rule, not a line edit, so they are
+   out of every sentence the portal says.
+
+   A dash standing on its own is left alone: an empty day on the calendar, a
+   cell with nothing in it, a room with no facilities listed. That is not
+   punctuation, it is the mark for "nothing here", and the room list compares
+   against it. */
+
+section('No dashes in anything the portal says');
+const noComments = src => src
+  .replace(/<!--[\s\S]*?-->/g, '')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .split('\n').map(l => l.replace(/(^|[^:'"\\])\/\/.*$/, '$1')).join('\n');
+/* A dash with a space each side is a dash in a sentence. A dash on its own,
+   '\u2014', is the mark for 'nothing here' and stays. */
+const dashedStrings = src => (noComments(src)
+  .match(/.{0,40}(?: \u2014 | \\u2014 ).{0,40}/g) || []);
+
+[['the app', APP_SRC], ['the screens', VIEWS_SRC], ['the data', DATA_SRC_LOG],
+ ['the page itself', INDEX_HTML]].forEach(([what, src]) => {
+  const left = dashedStrings(src);
+  ok(what + ' says nothing with a dash in it',
+     left.length === 0, left.slice(0, 2).join('   '));
+});
+
+ok('the empty day on the calendar still has its mark',
+   /class="calnone">\u2014</.test(VIEWS_SRC));
+ok('and a room with nothing listed is still compared against it',
+   /facilities !== '\u2014'/.test(VIEWS_SRC));
+ok('the message Ruth pointed at reads as two sentences',
+   /Nothing to export\. Nothing in that week matches\./.test(APP_SRC));
 run("S.page = 'calendar'; true");
 
 section('Lines Ruth has taken off');

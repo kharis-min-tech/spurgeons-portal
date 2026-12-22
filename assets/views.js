@@ -143,7 +143,7 @@ function dayViewHTML(roomId){
                 (isAdmin() ? ' · ' + esc(s.b.by) : '') + '</span>') + '</div>').join('') + '</div>' +
     '<p class="dim">Booked slots show the department, the start and the end. ' +
     (isAdmin() ? 'Admins also see who made the booking, and whether anybody scanned.'
-               : 'They never show who made the booking, what the meeting is about, or whether anybody scanned it \u2014 unless it is yours.') +
+               : 'They never show who made the booking, what the meeting is about, or whether anybody scanned it, unless it is yours.') +
     '</p></div>';
 }
 
@@ -381,7 +381,7 @@ function viewBook(){
       '<p class="muted">for ' + esc(b.dept) + (b.holder ? ' · held by ' + esc(b.holder) : '') +
       (b.repeat ? ' · repeats weekly' : '') + '</p>' +
       (sent
-        ? '<p class="dim">Nothing is booked yet. Every booking needs the office to say yes — yours shows as ' +
+        ? '<p class="dim">Nothing is booked yet. Every booking needs the office to say yes. Yours shows as ' +
           '<em>Processing</em> until somebody answers, and you get an email either way.</p>' +
           '<div class="row"><button class="btn ghost" data-nav="mine">See it in my bookings</button>' +
           '<button class="btn ghost" data-nav="calendar">Open the calendar</button></div>'
@@ -393,16 +393,16 @@ function viewBook(){
       '</div>' + (S.openInvite === b.id ? inviteBlockHTML(b) : '');
   } else if (S.bookResult && S.bookResult.clash){
     const c = S.bookResult.clash;
-    result = '<div class="note bad"><strong>Refused — ' + esc(c.dept) + ' already has ' + esc(roomName(c.room)) +
+    result = '<div class="note bad"><strong>Refused. ' + esc(c.dept) + ' already has ' + esc(roomName(c.room)) +
       ' from ' + hhmm(c.from) + ' to ' + hhmm(c.to) + '.</strong><br>Pick another time or room. ' +
-      'A clash is refused, never flagged — a warning somebody could ignore is not good enough.</div>';
+      'A clash is refused, never flagged. A warning somebody could ignore is not good enough.</div>';
   }
 
   return '<div class="stack">' +
     '<div class="band"><span class="eyebrow">' + ROLE_LABEL[S.user.role] + '</span>' +
     '<h1>' + (needsApproval() ? 'Request a room' : 'Book a room') + '</h1><p class="muted">' +
     (needsApproval()
-      ? 'Six boxes, then it goes to the church office. Nobody books a room here — you ask for one, and ' +
+      ? 'Six boxes, then it goes to the church office. Nobody books a room here. You ask for one, and ' +
         'nothing is held until they say yes. That is the same for a member, a group leader and a pastor.'
       : 'Six boxes. You are the office, so yours is booked as you make it.') + '</p></div>' +
 
@@ -505,7 +505,7 @@ function viewScan(){
       : target
       ? '<div class="note good"><strong>' + esc(roomName(target.room)) + ' · ' + esc(target.dept) +
         ', ' + hhmm(target.from) + '–' + hhmm(target.to) + '</strong> is open for check-in' +
-        (S.now > target.from + S.graceMin ? ' — a scan now is recorded as late.' : '.') + '</div>'
+        (S.now > target.from + S.graceMin ? '. A scan now is recorded as late.' : '.') + '</div>'
       : soon
         ? '<div class="note warn"><strong>Not yet.</strong> Check-in for ' + esc(roomName(soon.room)) +
           ' opens at ' + hhmm(checkInOpensAt(soon)) + ', five minutes before it starts. ' +
@@ -733,7 +733,7 @@ function viewOneCode(){
         '<div class="rotring"><span class="barwrap"><i data-rotbar style="width:100%"></i></span>' +
         '<span data-rotsec>' + codeSecondsLeft() + 's</span></div>' +
         '<p class="muted">This square is a link. A camera that can reach the portal will offer to open ' +
-        'it, and the room goes into use — there is nothing to type.</p>' +
+        'it, and the room goes into use. There is nothing to type.</p>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -1149,7 +1149,7 @@ function shareCalendarHTML(){
   const scope = calendarScope();
   const mine = scope.kind === 'person';
   const url = calendarUrl(scope);
-  const subject = mine ? 'My room bookings \u2014 Spurgeons Road' : 'Room calendar \u2014 Spurgeons Road';
+  const subject = mine ? 'My room bookings at Spurgeons Road' : 'Room calendar for Spurgeons Road';
   const body = (mine ? 'Here are the rooms I have booked this week.' :
     'Here is the room calendar for Spurgeons Road, ' + calWeek()[0].num + '\u2013' + calWeek()[6].num +
     ' March.') + '\n\n' + url + '\n\nIt needs no account and it is read only.\n';
@@ -1157,7 +1157,7 @@ function shareCalendarHTML(){
     '<span class="spacer"></span><span class="pill flat">read only</span>' +
     '<button class="btn ghost sm" data-toggleshare="1">Hide</button></div>' +
     '<p class="muted">' + (mine
-      ? 'One link to the week you are looking at \u2014 your own meetings, nobody else\u2019s. '
+      ? 'One link to the week you are looking at. Your own meetings, nobody else\u2019s. '
       : 'One link to the whole building\u2019s week, for the noticeboard or a group chat. ') +
     '</p>' +
     (!url
@@ -1270,7 +1270,7 @@ function publicCalendarHTML(out){
       : '<div class="note">Nothing is booked in the weeks this link covers.</div>') +
     '<p class="dim" style="margin-top:16px">Read only, and updated the moment a booking changes. ' +
     'It shows the room, the time and what the room is for. It never shows who booked a room, and never ' +
-    'whether anybody turned up \u2014 that is between them and the church office.</p>';
+    'whether anybody turned up. That is between them and the church office.</p>';
 }
 
 /* ================= the register ==========================================
@@ -1643,7 +1643,7 @@ function viewSchedule(){
         '</span></div>').join('') + '</div>' +
       (clashes
         ? '<div class="note bad"><strong>This plan cannot be booked.</strong> A term goes through only ' +
-          'if <strong>every</strong> week of it is free — half a plan is worse than none, because the ' +
+          'if <strong>every</strong> week of it is free. Half a plan is worse than none, because the ' +
           'group turns up on a week that was quietly dropped. Move the time or the day, or ask an admin ' +
           'about the ' + (clashes === 1 ? 'week' : 'weeks') + ' in the way.</div>'
         : '<button class="btn" id="btn-bookseries">' +
@@ -1695,11 +1695,11 @@ function viewAsk(){
       '<em>Processing</em> below. You will get an email either way.</div>';
   } else if (S.askResult === 'nodetail'){
     result = '<div class="note bad"><strong>Tell them what it is for.</strong> The office is reading this, ' +
-      'not a computer — a sentence or two is enough.</div>';
+      'not a computer. A sentence or two is enough.</div>';
   } else if (S.askResult === 'noroom'){
     result = '<div class="note bad"><strong>That is not one of our rooms.</strong> The rooms are: ' +
       (ROOMS.length ? ROOMS.map(r => esc(r.name)).join(', ') + '.'
-                    : 'none yet \u2014 an admin adds them.') + '</div>';
+                    : 'none yet. An admin adds them.') + '</div>';
   } else if (S.askResult === 'badtime'){
     result = '<div class="note bad"><strong>The end time has to be after the start.</strong></div>';
   }
@@ -1707,7 +1707,7 @@ function viewAsk(){
   return '<div class="stack">' +
     '<div class="band"><span class="eyebrow">Members ask, the office answers</span><h1>Ask for a room</h1>' +
     '<p class="sub">You cannot book a room yourself, so this goes to the church office. Say what it is for ' +
-    'in your own words — that is what they will read.</p></div>' + result +
+    'in your own words. That is what they will read.</p></div>' + result +
 
     '<div class="card stack"><div class="grid-form">' +
       '<label class="field">Room<input id="a-room" list="roomlist" autocomplete="off" ' +
@@ -1721,7 +1721,7 @@ function viewAsk(){
       '<label class="field">Who will be running it<input id="a-holder" list="peoplelist" maxlength="40" ' +
         'autocomplete="off" placeholder="Write a name" value="' + esc(f.holder) + '"></label>' +
     '</div>' +
-    '<label class="field">What it is for — tell the office' +
+    '<label class="field">What it is for, for the office to read' +
       '<textarea id="a-detail" rows="4" maxlength="600" placeholder="How many of you, how often, anything ' +
       'they should know about setting the room up or clearing it away.">' + esc(f.detail) + '</textarea></label>' +
     datalistsHTML() +
@@ -1745,7 +1745,7 @@ function requestListHTML(list, title){
         '<span class="kind">' + esc(q.dept) + '</span></span>' +
         '<span class="meta">' + esc(q.when) + ' \u00b7 ' + hhmm(q.from) + '\u2013' + hhmm(q.to) + '</span>' +
         (q.note ? '<span class="sidenote">\u201C' + esc(q.note) + '\u201D' +
-          (q.ruledBy ? ' \u2014 ' + esc(q.ruledBy) : '') + '</span>' : '') +
+          (q.ruledBy ? ', ' + esc(q.ruledBy) : '') + '</span>' : '') +
         '</span>' + reqPill(q.status) + '</div>';
     }).join('') + '</div></div>';
 }
@@ -1898,7 +1898,7 @@ function prayerNotOnHTML(){
     '<div class="band"><span class="eyebrow">Prayer</span><h1>Not switched on yet</h1>' +
     '<p class="sub">The Hub is working; this one part of it is not set up.</p></div>' +
     '<div class="note warn"><strong>The prayer part of the database is not up to date.</strong> ' +
-    'Somebody needs to run the newest files in <code>supabase/migrations/</code> in Supabase \u2014 ' +
+    'Somebody needs to run the newest files in <code>supabase/migrations/</code> in Supabase. ' +
     '<code>0020_come_and_pray.sql</code> and <code>0021_the_office_says_yes.sql</code>. ' +
     'It takes a minute, and nothing else in the Hub is affected in the meantime.</div>' +
   '</div>';
@@ -2145,12 +2145,12 @@ function viewPray(){
 
   const result =
       S.prayResult === 'done' && S.prayPost === 'sent'
-      ? '<div class="note good"><strong>Thank you \u2014 the office has it.</strong> ' +
+      ? '<div class="note good"><strong>Thank you. The office has it.</strong> ' +
         'We have just emailed you. Somebody will answer, and you will hear either way.' +
         /* Ruth: say how many spaces are left every time somebody books. */
         (S.praySpaces ? '<br>' + esc(S.praySpaces) : '') + '</div>'
     : S.prayResult === 'done'
-      ? '<div class="note warn"><strong>The office has it \u2014 but the email did not go out.</strong> ' +
+      ? '<div class="note warn"><strong>The office has it, but the email did not go out.</strong> ' +
         'Your request is saved and safe; it is the confirmation that failed.' +
         (S.praySpaces ? '<br>' + esc(S.praySpaces) : '') +
         (S.prayPost && S.prayPost !== 'not sent'
@@ -2269,12 +2269,12 @@ function viewPray(){
           '<span class="kind">' + esc(prayerRoomName(s)) + '</span></span>' +
           '<span class="meta tnum">' + hhmm(s.from) + '\u2013' + hhmm(s.to) + '</span>' +
           (s.said ? '<span class="sidenote">The office: \u201C' + esc(s.said) + '\u201D' +
-            (s.ruledBy ? ' \u2014 ' + esc(s.ruledBy) : '') + '</span>' : '') +
+            (s.ruledBy ? ', ' + esc(s.ruledBy) : '') + '</span>' : '') +
           /* The room has been booked for a meeting since they were told yes.
              Better they read it here than find out at the door. */
           (s.roomInUse && s.status !== 'declined'
             ? '<span class="sidenote hot">That room has since been booked for a meeting. ' +
-              'The office will be in touch \u2014 please do not make the journey until ' +
+              'The office will be in touch. Please do not make the journey until ' +
               'they have.</span>'
             : '') +
           '</span>' +
@@ -2377,7 +2377,7 @@ function viewPrayer(){
         '<span class="spacer"></span><span class="dim">' + clashing.length +
         ' to sort out</span></div>' +
         '<p class="muted">A meeting has been booked in the same room at the same time. ' +
-        'The meeting wins \u2014 so move these, or say no to them and tell them why. ' +
+        'The meeting wins, so move these, or say no to them and tell them why. ' +
         'They have not been told anything yet.</p>' +
         '<div class="praylist">' + clashing.map(s => {
           const m = prayerRoomMeetings(s.room, s.on, s.from, s.to)[0];
@@ -2418,7 +2418,7 @@ function viewPrayer(){
             '<div class="regdetail stack">' +
               '<label class="field">A word to go with your answer' +
                 '<input id="pr-say-' + s.id + '" maxlength="300" placeholder="Needed if you are ' +
-                'saying no \u2014 they get sent it." value=""></label>' +
+                'saying no. They get sent it." value=""></label>' +
             '</div>' +
           '</div>').join('') + '</div></div>'
       : '') +
@@ -2497,7 +2497,7 @@ function prayerRoomsHTML(iso){
       '</div>';
     }).join('') + '</div>' +
     '<p class="dim">Counted at the busiest moment of the week for each room, and everybody ' +
-    'coming is counted \u2014 answered or not, because a space somebody is waiting on is not ' +
+    'coming is counted, answered or not, because a space somebody is waiting on is not ' +
     'a space going spare.</p></div>';
 }
 
@@ -2520,12 +2520,12 @@ function prayerDetailHTML(s){
     (s.focus ? '<div class="note"><strong>What they asked prayer for</strong><br>' +
       esc(s.focus) + '</div>' : '') +
     (s.said ? '<p class="dim">You answered: \u201C' + esc(s.said) + '\u201D' +
-      (s.ruledBy ? ' \u2014 ' + esc(s.ruledBy) : '') + '</p>' : '') +
+      (s.ruledBy ? ', ' + esc(s.ruledBy) : '') + '</p>' : '') +
     (s.note ? '<p class="dim">Office note: \u201C' + esc(s.note) + '\u201D' +
-      (s.notedBy ? ' \u2014 ' + esc(s.notedBy) : '') + '</p>' : '') +
+      (s.notedBy ? ', ' + esc(s.notedBy) : '') + '</p>' : '') +
     '<label class="field">A note from the office' +
       '<textarea id="pr-note-' + s.id + '" rows="2" maxlength="600" placeholder="What you did ' +
-      'about it \u2014 rang them, opened the hall, put the heating on.">' + esc(s.note || '') +
+      'about it: rang them, opened the hall, put the heating on.">' + esc(s.note || '') +
       '</textarea></label>' +
     '<div class="row">' +
       '<button class="btn sm" data-praynote="' + s.id + '">Save the note</button>' +
