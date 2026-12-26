@@ -89,6 +89,59 @@ export async function addRoom(sql, request, who, body, env) {
   // What the church actually uses it for, in its own words.
   const usedFor = String(body.usedFor || '').trim().slice(0, 400);
 
+  /* Removing a room does not delete it. It cannot: the register has to keep
+   * saying where last month's meetings were, and deleting the room would take
+   * that with it. So the row stays, holding its short name, which is unique
+   * across every room there has ever been.
+   *
+   * Ruth, 26 December 2026, with an empty Rooms screen in front of her:
+   * "tried to create a room with the same name as i dont have a room yet
+   * existing, showe me this bug ... i dont have a room yet." She was right.
+   * Every short name she had ever used was taken for good by a room she
+   * could no longer see, and the portal told her a room existed that it was
+   * also refusing to show her. Nothing she could do on any screen would
+   * free the name again.
+   *
+   * So adding a room by the short name of a removed one brings that room
+   * back, with everything on the form written over it. It is the same room
+   * returning, which is what removing it always promised: "the room is not
+   * deleted". What was booked into it is still booked into it, and the
+   * answer says so, so nothing reappears unannounced. */
+  const [standing] = await sql`
+    select id, name, active from public.rooms where lower(slug) = lower(${slug})`;
+
+  if (standing && standing.active) {
+    return refuse('There is already a room with that short name.');
+  }
+
+  if (standing) {
+    const back = await sql.begin(async sql => {
+      await sql`
+        update public.rooms
+           set name = ${name}, seats = ${seats},
+               facilities = ${String(body.facilities || '').trim() || '—'},
+               bookable_by = ${may}, used_for = ${usedFor}, active = true
+         where id = ${standing.id}`;
+      /* The form was filled in fresh, so these are the room's pictures now.
+         The old ones go, rows and files alike, rather than being left in R2
+         with nothing pointing at them. */
+      const was = await sql`select key from public.room_photos where room_id = ${standing.id}`;
+      await sql`delete from public.room_photos where room_id = ${standing.id}`;
+      for (const old of was) await forget(env, old.key);
+      for (const [at, pic] of kept.entries()) {
+        await sql`insert into public.room_photos
+                    (room_id, key, content_type, bytes, position, added_by)
+                  values (${standing.id}, ${pic.key}, ${pic.type}, ${pic.bytes}, ${at}, ${who.id})`;
+      }
+      const [{ count }] = await sql`
+        select count(*)::int as count from public.bookings
+         where room_id = ${standing.id} and status <> 'cancelled'`;
+      return { id: standing.id, held: count };
+    });
+    return json({ ok: true, broughtBack: true, held: back.held,
+                  room: await readRoom(sql, env, back.id) }, 200);
+  }
+
   const made = await sql.begin(async sql => {
     const [room] = await sql`
       insert into public.rooms (slug, name, seats, facilities, bookable_by, used_for)

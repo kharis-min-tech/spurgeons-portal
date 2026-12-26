@@ -1326,6 +1326,17 @@ function addRoomModal(){
       '<input id="n-photos" type="file" accept="image/*" multiple>' +
     '</label>' +
     '<p class="dim" id="n-photonote"></p>' +
+    /* A removed room keeps its short name, because the register still has to
+       say where last month's meetings were. So the names of rooms nobody can
+       see are still spoken for, and naming one of them brings that room back
+       rather than making a new one. Said here, before she types, because the
+       only other place it could be said is a refusal. */
+    (RETIRED_ROOMS.length
+      ? '<p class="dim">Removed rooms keep their names: ' +
+        RETIRED_ROOMS.map(r => '<strong>' + esc(r.name) + '</strong>').join(', ') +
+        '. Give this room one of those and that room comes back, with whatever ' +
+        'was booked into it.</p>'
+      : '') +
     '<div class="row"><button class="btn" id="btn-saveroom">Add it</button>' +
     '<button class="btn ghost" data-closemodal="1">Cancel</button></div>');
 }
@@ -1430,9 +1441,20 @@ function saveNewRoom(){
       return thenRefresh(() => API.addRoom({
         id: slug, name: form.name, seats: form.seats,
         may: form.may, usedFor: form.usedFor, photos,
-      }), form.name + (form.may === 'admins'
-        ? ' added. Only the church office can book it.'
-        : ' added. Anybody can ask for it.'), 'good');
+      }), out => {
+        const who = form.may === 'admins'
+          ? 'Only the church office can book it.' : 'Anybody can ask for it.';
+        /* A room that was removed before is not new, and saying "added"
+           would hide the fact that its old bookings are on the calendar
+           again. */
+        if (out && out.broughtBack) {
+          return form.name + ' is back. It had been removed, so ' +
+            (out.held ? out.held + (out.held === 1 ? ' booking' : ' bookings') +
+                        ' already in it ' + (out.held === 1 ? 'is' : 'are') + ' showing again. '
+                      : 'nothing was booked into it. ') + who;
+        }
+        return form.name + ' added. ' + who;
+      }, 'good');
     })
     .catch(e => toast('That photograph ' + (e.message || 'could not be used') + '.', 'bad'));
 }

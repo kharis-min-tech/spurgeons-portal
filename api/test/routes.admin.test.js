@@ -70,6 +70,64 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
         'THE PROTOTYPE KEPT THESE IN THE BROWSER AND LOST THEM WITH THE TAB');
     });
 
+    /* Ruth, 26 December 2026, looking at a Rooms screen with nothing on it:
+     * "tried to create a room with the same name as i dont have a room yet
+     * existing, showe me this bug ... i dont have a room yet."
+     *
+     * Removing a room cannot delete it, because the register has to keep
+     * saying where last month's meetings were. So the row stayed, holding
+     * its short name for good, and every name she had ever used was taken
+     * by a room she could not see, could not list and could not bring back.
+     * The portal insisted a room existed while refusing to show it to her.
+     *
+     * Naming a removed room now brings it back. */
+
+    await t.test('a removed room still holds its short name', async () => {
+      await read('POST', '/rooms',
+        { id: 'r6', name: 'Room 6', seats: 12, photo: PICTURE }, token.admin);
+      const { status } = await read('PATCH', '/rooms/r6', { active: false }, token.admin);
+      assert.equal(status, 200);
+
+      const s = await (await c(api, 'GET', '/state', null, token.admin)).json();
+      assert.equal(s.rooms.find(r => r.id === 'r6'), undefined,
+        'it is off the Rooms screen, which is why she believed it was gone');
+      const [still] = await sql`select active from public.rooms where slug = 'r6'`;
+      assert.equal(still.active, false, 'but the row is still there holding the name');
+    });
+
+    await t.test('and adding it again brings it back rather than refusing', async () => {
+      const { status, body } = await read('POST', '/rooms',
+        { id: 'r6', name: 'Room Six', seats: 30, may: 'admins',
+          usedFor: 'Youth', photo: PICTURE }, token.admin);
+
+      assert.equal(status, 200, 'SHE COULD NOT MAKE A ROOM AT ALL BEFORE THIS');
+      assert.equal(body.broughtBack, true, 'and the screen is told, so it can say so');
+      assert.equal(body.room.id, 'r6');
+      assert.equal(body.room.name, 'Room Six', 'with what she just typed, not what was there');
+      assert.equal(body.room.seats, 30);
+
+      const rows = await sql`select active from public.rooms where slug = 'r6'`;
+      assert.equal(rows.length, 1, 'ONE ROOM, NOT TWO SHARING A NAME');
+      assert.equal(rows[0].active, true);
+
+      const s = await (await c(api, 'GET', '/state', null, token.admin)).json();
+      assert.ok(s.rooms.find(r => r.id === 'r6'), 'and it is on the Rooms screen again');
+    });
+
+    await t.test('bringing it back replaces its pictures, leaving none orphaned', async () => {
+      const keys = await sql`select ph.key from public.room_photos ph
+                               join public.rooms r on r.id = ph.room_id
+                              where r.slug = 'r6'`;
+      assert.equal(keys.length, 1, 'the one just sent, not the old one as well');
+    });
+
+    await t.test('a room that is still here is still refused', async () => {
+      const { status, body } = await read('POST', '/rooms',
+        { id: 'r6', name: 'Room 6 again', seats: 10, photo: PICTURE }, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /already a room with that short name/);
+    });
+
     await t.test('a room needs a name and a number of seats that make sense', async () => {
       const p = { photo: PICTURE };
       assert.equal((await read('POST', '/rooms', { ...p, id: 'r8', name: '', seats: 10 }, token.admin)).status, 400);

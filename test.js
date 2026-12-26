@@ -3037,6 +3037,88 @@ ok('and its photographs',
    addedRoom.sent && addedRoom.sent.photos && addedRoom.sent.photos.length === 1);
 ok('and the office is told it was added',       /Room 6 added/.test(addedRoom.said), addedRoom.said);
 
+/* ------------------------------------------- a room that was removed before
+
+   Ruth, 26 December 2026, with nothing at all on her Rooms screen: "tried to
+   create a room with the same name as i dont have a room yet existing, showe
+   me this bug ... i dont have a room yet."
+
+   Removing a room cannot delete it, because the register has to keep saying
+   where last month's meetings were. The row stays, holding its short name,
+   and the name is unique across every room there has ever been. So she was
+   locked out of every name she had used, by rooms she could not see.
+
+   The API now brings such a room back. These are about her being told:
+   before she types, so the name is not a trap, and afterwards, because a
+   room coming back brings its bookings with it and "added" would hide
+   that. */
+
+const roomSaid = what => run('(function(){\n' +
+  '  var boxes = {\n' +
+  '    "n-name": { value: "Room 6" }, "n-seats": { value: "24" },\n' +
+  '    "n-may": { value: "anyone" }, "n-usedfor": { value: "" },\n' +
+  '    "n-photos": { files: [{ name: "room.jpg" }], focus: function(){} },\n' +
+  '    "n-photonote": { textContent: "" }\n' +
+  '  };\n' +
+  '  var realGet = document.getElementById;\n' +
+  '  document.getElementById = function(id){\n' +
+  '    if (String(id).indexOf("n-") === 0) return boxes[id] || null;\n' +
+  '    return realGet.call(document, id);\n' +
+  '  };\n' +
+  '  var wAll = Promise.all, wShrink = shrinkPhoto, wClose = closeModal,\n' +
+  '      wThen = thenRefresh, wToast = toast;\n' +
+  '  var said = "";\n' +
+  '  Promise.all = function(a){ return { then: function(f){\n' +
+  '    try { f([]); } catch (e) { said = "THREW: " + e.message; }\n' +
+  '    return { catch: function(){ return null; } }; } }; };\n' +
+  '  shrinkPhoto = function(f){ return {}; };\n' +
+  '  closeModal = function(){};\n' +
+  '  thenRefresh = function(work, msg){\n' +
+  '    said = typeof msg === "function" ? msg(' + what + ') : msg; return null; };\n' +
+  '  toast = function(m){ if (!said) said = m; };\n' +
+  '  try { saveNewRoom(); } catch (e) { said = "THREW: " + e.message; }\n' +
+  '  Promise.all = wAll; shrinkPhoto = wShrink; closeModal = wClose;\n' +
+  '  thenRefresh = wThen; toast = wToast;\n' +
+  '  document.getElementById = realGet;\n' +
+  '  return said;\n' +
+  '})()');
+
+const cameBack = roomSaid('{ ok: true, broughtBack: true, held: 3 }');
+const cameBackEmpty = roomSaid('{ ok: true, broughtBack: true, held: 0 }');
+const plainlyNew = roomSaid('{ ok: true }');
+
+ok('a room that comes back is not called added',
+   !/added/.test(cameBack) && /is back/.test(cameBack), cameBack);
+ok('and the office is told what came back with it',
+   /3 bookings/.test(cameBack) && /showing again/.test(cameBack), cameBack);
+ok('one booking is not called 3 bookings, nor 1 bookings',
+   /1 booking is already|booking already in it is/.test(roomSaid('{ broughtBack: true, held: 1 }')),
+   roomSaid('{ broughtBack: true, held: 1 }'));
+ok('a room that comes back empty says so rather than counting nothing',
+   /nothing was booked into it/.test(cameBackEmpty) && !/0 booking/.test(cameBackEmpty),
+   cameBackEmpty);
+ok('and a genuinely new room still just says added',
+   /Room 6 added/.test(plainlyNew) && !/is back/.test(plainlyNew), plainlyNew);
+ok('either way the office is still told who may book it',
+   /Anybody can ask for it/.test(cameBack) && /Anybody can ask for it/.test(plainlyNew));
+
+/* Before she types, not only after she is refused. */
+const formWith = run('(function(){\n' +
+  '  var was = RETIRED_ROOMS; RETIRED_ROOMS = [{ id: "r6", name: "Room 6" }];\n' +
+  '  var m = "", w = openModal; openModal = function(h){ m = h; };\n' +
+  '  addRoomModal(); openModal = w; RETIRED_ROOMS = was; return m;\n' +
+  '})()');
+const formWithout = run('(function(){\n' +
+  '  var was = RETIRED_ROOMS; RETIRED_ROOMS = [];\n' +
+  '  var m = "", w = openModal; openModal = function(h){ m = h; };\n' +
+  '  addRoomModal(); openModal = w; RETIRED_ROOMS = was; return m;\n' +
+  '})()');
+
+ok('the form names the removed rooms that are still holding names',
+   /Room 6/.test(formWith) && /comes back/.test(formWith));
+ok('and says nothing at all when no room has been removed',
+   !/Removed rooms keep their names/.test(formWithout));
+
 /* The form is read once, in one place, which is what stops it happening
    again: nothing downstream reaches back into the modal. */
 ok('nothing reads a box after the modal has been closed',
