@@ -3210,6 +3210,74 @@ ok('the card is written once, not copied',
 ok('and the save button reads the boxes before anything closes',
    !/closeModal\(\);[\s\S]{0,200}\$\('f-keep-/.test(APP_SRC));
 
+/* -------------------------------------------- what the church actually gets */
+
+/* Ruth, 26 December 2026, with every change deployed and the live server
+   handing out the new files correctly: "dont think the changes have been
+   made or any changes."
+ *
+ * Nothing was wrong with the code and nothing was wrong with the deploy. Her
+ * browser was still running the copy of the portal it fetched days before,
+ * because every file is asked for at the same address whatever is in it, and
+ * a browser that already holds that address is entitled to keep it. Shipping
+ * worked perfectly and arrived nowhere.
+ *
+ * The build now puts each file's own fingerprint in the address it is asked
+ * for by. These checks are here so that can never quietly come undone, since
+ * the way it fails is that everybody stops seeing new work and nobody can
+ * tell why. */
+
+section('New work actually reaches the people looking at it');
+
+const crypto = require('crypto');
+const distDir = path.join(__dirname, 'dist');
+const fingerprint = f =>
+  crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex').slice(0, 10);
+
+let built = true;
+try {
+  cp.execFileSync(path.join(__dirname, 'build.command'), { stdio: 'ignore' });
+} catch (e) { built = false; }
+ok('the build runs', built);
+
+const SHIPPED = built && fs.existsSync(path.join(distDir, 'index.html'))
+  ? fs.readFileSync(path.join(distDir, 'index.html'), 'utf8') : '';
+const asked = [...SHIPPED.matchAll(/(?:src|href)="(assets\/[^"?]+\.(?:js|css))(\?v=([a-f0-9]+))?"/g)];
+
+ok('the page still asks for every file it asks for in the source',
+   asked.length === [...fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
+     .matchAll(/(?:src|href)="assets\/[^"]+\.(?:js|css)"/g)].length,
+   asked.length + ' files');
+
+ok('not one of them is asked for by a bare address',
+   asked.length > 0 && asked.every(m => m[3]),
+   asked.filter(m => !m[3]).map(m => m[1]).join(', ') || 'all stamped');
+
+ok('and every fingerprint is really that file’s own',
+   asked.length > 0 && asked.every(m =>
+     fs.existsSync(path.join(distDir, m[1])) && m[3] === fingerprint(path.join(distDir, m[1]))),
+   asked.filter(m => !fs.existsSync(path.join(distDir, m[1])) ||
+                     m[3] !== fingerprint(path.join(distDir, m[1])))
+        .map(m => m[1]).join(', ') || 'all true');
+
+/* The point of the whole thing: change a file, and the address the browser
+   is holding stops being the address the page asks for. */
+const viewsOut = path.join(distDir, 'assets/views.js');
+let movedOn = false;
+if (built && fs.existsSync(viewsOut)) {
+  const was = fingerprint(viewsOut);
+  const keep = fs.readFileSync(viewsOut);
+  fs.appendFileSync(viewsOut, '\n// one more line\n');
+  movedOn = fingerprint(viewsOut) !== was;
+  fs.writeFileSync(viewsOut, keep);
+}
+ok('change a file and its address changes with it', movedOn);
+
+ok('the files the church is served are the ones in assets/',
+   built && ['app.js', 'views.js', 'data.js', 'api.js', 'app.css'].every(f =>
+     fs.readFileSync(path.join(distDir, 'assets', f), 'utf8') ===
+     fs.readFileSync(path.join(dir, f), 'utf8')));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');
