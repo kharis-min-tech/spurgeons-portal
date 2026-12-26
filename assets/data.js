@@ -53,9 +53,6 @@ const S = {
   doorScreen: null,        // which room's door screen is up, if any
   kharisOpen: null,        // is the Kharis sign-in page answering today
   kharisWhy: '',           // and if not, what to tell somebody who presses it
-  openPerson: null,        // whose entry is open on the People screen
-  peopleFind: '',          // what is typed in the find box there
-  addingPerson: false,     // the 'somebody new' form is showing
   regSel: {},              // the bookings an admin has picked
   mailLimit: 15,
   logKind: 'all',          // which part of the record the logs screen is showing

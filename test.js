@@ -1439,80 +1439,46 @@ ok('and the menu is not left pointing somewhere the view is not',
 run('takeBuilding(__fixture)');
 as('Joy Mensah', 'leader', 2);
 
-/* The People screen.
+/* The People screen is gone.
  *
- * It did not exist. API.addPerson and API.editPerson had been in api.js from
- * the beginning with nothing calling them, so there was no way anywhere in
- * the Hub to make somebody an admin or to stop somebody signing in — and I
- * twice told Ruth to do it "on the People screen". Ruth, 14 December, after
- * being sent to run SQL by hand instead: "try again, not working."
+ * Ruth, 26 December 2026: "also remove the people section", and again when
+ * asked straight out, knowing what it held: "remove people".
+ *
+ * It was built on 14 December because there was no way in the Hub to make
+ * somebody an admin or to stop somebody signing in, and she had been sent to
+ * run SQL by hand instead. Taking it away puts that back: roles and sign-in
+ * are now set in the database, or in iKharis, and nowhere in the portal.
+ * That is her decision and it was made with the consequence in front of her.
+ *
+ * What these check is that it went cleanly, rather than leaving a menu
+ * entry pointing at nothing, or a handler for buttons that no longer exist.
  */
 
-section('People, and what each of them may do');
+section('The People screen is gone, and gone cleanly');
 as('Ruth Hilary', 'owner', 1);
-const peep = run("S.page='people'; S.openPerson=null; S.peopleFind=''; viewPeople()");
-ok('there is a People screen at all',        typeof run('typeof viewPeople') === 'string' &&
-                                             run('typeof viewPeople') === 'function');
-ok('it is in the menu, under Admin',         /data-nav="people"/.test(run('navHTML(navFor(), 0)')));
-ok('and it lists everybody the Hub knows',
-   /Ruth Hilary/.test(peep) && /Samuel Boateng/.test(peep) &&
-   /Joy Mensah/.test(peep) && /Esther Nwosu/.test(peep));
-ok('with what each of them may do',          /Owner<\/span>/.test(peep) && /Admin<\/span>/.test(peep));
-ok('and who cannot sign in',                 /cannot sign in/.test(peep));
-ok('somebody can be found by name or address',
-   /Joy Mensah/.test(run("S.peopleFind='joy@'; viewPeople()")) &&
-   !/Esther Nwosu/.test(run("S.peopleFind='joy@'; viewPeople()")));
-
-run("S.peopleFind=''; S.openPerson=2");
-const joy = run('viewPeople()');
-ok('an entry opens on being pressed',        /data-personsave="2"/.test(joy));
-ok('an owner may change what somebody does', /<select id="p-role">/.test(joy));
-ok('and whether they may sign in at all',    /id="p-signsin"/.test(joy));
-ok('it says the person will be emailed',     /emails them to say so/.test(joy));
-
-as('Samuel Boateng', 'admin', 9);
-const sam = run("S.openPerson=2; viewPeople()");
-ok('an admin is not offered the role box',   /<select id="p-role" disabled>/.test(sam));
-ok('nor the sign-in tick',                   /id="p-signsin"[^>]*disabled/.test(sam));
-ok('and is told why',                        /Only an Owner can change what somebody may do/.test(sam));
-
-as('Ruth Hilary', 'owner', 1);
-ok('somebody new can be added',              /data-addperson="1"/.test(run("S.addingPerson=false; viewPeople()")));
-const adding = run("S.addingPerson=true; viewPeople()");
-ok('with a name, an address and a role',
-   /id="np-name"/.test(adding) && /id="np-email"/.test(adding) && /id="np-role"/.test(adding));
-ok('and a button that saves them',           /id="btn-savenewperson"/.test(adding));
-
-/* Ruth, 15 December: "give admin the ability to delete user, put an are you
-   sure button first, then if deleted send an email to the user." */
-run("S.openPerson=2");
-const joyOpen = run('viewPeople()');
-ok('somebody can be removed from their entry',   /data-personremove="2"/.test(joyOpen));
-ok('and nobody is offered a button to remove themselves',
-   !/data-personremove="1"/.test(run("S.openPerson=1; viewPeople()")) &&
-   /This is you/.test(run("S.openPerson=1; viewPeople()")));
-run("S.openPerson=2");
-ok('it asks before it does it',
-   /function confirmRemovePerson/.test(APP_SRC) &&
-   /data-doremoveperson/.test(APP_SRC));
-ok('the asking says it cannot be undone and that they are emailed',
-   /It cannot be undone/.test(APP_SRC) && /emailed to say their account has been closed/.test(APP_SRC));
-ok('and warns that somebody who has booked cannot go',
-   /the register would lose who booked what/.test(APP_SRC));
-ok('only the second press removes anybody',
-   /case 'btn-dokeep'|data-doremoveperson/.test(APP_SRC) &&
-   /API\.removePerson\(id\)/.test(APP_SRC));
-ok('and the screen says whether they were told',
-   /They have been emailed to say so/.test(APP_SRC) &&
-   /The email did not go, so tell them yourself/.test(APP_SRC));
-
-ok('saving reaches the API, not the array in memory',
-   /API\.editPerson\(id, body\)/.test(APP_SRC) && /API\.addPerson\(body\)/.test(APP_SRC));
-ok('and the screen says whether they were emailed',
-   /They have been emailed/.test(APP_SRC) && /The email did not go/.test(APP_SRC));
-ok('a role nobody changed is not sent as a change',
-   /if \(roleBox && !roleBox\.disabled\) body\.role = roleBox\.value;/.test(APP_SRC));
-run("S.addingPerson=false; S.openPerson=null");
+ok('the screen itself is not there',         run('typeof viewPeople') === 'undefined');
+ok('nor is it on any menu, for any role',
+   ['person', 'viewer', 'admin'].every(r =>
+     run('JSON.stringify(NAVS[' + JSON.stringify(r) + '])').indexOf('"people"') < 0));
+ok('nor reachable by asking for it directly',
+   run('JSON.stringify(Object.keys(VIEWS))').indexOf('"people"') < 0);
+ok('and asking for it anyway lands somewhere real rather than on a blank page',
+   run("S.page='people'; typeof VIEWS[S.page] === 'undefined' && typeof VIEWS[homePage()] === 'function'"));
+run("S.page='calendar'; true");
+ok('no button is left behind that nothing answers',
+   !/data-personopen|data-personsave|data-personremove|data-doremoveperson|data-addperson/
+     .test(VIEWS_SRC + APP_SRC));
+ok('and no handler is left behind for buttons that are not there',
+   !/savePerson|confirmRemovePerson|saveNewPerson|btn-savenewperson/.test(APP_SRC));
+ok('the portal no longer asks the API to change anybody',
+   !/addPerson|editPerson|removePerson/.test(API_SRC));
+ok('and keeps nothing in mind for a screen it does not draw',
+   !/openPerson|peopleFind|addingPerson/.test(DATA_SRC_LOG + VIEWS_SRC + APP_SRC));
+/* The directory itself stays. It is not the screen: the calendar says who
+   made a booking, and the booking form knows whether a name it is given is
+   somebody the church has. */
+ok('but the directory is still read, because other screens use it',
+   run('Array.isArray(PEOPLE)') && /knownPerson/.test(DATA_SRC_LOG));
 
 /* A screen by one door.
    Ruth, 15 December: "for the door codes make a thing where we can only see
@@ -2765,14 +2731,8 @@ section('There is no group leader');
 const dashedStringsOf = src => (noComments(src)
   .match(/.{0,40}group leader.{0,40}/gi) || []);
 as('Samuel Boateng', 'admin', 9);
-const peopleScreen = run("S.page='people'; S.openPerson = PEOPLE[0] && PEOPLE[0].id; viewPeople()");
-ok('the role picker offers the four the church has, and nothing else',
-   /<option value="viewer"/.test(peopleScreen) &&
-   /<option value="user"/.test(peopleScreen) &&
-   /<option value="admin"/.test(peopleScreen) &&
-   /<option value="owner"/.test(peopleScreen) &&
-   !/<option value="leader"/.test(peopleScreen) &&
-   !/<option value="member"/.test(peopleScreen));
+/* The role picker was on the People screen, which Ruth had removed on
+   26 December. The rule it stood for is the API's and is checked below. */
 /* In what the portal says, not in the notes about why it no longer says it. */
 ok('and the words group leader are nowhere the portal speaks',
    dashedStringsOf(VIEWS_SRC).concat(dashedStringsOf(APP_SRC)).length === 0,
@@ -2787,7 +2747,7 @@ ok('and the API will not make anybody one',
      fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')) &&
    !/'leader'/.test(fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')) &&
    !/'member'/.test(fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')));
-run("S.page = 'calendar'; S.openPerson = null; true");
+run("S.page = 'calendar'; true");
 
 /* The three lines off the Add a room form, same day. */
 const roomForm = run('var m = "", w = openModal; openModal = h => { m = h; }; addRoomModal(); openModal = w; m');

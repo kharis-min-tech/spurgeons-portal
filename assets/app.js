@@ -298,7 +298,6 @@ function go(p){
     });
   }
   if (p !== 'register'){ S.regDay = null; S.regOpen = null; S.regSel = {}; }
-  if (p !== 'people'){ S.openPerson = null; S.peopleFind = ''; S.addingPerson = false; }
   if (p === 'pray') openPrayOnAnHourThatIsLeft();
   if (p === 'ask')  openAskOnAnHourThatIsLeft();
   if (p !== 'calendar') S.calDay = null;
@@ -575,80 +574,10 @@ function answerBooking(id, decision){
 }
 
 
-function savePerson(id){
-  const p = PEOPLE.find(x => x.id === id);
-  if (!p) return;
-  const name = ($('p-name') || {}).value;
-  const roleBox = $('p-role'), signsBox = $('p-signsin');
-  const body = { name: (name || '').trim() || p.name };
-  // Only an Owner may send these at all; the API says no to anybody else,
-  // and the screen does not offer it.
-  if (roleBox && !roleBox.disabled) body.role = roleBox.value;
-  if (signsBox && !signsBox.disabled) body.signsIn = signsBox.checked === true;
-
-  const becoming = body.role && body.role !== p.role ? body.role : null;
-  return thenRefresh(
-    () => API.editPerson(id, body),
-    out => becoming
-      ? (out && out.emailed
-          ? p.name + ' is now ' + ROLE_LABEL[becoming] + '. They have been emailed.'
-          : p.name + ' is now ' + ROLE_LABEL[becoming] + '. The email did not go. Tell them.')
-      : 'Saved.',
-    'good');
-}
 
 
-function confirmRemovePerson(id){
-  const p = PEOPLE.find(x => x.id === id);
-  if (!p) return;
-  openModal('<h2>Remove ' + esc(p.name) + '?</h2>' +
-    '<p class="muted">' + esc(p.name) + ' comes out of the Hub altogether. They ' +
-    'cannot sign in, and their name goes off every list. It cannot be undone.</p>' +
-    '<div class="note">They will be emailed to say their account has been closed.</div>' +
-    '<p class="dim">Somebody who has booked a room before cannot be removed, because ' +
-    'the register would lose who booked what. The Hub will say so if that is the case.</p>' +
-    '<div class="row"><button class="btn danger" data-doremoveperson="' + p.id + '">' +
-      'Yes, remove ' + esc(p.name) + '</button>' +
-      '<button class="btn ghost" data-closemodal="1">Keep them</button></div>');
-}
 
-function removePerson(id){
-  const p = PEOPLE.find(x => x.id === id);
-  closeModal();
-  if (!p) return;
-  S.openPerson = null;
-  return thenRefresh(
-    () => API.removePerson(id),
-    out => out && out.emailed
-      ? p.name + ' has been removed. They have been emailed to say so.'
-      : p.name + ' has been removed. The email did not go, so tell them yourself.',
-    'bad');
-}
 
-function saveNewPerson(){
-  const name = (($('np-name') || {}).value || '').trim();
-  const email = (($('np-email') || {}).value || '').trim();
-  const roleBox = $('np-role'), signsBox = $('np-signsin');
-  if (!name){ toast('What is their name?', 'bad'); return; }
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
-    toast('That does not look like an email address.', 'bad'); return;
-  }
-  const body = { name, email };
-  if (roleBox) body.role = roleBox.value;
-  if (signsBox && !signsBox.disabled) body.signsIn = signsBox.checked === true;
-  const office = body.role === 'admin' || body.role === 'owner';
-  return thenRefresh(
-    () => API.addPerson(body),
-    out => {
-      S.addingPerson = false;
-      return office
-        ? (out && out.emailed
-            ? name + ' added as ' + ROLE_LABEL[body.role] + '. They have been emailed.'
-            : name + ' added as ' + ROLE_LABEL[body.role] + '. The email did not go. Tell them.')
-        : name + ' added.';
-    },
-    'good');
-}
 
 function releaseNow(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
@@ -1952,12 +1881,6 @@ document.addEventListener('click', e => {
   if (d.declinelater){ answerBooking(+d.declinelater, 'decline'); return; }
   if (d.doorscreen){ showDoorScreen(d.doorscreen); return; }
   if (d.regopen){ S.regOpen = (S.regOpen === +d.regopen) ? null : +d.regopen; render(); return; }
-  if (d.personopen){ const n = +d.personopen;
-      S.openPerson = (S.openPerson === n) ? null : n; render(); return; }
-  if (d.personsave){ savePerson(+d.personsave); return; }
-  if (d.personremove){ confirmRemovePerson(+d.personremove); return; }
-  if (d.doremoveperson){ removePerson(+d.doremoveperson); return; }
-  if (d.addperson){ S.addingPerson = d.addperson === '1'; render(); return; }
   if (d.prayopen){ S.prayOpen = (S.prayOpen === +d.prayopen) ? null : +d.prayopen; render(); return; }
   if (d.praypick){ S.prayPick = !S.prayPick; render(); return; }
   if (d.bookmode){
@@ -2282,7 +2205,6 @@ document.addEventListener('click', e => {
     }
     case 'btn-leavedoor': leaveDoorScreen(); break;
     case 'btn-addroom': addRoomModal(); break;
-    case 'btn-savenewperson': saveNewPerson(); break;
     case 'btn-saveroom': saveNewRoom(); break;
     case 'btn-quickadd': quickAdd(); break;
     case 'btn-export': exportRegister(); break;
@@ -2387,7 +2309,6 @@ document.addEventListener('input', e => {
   if (e.target.id === 'f-scancode'){ S.scanCode = e.target.value; return; }
   if (e.target.id === 'r-q'){ S.reg.q = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'pr-q'){ S.prayQ = e.target.value; S.prayLimit = PAGE; render(); return; }
-  if (e.target.id === 'p-find'){ S.peopleFind = e.target.value; render(); return; }
   if (/^c[0-5]$/.test(e.target.id || '')){
     // Any change to the code, including rubbing a digit out, ends the last
     // attempt — so the complaint about it goes too.
