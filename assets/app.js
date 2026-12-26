@@ -6,6 +6,11 @@ S.pendingScan = null; S.openCode = null; S.showShare = false; S.pickOpen = false
 S.photoRoom = null; S.photoAt = 0;
 /* The log's own filters: what kind, which room, and which day of it. */
 S.logKind = 'all'; S.logRoom = ''; S.logDay = '';
+/* Answering an ask, and adding a booking, without leaving the week.
+   Ruth, 26 December. answerOpen is the booking whose three answers are
+   showing; quickDay is the day whose add box is open, and quick is what
+   has been typed into it. */
+S.answerOpen = null; S.quickDay = null; S.quick = {};
 
 const $ = id => document.getElementById(id);
 const screens = ['screen-signin','screen-app','screen-foyer','screen-door','screen-cal'];
@@ -1347,6 +1352,62 @@ function readNewRoomForm(){
   };
 }
 
+/* A booking put straight into the week.
+ *
+ * Ruth, 26 December: "Click an empty space on the calendar and a small box
+ * appears ... Then press Add. The booking is automatically approved because
+ * you're an admin."
+ *
+ * It goes through the same API call the Book a room form uses, so every rule
+ * about clashes, hours and rooms is the one rule, decided in the one place.
+ * An admin's booking comes back already approved, because the API has always
+ * worked that way, and the emails go exactly as they do for any other
+ * booking.
+ *
+ * The whole box is read before anything is sent, for the same reason the
+ * room form is: closing it first and reading it afterwards reads a screen
+ * that is no longer there.
+ */
+function readQuick(){
+  const box = id => (document.getElementById(id) || {}).value || '';
+  return {
+    room:   box('q-room'),
+    from:   tidyTime(box('q-from')) || box('q-from'),
+    to:     tidyTime(box('q-to')) || box('q-to'),
+    dept:   box('q-dept').trim(),
+    holder: box('q-holder').trim(),
+  };
+}
+
+function quickAdd(){
+  const day = S.quickDay;
+  if (!day) return;
+  const q = readQuick();
+  const say = said => { S.quick = Object.assign({}, S.quick, q, { said }); render(); };
+
+  if (!q.room) return say('There are no rooms to book.');
+  if (!q.from || !q.to) return say('What time does it start and finish?');
+  /* Ruth, 26 December: "yes the purpose of booking should still be
+     compulsory." It is the word everybody else sees against the room. */
+  if (!q.dept) return say('Say what it is for. That is what everybody else sees against the room.');
+  if (toMin(q.to) <= toMin(q.from)) return say('That finishes before it starts.');
+
+  const room = roomById(q.room);
+  S.quick = Object.assign({}, S.quick, q, { said: '' });
+  return thenRefresh(
+    () => API.book({ room: q.room, on: day, from: q.from, to: q.to,
+                     dept: q.dept, holder: q.holder }),
+    out => {
+      S.quickDay = null;
+      S.quick = {};
+      const name = (room && room.name) || q.room;
+      return out && out.booking && out.booking.status === 'pending'
+        ? name + ' has gone to the office.'
+        : name + ' is booked for ' + q.dept + ' on ' + longDate(day) + '.';
+    },
+    'good');
+}
+
 function saveNewRoom(){
   const form = readNewRoomForm();
   if (!form.name){ toast('Give the room a name.', 'bad'); return; }
@@ -1934,6 +1995,26 @@ document.addEventListener('click', e => {
     reachDay(d.calday);
     render(); return;
   }
+  /* Pressing an ask on the week opens its answers; pressing it again, or
+     anything else that is open, closes them. */
+  if (d.answeropen !== undefined){
+    const n = +d.answeropen;
+    S.answerOpen = (!d.answeropen || S.answerOpen === n) ? null : n;
+    S.quickDay = null;
+    render(); return;
+  }
+  if (d.quickopen !== undefined){
+    if (!d.quickopen || S.quickDay === d.quickopen){ S.quickDay = null; render(); return; }
+    S.quickDay = d.quickopen;
+    S.answerOpen = null;
+    /* The start is already filled in, so the finish is the only time to
+       think about. An hour, from the first hour of that day that has not
+       already gone. */
+    const from = quickStartFor(d.quickopen);
+    S.quick = { room: (ROOMS[0] || {}).id || '', from: hhmm(from), to: hhmm(Math.min(from + 60, 23 * 60 + 45)),
+                dept: '', holder: '', said: '' };
+    render(); return;
+  }
   if (d.logday !== undefined){
     S.logDay = d.logday || '';
     refreshLogs().then(render);
@@ -2181,6 +2262,7 @@ document.addEventListener('click', e => {
     case 'btn-addroom': addRoomModal(); break;
     case 'btn-savenewperson': saveNewPerson(); break;
     case 'btn-saveroom': saveNewRoom(); break;
+    case 'btn-quickadd': quickAdd(); break;
     case 'btn-export': exportRegister(); break;
   }
 });

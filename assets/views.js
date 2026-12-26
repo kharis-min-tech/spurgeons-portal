@@ -1118,9 +1118,16 @@ function calendarItemHTML(b, pub){
              : b.byMe ? 'made by you'
              : (isAdmin() && b.by) ? 'made by ' + b.by
              : '';
+  /* An ask the office has not answered is pressable, and opens its three
+     answers right there. Ruth, 26 December: "You won't need to leave the
+     calendar." Everything else on the week is still a plain block. */
+  const answerable = !pub && isAdmin() && b.status === 'pending';
   /* two lines, or three with a name on it: the time, then the room and what
      it is for, then who made it */
-  return '<div class="cev ' + tone + '">' +
+  return '<' + (answerable ? 'button' : 'div') + ' class="cev ' + tone +
+      (answerable ? ' askable' : '') + '"' +
+      (answerable ? ' data-answeropen="' + b.id + '" aria-expanded="' +
+        (S.answerOpen === b.id ? 'true' : 'false') + '"' : '') + '>' +
     '<span class="cvt tnum">' + hhmm(b.from) + '–' + hhmm(b.to) +
       (say ? '<i>' + say + '</i>' : '') + '</span>' +
     /* A room that has been retired keeps everything booked into it, so its
@@ -1138,15 +1145,88 @@ function calendarItemHTML(b, pub){
        Meeting" down to "Prayer Meeti..." and wrapped itself over two lines.
        Ruth, 21 December: "make this more smaller and at the corner". */
     (made ? '<span class="cvby">' + esc(made) + '</span>' : '') +
+  '</' + (answerable ? 'button' : 'div') + '>';
+}
+/* Answering an ask without leaving the week.
+ *
+ * Ruth, 26 December: "Click the amber booking and get three options
+ * immediately. You won't need to leave the calendar."
+ *
+ * The same two answers the Approvals screen gives, and the same note box,
+ * opened under the booking that was pressed. Approvals stays as the list of
+ * everything outstanding; this is for the one in front of you.
+ */
+function answerPanelHTML(b){
+  return '<div class="cvanswer" data-keepopen="1">' +
+    '<span class="dim">' + esc(b.by || 'Somebody') + ' asked for this.</span>' +
+    '<label class="field">A note back to them, if you want one' +
+      '<input class="reqnote" data-bookingnote="' + b.id + '" maxlength="200" ' +
+      'autocomplete="off"></label>' +
+    '<div class="row">' +
+      '<button class="btn sm" data-approvelater="' + b.id + '">Approve</button>' +
+      '<button class="btn danger sm" data-declinelater="' + b.id + '">Decline</button>' +
+      '<button class="btn ghost sm" data-answeropen="">Close</button>' +
+    '</div></div>';
+}
+
+/* Putting a booking straight into the week.
+ *
+ * Ruth, 26 December: "Click an empty space on the calendar and a small box
+ * appears. You only need to enter: Room, Finish time, What the booking is
+ * for, Who it is for (optional). Then press Add. The booking is
+ * automatically approved because you're an admin."
+ *
+ * The start is already filled in, so the finish is the only time to think
+ * about. What it is for is required, because that word is what everybody
+ * else sees against the room. On a phone there is nothing to point at, so
+ * the plus sits in the day's heading, which is where it is on a laptop too.
+ */
+function quickAddHTML(iso){
+  const q = S.quick || {};
+  return '<div class="cvquick" data-keepopen="1">' +
+    '<span class="eyebrow">' + esc(longDate(iso)) + '</span>' +
+    (q.said ? '<div class="note bad">' + esc(q.said) + '</div>' : '') +
+    '<label class="field">Room' +
+      '<select id="q-room">' + ROOMS.map(r =>
+        '<option value="' + esc(r.id) + '"' + (q.room === r.id ? ' selected' : '') + '>' +
+        esc(r.name) + '</option>').join('') + '</select></label>' +
+    '<div class="row">' +
+      '<label class="field">From' + timeOptionsHTML('q-from', q.from) + '</label>' +
+      '<label class="field">Until' + timeOptionsHTML('q-to', q.to) +
+        lengthNote(q.from, q.to) + '</label>' +
+    '</div>' +
+    '<label class="field">What it is for' +
+      '<input id="q-dept" list="deptlist" autocomplete="off" maxlength="40" ' +
+      'placeholder="Youth, Alpha, a wedding rehearsal" value="' + esc(q.dept || '') + '"></label>' +
+    '<label class="field">Who it is for, if anybody' +
+      '<input id="q-holder" list="peoplelist" autocomplete="off" maxlength="40" ' +
+      'placeholder="Write a name" value="' + esc(q.holder || '') + '"></label>' +
+    datalistsHTML() +
+    '<div class="row"><button class="btn sm" id="btn-quickadd">Add</button>' +
+      '<button class="btn ghost sm" data-quickopen="">Cancel</button></div>' +
+    '<p class="dim">It is booked straight away, because you are the office.</p>' +
   '</div>';
 }
+
 function calendarGridHTML(scope, pub, iso){
+  /* Only the office answers an ask or adds a booking from here, and never
+     through a shared link, which has no reader to be anybody. */
+  const office = !pub && isAdmin();
   return '<div class="cal">' + calendarWeek(scope, pub, iso).map(d =>
     '<div class="calday' + (d.day.iso === TODAY_ISO ? ' today' : '') + '">' +
       '<div class="calhd"><b>' + d.day.key + '</b><span class="tnum">' + d.day.num + ' ' + d.day.mon + '</span>' +
-      (d.day.iso === TODAY_ISO ? '<i>today</i>' : '') + '</div>' +
-      (d.items.length ? d.items.map(b => calendarItemHTML(b, pub)).join('')
+      (d.day.iso === TODAY_ISO ? '<i>today</i>' : '') +
+      (office ? '<span class="spacer"></span>' +
+        '<button class="dayadd" data-quickopen="' + d.day.iso + '" ' +
+        'title="Add a booking on ' + esc(longDate(d.day.iso)) + '" ' +
+        'aria-label="Add a booking on ' + esc(longDate(d.day.iso)) + '">+</button>' : '') +
+      '</div>' +
+      (d.items.length ? d.items.map(b =>
+          calendarItemHTML(b, pub) +
+          (office && b.status === 'pending' && S.answerOpen === b.id
+            ? answerPanelHTML(b) : '')).join('')
                       : '<div class="calnone">—</div>') +
+      (office && S.quickDay === d.day.iso ? quickAddHTML(d.day.iso) : '') +
     '</div>').join('') + '</div>';
 }
 /* The share sheet the phone or the laptop already has: WhatsApp, AirDrop,

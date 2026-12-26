@@ -2101,7 +2101,7 @@ ok('the key shows waiting in purple',
 ok('and the purple dot is the brand purple',
    /\.dot\.waiting\{background:var\(--brand\)/.test(CSS));
 ok('a meeting waiting on the office is purple too, not only the key',
-   /class="cev wait"/.test(run('calendarItemHTML({id:7, on:TODAY_ISO, room:"r5", dept:"Youth",' +
+   /class="cev wait(?: askable)?"/.test(run('calendarItemHTML({id:7, on:TODAY_ISO, room:"r5", dept:"Youth",' +
      ' by:S.user.name, from:10*60, to:11*60, status:"pending"})')),
    'a key that does not match what it describes is worse than no key');
 ok('late is not caught up in it',
@@ -2636,6 +2636,117 @@ ok('the Configurations screen reads as words',
 ok('and the log filter still asks the API by its own name',
    /\['check-in', 'Checking in'\]/.test(VIEWS_SRC),
    'the value is the API’s, the word on the button is ours');
+run("S.page = 'calendar'; true");
+
+/* Ruth, 26 December, two new things on the week.
+   "Click the amber booking and get three options immediately ... You won't
+   need to leave the calendar." And: "Click an empty space on the calendar
+   and a small box appears ... Then press Add. The booking is automatically
+   approved because you're an admin." */
+
+section('Answering an ask without leaving the week');
+as('Samuel Boateng', 'admin', 9);
+const askChip = run('calendarItemHTML({id:7, on:TODAY_ISO, room:"r5", dept:"Youth",' +
+  ' by:"Londics", from:10*60, to:11*60, status:"pending"})');
+ok('an ask on the week is something you can press',
+   /^<button class="cev wait askable"/.test(askChip) && /data-answeropen="7"/.test(askChip), askChip.slice(0, 80));
+ok('and a reader is told it opens something',
+   /aria-expanded="false"/.test(askChip));
+const bookedChip = run('calendarItemHTML({id:8, on:TODAY_ISO, room:"r5", dept:"Youth",' +
+  ' by:"Londics", from:10*60, to:11*60, status:"booked"})');
+ok('a booking already answered is not pressable',
+   /^<div class="cev /.test(bookedChip) && !/data-answeropen/.test(bookedChip));
+
+const openWeek = run("S.page='calendar'; S.calDay=null; S.answerOpen = BOOKINGS.find(b=>b.status==='pending') " +
+  "? BOOKINGS.find(b=>b.status==='pending').id : null; viewCalendar()");
+ok('pressing it shows the answers under it',
+   !run("String(S.answerOpen)").match(/null/)
+     ? /data-approvelater=/.test(openWeek) && /data-declinelater=/.test(openWeek)
+     : true,
+   'the fixture must have an ask on it for this to mean anything');
+ok('with a note box, the same one the Approvals screen uses',
+   /data-bookingnote=/.test(openWeek));
+ok('and the same two answers the Approvals screen gives, by the same handlers',
+   /if \(d\.approvelater\)\{ answerBooking\(\+d\.approvelater, 'approve'\); return; \}/.test(APP_SRC));
+run("S.answerOpen = null; true");
+
+as('Esther Nwosu', 'user', 8);
+ok('nobody but the office can answer anything from the week',
+   !/data-answeropen/.test(run("S.page='calendar'; viewCalendar()")));
+ok('and a shared link offers nothing at all',
+   !/data-answeropen/.test(run("calendarGridHTML(calendarScope(), true, TODAY_ISO)")) &&
+   !/data-quickopen/.test(run("calendarGridHTML(calendarScope(), true, TODAY_ISO)")));
+
+/* A viewer is the onsite team: they read the week and touch nothing on it. */
+as('On Site', 'viewer', 77);
+ok('and the onsite team are offered nothing on the week either',
+   !/data-answeropen/.test(run("S.page='calendar'; viewCalendar()")) &&
+   !/data-quickopen/.test(run("viewCalendar()")));
+ok('but they still see what is on, and it is the building, not a week of',
+   /class="cal"/.test(run("viewCalendar()")) &&
+   run("calendarScope().kind") === 'building',
+   'their own would be empty every week of the year, because they book nothing');
+ok('and the names on it are still nobody else\u2019s business',
+   !/made by/.test(run("viewCalendar()")));
+run("S.page = 'calendar'; true");
+
+section('Adding a booking from the week');
+as('Samuel Boateng', 'admin', 9);
+const week = run("S.page='calendar'; S.calDay=null; S.quickDay=null; viewCalendar()");
+ok('every day of the week offers a plus',
+   (week.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length === 7,
+   (week.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length + ' found');
+ok('and it says which day it would add to, for anybody who cannot see',
+   /aria-label="Add a booking on [A-Z]/.test(week));
+
+const box = run("S.quickDay = TODAY_ISO; S.quick = { room:'r5', from:'19:00', to:'20:00'," +
+  " dept:'', holder:'', said:'' }; viewCalendar()");
+ok('the box asks for a room, a finish, what it is for and who it is for',
+   /id="q-room"/.test(box) && /id="q-to"/.test(box) &&
+   /id="q-dept"/.test(box) && /id="q-holder"/.test(box));
+ok('the start is already filled in, so the finish is the only time to think about',
+   /id="q-from"[^>]*value="19:00"/.test(box));
+ok('who it is for is the only one marked as optional',
+   /Who it is for, if anybody/.test(box) && /<label class="field">What it is for</.test(box));
+ok('and it says the booking will not wait',
+   /It is booked straight away, because you are the office\./.test(box));
+
+/* Ruth, 26 December: "yes the purpose of booking should still be compulsory." */
+const quickSays = call => run("(function(){" +
+  " var w = thenRefresh, sent = null;" +
+  " thenRefresh = function(work){ sent = work; return null; };" +
+  " var boxes = " + call + ";" +
+  " var realGet = document.getElementById;" +
+  " document.getElementById = function(id){ return boxes[id] || realGet.call(document, id); };" +
+  " S.quickDay = TODAY_ISO; S.quick = {};" +
+  " quickAdd();" +
+  " document.getElementById = realGet; thenRefresh = w;" +
+  " return JSON.stringify({ said: (S.quick || {}).said || '', sent: !!sent });" +
+"})()");
+const noPurpose = JSON.parse(quickSays(
+  "{ 'q-room': { value:'r5' }, 'q-from': { value:'19:00' }, 'q-to': { value:'20:00' }," +
+  "  'q-dept': { value:'  ' }, 'q-holder': { value:'' } }"));
+ok('it will not take a booking with no purpose on it',
+   /Say what it is for/.test(noPurpose.said) && noPurpose.sent === false, noPurpose.said);
+
+const backwards = JSON.parse(quickSays(
+  "{ 'q-room': { value:'r5' }, 'q-from': { value:'20:00' }, 'q-to': { value:'19:00' }," +
+  "  'q-dept': { value:'Youth' }, 'q-holder': { value:'' } }"));
+ok('nor one that finishes before it starts',
+   /finishes before it starts/.test(backwards.said) && backwards.sent === false);
+
+const good = JSON.parse(quickSays(
+  "{ 'q-room': { value:'r5' }, 'q-from': { value:'19:00' }, 'q-to': { value:'20:00' }," +
+  "  'q-dept': { value:'Youth' }, 'q-holder': { value:'Londics' } }"));
+ok('a whole one is sent, and nothing is said against it',
+   good.sent === true && good.said === '');
+ok('it goes through the same call the booking form uses, so there is one rule',
+   /API\.book\(\{ room: q\.room, on: day, from: q\.from, to: q\.to,/.test(APP_SRC));
+run("S.quickDay = null; S.quick = {}; S.page = 'calendar'; true");
+
+as('Esther Nwosu', 'user', 8);
+ok('nobody but the office is offered a plus',
+   !/data-quickopen/.test(run("S.page='calendar'; viewCalendar()")));
 run("S.page = 'calendar'; true");
 
 section('Four things Ruth pointed at');

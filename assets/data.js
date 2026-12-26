@@ -394,6 +394,11 @@ function LATEST_ISO(){
 function calendarScope(who){
   if (who) return who;
   if (isAdmin()) return { kind:'building' };
+  /* The onsite team see the building, not a calendar of their own: they book
+     nothing, so their own would be empty every week of the year. It is the
+     whole reason they have an account. Ruth, 26 December: a Viewer "can see
+     the bookings calendar (the onsite team)". */
+  if (isViewer()) return { kind:'building' };
   return { kind:'person', name: S.user ? S.user.name : null };
 }
 const inScope = (b, scope) =>
@@ -1102,6 +1107,20 @@ function openingSlot(span, fallbackFrom){
     return { day: TODAY_ISO, from: hhmm(start), to: hhmm(start + mins) };
   }
   return { day: shiftIso(TODAY_ISO, 1), from, to: hhmm(toMin(from) + mins) };
+}
+
+/* The hour a quick booking opens on, for the day that was pressed.
+ *
+ * Today, the next half hour that has not gone. Any other day, seven in the
+ * evening, which is when most of what this building does happens. Ruth,
+ * 26 December: the finish is the only time she should have to think about,
+ * so the start has to be filled in with something sensible. */
+function quickStartFor(iso){
+  if (iso === TODAY_ISO) {
+    const next = Math.ceil((S.now + 10) / 30) * 30;
+    return Math.min(Math.max(next, 0), 22 * 60 + 45);
+  }
+  return 19 * 60;
 }
 
 const formIsUntouched = f =>
