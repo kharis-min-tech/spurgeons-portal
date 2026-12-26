@@ -2677,6 +2677,38 @@ ok('who it is for is the only one marked as optional',
 ok('and it says the booking will not wait',
    /It is booked straight away, because you are the office\./.test(box));
 
+/* Ruth, 26 December 2026: "i also cant see the + button to add a booking or
+   whatever, or am i missing something."
+ *
+ * She was not missing anything. The plus was in the page, correct in every
+ * other way, and set to opacity 0 until the pointer was over that day's
+ * column. On a laptop that makes it invisible, with nothing anywhere to
+ * suggest hovering. I had shipped a feature and hidden it, and she spent
+ * the evening looking for it.
+ *
+ * It may be quiet. It may not be absent. */
+ok('the plus can be seen without having to find it first',
+   !/\.calhd \.dayadd\{[^}]*opacity:\s*0[;}]/.test(CSS),
+   'it was opacity:0 until hovered, which is the same as not being there');
+ok('and it is still quieter than the things it sits beside',
+   /\.calhd \.dayadd\{[^}]*opacity:\s*\.\d+/.test(CSS));
+ok('and comes up properly on hover and on the keyboard',
+   /\.calday:hover \.calhd \.dayadd, \.calhd \.dayadd:focus-visible\{opacity:1\}/.test(CSS));
+ok('with no touch-only rule left pretending to make up for it',
+   !/@media \(hover:none\)\{ \.calhd \.dayadd/.test(CSS));
+
+/* With no rooms, the picker was empty and Add could only fail. Ruth's rule
+   from the Come and pray screen: "if theres no room say theres no room so
+   the user knows." */
+const quickNoRooms = run("(function(){ var was = ROOMS; ROOMS = [];" +
+  " var out = quickAddHTML(TODAY_ISO); ROOMS = was; return out; })()");
+ok('with no rooms at all the box says so instead of offering an empty picker',
+   /There are no rooms to book/.test(quickNoRooms) && !/id="q-room"/.test(quickNoRooms));
+ok('and says where to go about it',
+   /Add one on the Rooms screen/.test(quickNoRooms));
+ok('and offers no Add button that could only fail',
+   !/id="btn-quickadd"/.test(quickNoRooms));
+
 /* Ruth, 26 December: "yes the purpose of booking should still be compulsory." */
 const quickSays = call => run("(function(){" +
   " var w = thenRefresh, sent = null;" +

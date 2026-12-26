@@ -1065,6 +1065,17 @@ function answerPanelHTML(b){
  */
 function quickAddHTML(iso){
   const q = S.quick || {};
+  /* Ruth's rule, from the Come and pray screen on 22 December: "if theres no
+     room say theres no room so the user knows". An empty picker above an Add
+     button is a box that can only fail. */
+  if (!ROOMS.length) {
+    return '<div class="cvquick" data-keepopen="1">' +
+      '<span class="eyebrow">' + esc(longDate(iso)) + '</span>' +
+      '<p class="muted">There are no rooms to book. Add one on the Rooms screen ' +
+      'and this works again.</p>' +
+      '<div class="row"><button class="btn ghost sm" data-quickopen="">Close</button></div>' +
+    '</div>';
+  }
   return '<div class="cvquick" data-keepopen="1">' +
     '<span class="eyebrow">' + esc(longDate(iso)) + '</span>' +
     (q.said ? '<div class="note bad">' + esc(q.said) + '</div>' : '') +

@@ -115,12 +115,17 @@ a.btn,a.btn:hover{text-decoration:none}
 .cev.askable{cursor:pointer; text-align:left; font:inherit; border:0; width:100%}
 .cev.askable:hover{filter:brightness(.97)}
 .cev.askable:focus-visible{outline:2px solid var(--brand); outline-offset:1px}
+/* Ruth, 26 December 2026: "i also cant see the + button to add a booking or
+   whatever, or am i missing something". She was not missing anything. This
+   only appeared once the pointer was over that day's column, so on a laptop
+   it was invisible until you happened to hover the right place, and there
+   was nothing to tell you to. A button nobody can find is not a button. It
+   is quiet until wanted, and always there. */
 .calhd .dayadd{border:1px solid var(--line); background:var(--surface); color:var(--muted);
   width:20px; height:20px; border-radius:5px; line-height:1; font-size:.95rem; cursor:pointer;
-  padding:0; opacity:0; transition:opacity .12s, color .12s, border-color .12s}
+  padding:0; opacity:.55; transition:opacity .12s, color .12s, border-color .12s}
 .calday:hover .calhd .dayadd, .calhd .dayadd:focus-visible{opacity:1}
-.calhd .dayadd:hover{color:var(--accent-ink); border-color:var(--brand)}
-@media (hover:none){ .calhd .dayadd{opacity:1} }
+.calhd .dayadd:hover{opacity:1; color:var(--accent-ink); border-color:var(--brand)}
 .cvanswer,.cvquick{display:flex; flex-direction:column; gap:7px; margin:4px 0 2px;
   padding:9px; border:1px solid var(--line); border-radius:6px; background:var(--surface)}
 .cvanswer .row,.cvquick .row{flex-wrap:wrap; gap:6px}
