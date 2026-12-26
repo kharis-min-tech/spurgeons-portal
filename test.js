@@ -2656,6 +2656,46 @@ ok('and the names on it are still nobody else\u2019s business',
    !/made by/.test(run("viewCalendar()")));
 run("S.page = 'calendar'; true");
 
+/* Ruth, 26 December 2026, at 22:18, opening the booking form and being told
+   off straight away: "bug, false."
+ *
+ * She was right, though the message was true. The form carried a flat
+ * 19:00 to 21:00, so late in the evening it opened on an hour that had
+ * already gone and then complained about a time it had chosen itself. The
+ * hour had gone; she had not picked it. */
+
+section('A form does not open in the past');
+ok('the church evening is still what a day in the future opens on',
+   run("JSON.stringify(openingTimes(shiftIso(TODAY_ISO, 3)))") ===
+   JSON.stringify({ 'from': '19:00', 'to': '21:00' }));
+ok('but today opens on the next half hour there is, whenever it is asked',
+   run("(function(){ var w = S.now; S.now = 13 * 60 + 11;" +
+       " var o = openingTimes(TODAY_ISO); S.now = w; return o.from; })()") === '13:30');
+ok('and never on an hour that has been and gone',
+   run("(function(){ var w = S.now, bad = 0;" +
+       " for (var m = 0; m < 23 * 60; m += 7) { S.now = m;" +
+       "   var o = openingTimes(TODAY_ISO);" +
+       "   if (o && toMin(o.to) <= S.now) bad++; }" +
+       " S.now = w; return bad; })()") === 0,
+   'checked every seven minutes of the day');
+ok('with a finish that is always after the start',
+   run("(function(){ var w = S.now, bad = 0;" +
+       " for (var m = 0; m < 23 * 60; m += 7) { S.now = m;" +
+       "   var o = openingTimes(TODAY_ISO);" +
+       "   if (o && toMin(o.to) <= toMin(o.from)) bad++; }" +
+       " S.now = w; return bad; })()") === 0);
+ok('and late at night it gives up on today rather than suggesting the past',
+   run("(function(){ var w = S.now; S.now = 23 * 60 + 50;" +
+       " var o = openingTimes(TODAY_ISO); S.now = w; return o === null; })()"));
+ok('so the form it seeds is never one the form itself complains about',
+   run("(function(){ var w = S.now; S.now = 22 * 60 + 18;" +
+       " var was = { room: S.form.room, from: S.form.from, to: S.form.to, day: S.form.day };" +
+       " S.form.room = ''; takeBuilding(__fixture);" +
+       " var cross = hourHasGone(S.form);" +
+       " S.form.room = was.room; S.form.from = was.from; S.form.to = was.to;" +
+       " S.form.day = was.day; S.now = w; return cross === false; })()"),
+   'THIS IS THE ONE SHE SAW: 19:00 to 21:00, at 22:18');
+
 section('Adding a booking from the week');
 as('Samuel Boateng', 'admin', 9);
 const week = run("S.page='calendar'; S.calDay=null; S.quickDay=null; viewCalendar()");
@@ -2664,6 +2704,35 @@ ok('every day of the week offers a plus',
    (week.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length + ' found');
 ok('and it says which day it would add to, for anybody who cannot see',
    /aria-label="Add a booking on [A-Z]/.test(week));
+
+/* Ruth, 26 December 2026, after the plus had been made visible: "still cant
+   see the plus button on the calendar."
+ *
+ * It was not the styling the second time. A week with nothing in it drew no
+ * grid at all, only a card saying so, and the plus lives on the grid. She
+ * had just cleared the diary for a fresh start, so every week she could
+ * look at was empty, and not one of them could show her the button. The
+ * thing the office most wants on an empty week was the one thing an empty
+ * week could not offer. */
+const emptyWeek = run("(function(){ var wasB = BOOKINGS, wasL = LATER;" +
+  " BOOKINGS = []; LATER = [];" +
+  " S.page='calendar'; S.quickDay=null; var out = viewCalendar();" +
+  " BOOKINGS = wasB; LATER = wasL; return out; })()");
+ok('a week with nothing in it still offers the office a plus on every day',
+   (emptyWeek.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length === 7,
+   (emptyWeek.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length + ' found');
+ok('and still says the week is empty, rather than looking broken',
+   /Nothing in/.test(emptyWeek));
+ok('and points at the plus instead of leaving it to be found',
+   /Add one with the \+ on any day below/.test(emptyWeek));
+
+as('Joy Mensah', 'user', 2);
+ok('somebody who is not the office gets the plain answer, with no plus',
+   !/data-quickopen/.test(run("(function(){ var wasB = BOOKINGS, wasL = LATER;" +
+     " BOOKINGS = []; LATER = [];" +
+     " S.page='calendar'; var out = viewCalendar();" +
+     " BOOKINGS = wasB; LATER = wasL; return out; })()")));
+as('Samuel Boateng', 'admin', 9);
 
 const box = run("S.quickDay = TODAY_ISO; S.quick = { room:'r5', from:'19:00', to:'20:00'," +
   " dept:'', holder:'', said:'' }; viewCalendar()");

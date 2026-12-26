@@ -1120,6 +1120,26 @@ function quickStartFor(iso){
   return 19 * 60;
 }
 
+/* The times a form should open on.
+ *
+ * 19:00 to 21:00 is the church's usual evening and it was written into the
+ * form as a flat default. At twenty past ten at night that is not a
+ * suggestion, it is a complaint waiting to happen: the form opens on an
+ * hour that has already gone and then tells you off for a time it chose
+ * itself. Ruth, 26 December 2026, looking at exactly that: "bug, false."
+ *
+ * So the opening times are worked out from the day. Tomorrow still opens on
+ * the church's evening. Today opens on the next half hour there is. A today
+ * with nothing left on it returns null, and the form starts tomorrow
+ * instead of starting in the past. */
+const LAST_TIME = 24 * 60 - 15;
+function openingTimes(iso){
+  if (iso !== TODAY_ISO) return { from: '19:00', to: '21:00' };
+  const from = Math.ceil((S.now + 10) / 30) * 30;
+  if (from >= LAST_TIME) return null;
+  return { from: hhmm(from), to: hhmm(Math.min(from + 120, LAST_TIME)) };
+}
+
 const formIsUntouched = f =>
   !!f && !f.room && !f.typedRoom && !f.dept && !f.holder;
 
@@ -1476,8 +1496,18 @@ function takeBuilding(state){
   // The forms start on today and on a room that exists, rather than on a
   // room the prototype happened to have.
   const firstRoom = (ROOMS[0] && ROOMS[0].id) || '';
-  if (!S.form.room) { S.form.room = firstRoom; S.form.day = S.dayLabel; }
-  if (!S.ask.room)  { S.ask.room = firstRoom;  S.ask.day = S.dayLabel; }
+  /* On a day that still has room in it, and at times that have not gone. */
+  const todayLeft = openingTimes(TODAY_ISO);
+  const openOn = todayLeft ? S.dayLabel : longDate(shiftIso(TODAY_ISO, 1));
+  const openAt = todayLeft || openingTimes(shiftIso(TODAY_ISO, 1));
+  if (!S.form.room) {
+    S.form.room = firstRoom; S.form.day = openOn;
+    S.form.from = openAt.from; S.form.to = openAt.to;
+  }
+  if (!S.ask.room) {
+    S.ask.room = firstRoom; S.ask.day = openOn;
+    S.ask.from = openAt.from; S.ask.to = openAt.to;
+  }
   if (!S.plan.room) { S.plan.room = firstRoom; }
   // Prayer starts on today, in the first room the church has. Ruth, 11
   // December: 'wherever there is room' came off the list, because a room

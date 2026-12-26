@@ -1212,6 +1212,17 @@ function viewCalendar(){
               '<span class="row" style="gap:6px"><i class="dot away"></i><span class="dim">absent</span></span>'
             : '') +
         '</div>'
+      /* A week with nothing in it used to draw no grid at all, and the plus
+         for adding a booking lives on the grid. So the one thing the office
+         most wants on an empty week was the one thing an empty week could
+         not show. Ruth, 26 December: "still cant see the plus button on the
+         calendar." She had cleared the diary, so she had no week that could
+         ever have one. The office gets the seven days whether or not
+         anything is in them. */
+      : isAdmin()
+      ? '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
+        '<p class="muted">Add one with the + on any day below.</p></div>' +
+        calendarGridHTML(scope, false, day)
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
         (ROOMS.length
           ? '<button class="btn" data-nav="book">Request a room</button>' : '') + '</div>') +
