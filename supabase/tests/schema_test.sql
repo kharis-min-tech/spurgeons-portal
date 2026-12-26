@@ -46,9 +46,9 @@ insert into public.branches (name) values ('Croydon');
 insert into public.rooms (slug, name, seats, facilities)
   values ('r2','Room 2',40,'screen'), ('main','Main Hall',300,'sound, screen');
 insert into public.people (name, email, role, signs_in) values
-  ('Demo Leader','a-test-address@example.invalid','leader',true),
+  ('Demo User','a-test-address@example.invalid','user',true),
   ('Samuel Boateng','samuel@kharis.org','admin',false),
-  ('Demo Member','member@kharis.org','member',true);
+  ('Demo Viewer','member@kharis.org','viewer',true);
 
 -- =========================================================== rooms & people
 select pg_temp.check_refused(
@@ -56,7 +56,7 @@ select pg_temp.check_refused(
   'the same department cannot be added twice in different letters');
 
 select pg_temp.check_refused(
-  $$insert into public.people (name, email, role) values ('Someone','DEMO@kharis.org','member')$$,
+  $$insert into public.people (name, email, role) values ('Someone','DEMO@kharis.org','user')$$,
   '23505', 'one person, one account — the same email cannot sign in twice');
 
 select pg_temp.check_refused(
@@ -73,7 +73,7 @@ select pg_temp.check_refused(
 
 select pg_temp.check_allowed(
   $$insert into public.people (name, email, role, branch_id)
-    values ('Branch Leader','branch@kharis.org','leader',
+    values ('Branch User','branch@kharis.org','user',
             (select id from public.branches where name='Croydon'))$$,
   'a branch rides on a person, as a department does');
 
@@ -85,7 +85,7 @@ select pg_temp.check_allowed(
             (select id from public.people where email='a-test-address@example.invalid'),
             (select id from public.departments where name='Youth'),
             (select id from public.people where email='samuel@kharis.org'), now())$$,
-  'a leader can book Room 2 for Wednesday evening');
+  'a user can book Room 2 for Wednesday evening');
 
 select pg_temp.check_refused(
   $$insert into public.bookings (room_id, on_date, starts_at, ends_at, status, booked_by)
@@ -230,7 +230,7 @@ select pg_temp.check_allowed(
     values ((select id from public.rooms where slug='main'), '2026-12-19','14:00','16:00',
             (select id from public.people where email='member@kharis.org'),
             'About fifteen of us, once a month.')$$,
-  'a member can ask for a room in their own words');
+  'a user can ask for a room in their own words');
 
 select pg_temp.check_allowed(
   $$insert into public.requests (typed_room, on_date, starts_at, ends_at, requested_by)

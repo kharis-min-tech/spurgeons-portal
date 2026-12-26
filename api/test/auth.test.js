@@ -103,7 +103,7 @@ test('signing in, end to end', { skip }, async t => {
 
     await t.test('somebody not yet allowed to sign in cannot', async () => {
       await sql`insert into public.people (name, email, role, signs_in)
-                values ('Not Yet', 'notyet@kharis.org', 'member', false)`;
+                values ('Not Yet', 'notyet@kharis.org', 'user', false)`;
       const { person } = await beginSignIn(sql, 'notyet@kharis.org');
       assert.equal(person, null, 'a person an Owner has not switched on must not get in');
     });
@@ -162,7 +162,7 @@ test('signing in, end to end', { skip }, async t => {
     await t.test('three minutes means three minutes', async () => {
     
       const [clock] = await sql`insert into public.people (name, email, role, signs_in)
-                                values ('Clock Watcher', 'clock@kharis.org', 'member', true)
+                                values ('Clock Watcher', 'clock@kharis.org', 'user', true)
                                 returning id`;
       const age = async (mins, secs) => sql`
         update public.auth_codes
@@ -232,7 +232,7 @@ test('signing in, end to end', { skip }, async t => {
     await t.test('taking away access takes away the pass, at once', async () => {
     
       const [m] = await sql`insert into public.people (name, email, role, signs_in)
-                            values ('Temp Person', 'temp@kharis.org', 'member', true)
+                            values ('Temp Person', 'temp@kharis.org', 'user', true)
                             returning id`;
       const { token } = await startSession(sql, m.id);
       assert.ok(await whoIs(sql, token), 'they should be able to work');
@@ -242,17 +242,17 @@ test('signing in, end to end', { skip }, async t => {
 
     await t.test('the role on the pass is whatever the role is now', async () => {
       const [m] = await sql`insert into public.people (name, email, role, signs_in)
-                            values ('Promoted', 'promoted@kharis.org', 'member', true)
+                            values ('Promoted', 'promoted@kharis.org', 'user', true)
                             returning id`;
       const { token } = await startSession(sql, m.id);
-      assert.equal((await whoIs(sql, token)).role, 'member');
-      await sql`update public.people set role = 'leader' where id = ${m.id}`;
-      assert.equal((await whoIs(sql, token)).role, 'leader', 'a role change must apply straight away');
+      assert.equal((await whoIs(sql, token)).role, 'user');
+      await sql`update public.people set role = 'admin' where id = ${m.id}`;
+      assert.equal((await whoIs(sql, token)).role, 'admin', 'a role change must apply straight away');
     });
 
     await t.test('a member cannot be given a password', async () => {
       const [m] = await sql`insert into public.people (name, email, role)
-                            values ('Just A Member', 'jam@kharis.org', 'member') returning id`;
+                            values ('Just A Member', 'jam@kharis.org', 'user') returning id`;
       await assert.rejects(
         () => sql`update public.people set password_hash = 'x', password_set_at = now() where id = ${m.id}`,
         /people_password_is_for_admins/,

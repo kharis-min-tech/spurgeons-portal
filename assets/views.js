@@ -4,6 +4,10 @@ const NAVS = {
            ['myday','My day','Mine'],['calendar','My calendar'],['mine','My bookings'],
            ['book','Request a room'],['scan','Check in'],
            ['rooms','Rooms','Rooms']],
+  /* The onsite team. They are in the building, they need to know what is on
+     in it, and they book nothing. Ruth, 26 December: a Viewer "can see the
+     bookings calendar (the onsite team)". */
+  viewer: [['calendar','Calendar','The building'],['rooms','Rooms']],
   admin:  [['prayer','Prayer','Prayer'],['pray','Come and pray'],
            ['calendar','Calendar','The building'],['register','Register'],['rooms','Rooms'],
            ['book','Book a room'],
@@ -42,7 +46,11 @@ const ICONS = {
 const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="' + (ICONS[k] || ICONS.rooms) + '"/></svg>';
 
-function homePage(){ return isAdmin() ? 'calendar' : 'myday'; }
+function homePage(){
+  if (isAdmin()) return 'calendar';
+  // A viewer has no day of their own, because they book nothing.
+  return isViewer() ? 'calendar' : 'myday';
+}
 
 const PAGES_NEEDING_A_ROOM = ['book', 'ask', 'scan', 'codes', 'foyer'];
 const LOCK_WHY = {
@@ -53,7 +61,7 @@ const LOCK_WHY = {
   foyer:'There are no rooms to put on the board.'
 };
 function navFor(){
-  return NAVS[isAdmin() ? 'admin' : 'person'];
+  return NAVS[isAdmin() ? 'admin' : isViewer() ? 'viewer' : 'person'];
 }
 
 function lockedPage(k){
@@ -957,7 +965,7 @@ function viewPeople(){
      still stored as one reads as a member until the database says so, which
      is what the role always meant in practice: it let them do nothing a
      member could not. */
-  const roleOptions = (chosen, canAppoint) => ['member', 'admin', 'owner']
+  const roleOptions = (chosen, canAppoint) => ['viewer', 'user', 'admin', 'owner']
     .map(r => '<option value="' + r + '"' + (r === chosen ? ' selected' : '') +
       (!canAppoint && (r === 'admin' || r === 'owner') ? ' disabled' : '') + '>' +
       esc(ROLE_LABEL[r]) + '</option>').join('');

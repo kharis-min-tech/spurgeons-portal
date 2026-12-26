@@ -45,6 +45,11 @@ export function namedOn(row, who) {
 
 export const isAdmin = who => !!who && (who.role === 'admin' || who.role === 'owner');
 
+/* The onsite team reads the building and books nothing. Ruth, 26 December.
+   Kept here as well as in http.js so the route files can ask for it beside
+   isAdmin, which is where every other 'who may' question is asked. */
+export const mayBook = who => !!who && who.role !== 'viewer';
+
 /* A booking, as a screen expects it — and only as much of it as this person
  * is allowed to be told.
  *

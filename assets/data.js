@@ -85,11 +85,25 @@ function filterBookings(list, f){
    There is no list of accounts here any more, and there are no demo accounts
    with passwords in a public file. Who may sign in, and how, is the church's
    own People screen, kept in the database and answered by the Hub API.    */
-/* Group leader was taken off on 22 December: it let somebody do nothing a
-   member could not. Anybody still stored as one reads as a member until the
-   database is put right, rather than as a role that no longer exists. */
-const ROLE_LABEL = { member:'Member', leader:'Member', admin:'Admin', owner:'Owner' };
+/* Four roles, since 26 December.
+ *
+ *   Viewer  the onsite team. Sees the calendar and the rooms, books nothing.
+ *   User    makes and cancels their own bookings, and waits for the office
+ *           like everybody else.
+ *   Admin   the office: answers asks, books without waiting, runs the rooms.
+ *   Owner   an admin who can also appoint admins.
+ *
+ * Member and group leader were the same thing under two names, and both are
+ * now User. A row still carrying one of the old words reads as User rather
+ * than as a role the church does not have. */
+const ROLE_LABEL = {
+  viewer:'Viewer', user:'User', admin:'Admin', owner:'Owner',
+  member:'User', leader:'User',
+};
 const isAdmin = () => S.user && (S.user.role === 'admin' || S.user.role === 'owner');
+/* The onsite team reads the building and books nothing. Ruth, 26 December. */
+const isViewer = () => !!S.user && S.user.role === 'viewer';
+const canBook = () => !!S.user && !isViewer();
 
 /* ---- the departments of the church ---------------------------------------
    The real list, as the church keeps it. An admin ticks whichever of these run

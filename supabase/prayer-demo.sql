@@ -2,10 +2,10 @@
 begin;
 
 insert into public.people (name, email, role, signs_in, is_demo) values
-  ('Daniel Okoro',  'daniel@demo.invalid', 'member', false, false),
-  ('Mary Thompson', 'mary@demo.invalid',   'member', false, false),
-  ('Joy Mensah',    'joy@demo.invalid',    'member', false, false),
-  ('Esther Nwosu',  'esther@demo.invalid', 'member', false, false)
+  ('Daniel Okoro',  'daniel@demo.invalid', 'user', false, false),
+  ('Mary Thompson', 'mary@demo.invalid',   'user', false, false),
+  ('Joy Mensah',    'joy@demo.invalid',    'user', false, false),
+  ('Esther Nwosu',  'esther@demo.invalid', 'user', false, false)
 on conflict do nothing;
 
 -- No post for any of them, ever. '.invalid' is a reserved ending that can

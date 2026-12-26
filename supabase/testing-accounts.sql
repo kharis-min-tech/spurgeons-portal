@@ -3,8 +3,8 @@
 begin;
 
 insert into public.people (name, email, role, signs_in) values
-  ('Demo Group Leader', 'demo@kharis.org',   'leader', true),
-  ('Demo Member',       'member@kharis.org', 'member', true)
+  ('Demo User',   'demo@kharis.org',   'user',   true),
+  ('Demo Viewer', 'member@kharis.org', 'viewer', true)
 on conflict do nothing;
 
 

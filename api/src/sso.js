@@ -279,10 +279,13 @@ export function roleFor({ systemRole, grants }) {
   if (systemRole === 'admin') return 'admin';
   // Leading a department in iKharis used to make somebody a group leader
   // here, which let them book where a member could only ask. That difference
-  // is gone — everybody asks the same way — so the label would now promise
-  // something it does not give. Two roles that mean anything: the office,
-  // and everybody else.
-  return 'member';
+  // is gone, everybody asks the same way, so the label would now promise
+  // something it does not give.
+  //
+  // Somebody arriving through iKharis is a user: they book their own rooms.
+  // Viewer is the onsite team and is given by the office, never guessed at
+  // the door. Ruth, 26 December.
+  return 'user';
 }
 
 /* ------------------------------------------------------------- step two */
@@ -352,10 +355,13 @@ export async function finish(sql, env, { code, state }) {
   const ikharisId = String(claims.sub);
   const email = tidyEmail(info.email || claims.email);
   const name = String(info.name || claims.name || email || 'Somebody').trim();
-  const wanted = roleFor({
-    systemRole: info.kairos_system_role ?? claims.kairos_system_role,
-    grants: info.grants,
-  });
+  /* What iKharis said, and what the Hub makes of it. They used to be the same
+     word, so one column held both. From 26 December they are not: iKharis
+     says 'member' and the Hub makes that a user. The column named after
+     iKharis keeps iKharis's own word, which is the only way the two can be
+     compared when they disagree. */
+  const saidThere = info.kairos_system_role ?? claims.kairos_system_role ?? null;
+  const wanted = roleFor({ systemRole: saidThere, grants: info.grants });
 
   const person = await sql.begin(async sql => {
     // Already linked? Then it is them, whatever address they use now.
@@ -415,7 +421,7 @@ export async function finish(sql, env, { code, state }) {
     await sql`
       update public.people
          set ikharis_seen_at = now(),
-             ikharis_role = ${wanted},
+             ikharis_role = ${saidThere},
              /* What iKharis said, kept whether or not the Hub can read it.
                 Its grants carry department ids with no names — iKharis signs
                 its OAuth tokens one way and checks its own API another, so

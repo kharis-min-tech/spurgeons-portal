@@ -32,13 +32,22 @@ test('leading something does not make somebody the office', () => {
   // the label would promise something it no longer gives.
   for (const role of ['DepartmentLeader', 'FellowshipLeader', 'BranchAdmin', 'SafeguardingLead']) {
     assert.equal(roleFor({ systemRole: 'member',
-      grants: [{ role, scope: { kind: 'branch', id: 'B-1' }, branchId: 'B-1' }] }), 'member', role);
+      grants: [{ role, scope: { kind: 'branch', id: 'B-1' }, branchId: 'B-1' }] }), 'user', role);
   }
 });
 
-test('everybody else is a member, which is the honest default', () => {
-  assert.equal(roleFor({ systemRole: 'member', grants: [] }), 'member');
-  assert.equal(roleFor({ systemRole: undefined, grants: undefined }), 'member');
+/* Ruth, 26 December: a Viewer is the onsite team and is given by the office.
+   Nobody arrives as one through the front door, because the door cannot know
+   that somebody is on the team rather than somebody who books a room. */
+test('everybody else is a user, which is the honest default', () => {
+  assert.equal(roleFor({ systemRole: 'member', grants: [] }), 'user');
+  assert.equal(roleFor({ systemRole: undefined, grants: undefined }), 'user');
+});
+
+test('and nobody is made a viewer by signing in', () => {
+  for (const systemRole of ['member', 'viewer', undefined, 'anything']) {
+    assert.notEqual(roleFor({ systemRole, grants: [] }), 'viewer');
+  }
 });
 
 test('an Owner is never handed out by signing in', () => {
@@ -348,7 +357,7 @@ test('signing in with iKharis, end to end', { skip: skipWithoutPostgres }, async
     await t.test('somebody who leads a department is simply somebody who books a room', async () => {
       const [row] = await sql`select role, ikharis_role from public.people where ikharis_id = 'ik-joy'`;
       assert.equal(row.ikharis_role, 'member');
-      assert.equal(row.role, 'member');
+      assert.equal(row.role, 'user');
     });
 
     await t.test('whoever administers the church becomes the office', async () => {
@@ -425,7 +434,7 @@ test('an address changed in iKharis', { skip: skipWithoutPostgres }, async t => 
 
   async function signIn({ sub, email, display }) {
     const calls = wireFetch(fake, { userinfo: { sub, email, name: display,
-                                                kairos_system_role: 'member', grants: [] } });
+                                                kairos_system_role: 'user', grants: [] } });
     await discover(withDb, { force: true });
     const started = await begin(sql, withDb, {});
     const state = new URL(started.url).searchParams.get('state');

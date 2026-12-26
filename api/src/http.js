@@ -71,3 +71,10 @@ export function routeOf(url) {
 }
 
 export const isAdmin = who => !!who && (who.role === 'admin' || who.role === 'owner');
+
+/* The onsite team. Ruth, 26 December: "a Viewer can see the bookings calendar
+   (the onsite team) and a User make and cancel bookings." A viewer reads the
+   building and asks for nothing: no booking, no request, no plan, no prayer
+   sign-up. Everybody else above them books. */
+export const isViewer = who => !!who && who.role === 'viewer';
+export const mayBook = who => !!who && !isViewer(who);

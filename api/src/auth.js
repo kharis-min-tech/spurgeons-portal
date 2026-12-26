@@ -124,10 +124,11 @@ export async function admit(sql, env, email) {
      where signed_up_at > now() - interval '1 hour'`;
   if (lately >= NEWCOMERS_AN_HOUR) return null;
 
-  // A member, and nothing more.
+  // A user, and nothing more: somebody who books their own rooms and waits
+  // for the office like everybody else. Ruth, 26 December.
   const [made] = await sql`
     insert into public.people (name, email, role, signs_in, signed_up_at)
-    values (${nameFrom(who)}, ${who}, 'member', true, now())
+    values (${nameFrom(who)}, ${who}, 'user', true, now())
     on conflict (lower(email)) do nothing
     returning id, name, email, role, signs_in, password_hash, email_prefs, is_demo`;
   return made || null;

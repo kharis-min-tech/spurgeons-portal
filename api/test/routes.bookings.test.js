@@ -64,7 +64,7 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       const h = await historyOf(joys);
       assert.equal(h.length, 1);
       assert.equal(h[0].action, 'created');
-      assert.equal(h[0].actor_role, 'leader');
+      assert.equal(h[0].actor_role, 'user');
     });
 
     await t.test('the office booking its own room is approved as it is made', async () => {

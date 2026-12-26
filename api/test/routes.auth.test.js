@@ -88,7 +88,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       const done = await (await call('POST', '/auth/verify',
         { email: 'rose.smith@gmail.com', code: begun.code })).json();
       assert.equal(done.ok, true);
-      assert.equal(done.person.role, 'member', 'and nobody appoints themselves');
+      assert.equal(done.person.role, 'user', 'and nobody appoints themselves');
 
       const [made] = await sql`
         select name, email, role, signs_in, signed_up_at, verified_at
@@ -102,7 +102,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
     await t.test('an address an Owner has barred gets nothing, as before', async () => {
       const [owner] = await sql`select id from public.people where email = 'tech@kharis.org'`;
       await sql`insert into public.people (name, email, role, signs_in, barred_at, barred_by)
-                values ('Gone Away', 'gone@example.com', 'member', false, now(), ${owner.id})`;
+                values ('Gone Away', 'gone@example.com', 'user', false, now(), ${owner.id})`;
 
       const begun = await (await call('POST', '/auth/begin', { email: 'gone@example.com' })).json();
       assert.equal(begun.next, 'code', 'the words do not change');
@@ -116,7 +116,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
 
     await t.test('somebody the office has switched off gets nothing either', async () => {
       await sql`insert into public.people (name, email, role, signs_in)
-                values ('Not Yet', 'notyet@example.com', 'member', false)`;
+                values ('Not Yet', 'notyet@example.com', 'user', false)`;
       const begun = await (await call('POST', '/auth/begin', { email: 'notyet@example.com' })).json();
       assert.equal(begun.next, 'code');
       assert.equal(begun.code, undefined);
@@ -200,7 +200,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
        out of their own account by this. */
     await t.test('a member on an odd domain is never second-guessed', async () => {
       await sql`insert into public.people (name, email, role, signs_in, verified_at)
-                values ('Odd Domain', 'rose@gnail.com', 'member', true, now())`;
+                values ('Odd Domain', 'rose@gnail.com', 'user', true, now())`;
       const said = await (await call('POST', '/auth/begin', { email: 'rose@gnail.com' })).json();
       assert.match(said.code, /^\d{6}$/, 'a member was turned away from their own account');
     });
@@ -228,7 +228,7 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
                  where signed_up_at is not null`;
       for (let i = 0; i < NEWCOMERS_AN_HOUR; i++) {
         await sql`insert into public.people (name, email, role, signs_in, signed_up_at)
-                  values ('Made Up', ${'madeup' + i + '@example.com'}, 'member', true, now())`;
+                  values ('Made Up', ${'madeup' + i + '@example.com'}, 'user', true, now())`;
       }
       const begun = await (await call('POST', '/auth/begin',
         { email: 'one-too-many@example.com' })).json();

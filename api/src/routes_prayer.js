@@ -38,7 +38,7 @@
  */
 
 import { json, refuse } from './http.js';
-import { timeOf, minutesOf, isAdmin, prayerFor, dayOf } from './shape.js';
+import { timeOf, minutesOf, isAdmin, mayBook, prayerFor, dayOf } from './shape.js';
 import { today as churchDay } from './clock.js';
 import { tellPrayer, tellPrayerOff, tellPrayerYes, tellPrayerNo } from './notify.js';
 
@@ -265,6 +265,9 @@ async function roomIdFor(sql, slug) {
 /* ------------------------------------------------- putting your name down */
 
 export async function create(sql, request, who, body, env) {
+  /* The onsite team reads the building and books nothing. Ruth,
+     26 December: a Viewer "can see the bookings calendar". */
+  if (!mayBook(who)) return refuse('Only somebody who books rooms can do that.', 403);
   const on = isDay(body.on) ? body.on : null;
   const from = asTime(body.from);
   const to = asTime(body.to);

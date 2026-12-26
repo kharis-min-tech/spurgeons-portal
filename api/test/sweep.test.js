@@ -205,7 +205,7 @@ test('what the church does not keep', { skip: skipWithoutPostgres }, async t => 
        not even real emails". */
     await t.test('a sign-in nobody ever finished is cleared out', async () => {
       await sql`insert into public.people (name, email, role, signs_in, signed_up_at, verified_at)
-                values ('Never Came', 'nevercame@gmail.com', 'member', true,
+                values ('Never Came', 'nevercame@gmail.com', 'user', true,
                         now() - interval '3 days', null)`;
       const [out] = await sql`select * from public.tidy_old_records()`;
       assert.equal(out.half_signed_in, 1);
@@ -215,7 +215,7 @@ test('what the church does not keep', { skip: skipWithoutPostgres }, async t => 
 
     await t.test('one from this morning is given its two days', async () => {
       await sql`insert into public.people (name, email, role, signs_in, signed_up_at, verified_at)
-                values ('Just Now', 'justnow@gmail.com', 'member', true, now(), null)`;
+                values ('Just Now', 'justnow@gmail.com', 'user', true, now(), null)`;
       const [out] = await sql`select * from public.tidy_old_records()`;
       assert.equal(out.half_signed_in, 0);
       const [still] = await sql`select id from public.people where email = 'justnow@gmail.com'`;
@@ -227,7 +227,7 @@ test('what the church does not keep', { skip: skipWithoutPostgres }, async t => 
       /* signed_up_at is null when the office typed them in, so a member who
          has simply never signed in is not a half-finished sign-in. */
       await sql`insert into public.people (name, email, role, signs_in, signed_up_at, verified_at)
-                values ('Office Added', 'added@kharis.org', 'member', true, null, null)`;
+                values ('Office Added', 'added@kharis.org', 'user', true, null, null)`;
       const [out] = await sql`select * from public.tidy_old_records()`;
       assert.equal(out.half_signed_in, 0);
       const [still] = await sql`select id from public.people where email = 'added@kharis.org'`;
@@ -237,7 +237,7 @@ test('what the church does not keep', { skip: skipWithoutPostgres }, async t => 
     await t.test('and one who left a trace stays, whatever the clock says', async () => {
       const [them] = await sql`
         insert into public.people (name, email, role, signs_in, signed_up_at, verified_at)
-        values ('Left A Trace', 'trace@gmail.com', 'member', true,
+        values ('Left A Trace', 'trace@gmail.com', 'user', true,
                 now() - interval '9 days', null)
         returning id`;
       await sql`insert into public.prayer_signups (person_id, name, on_date, starts_at, ends_at, how_many)

@@ -88,14 +88,14 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
     let added;
     await t.test('an admin adds somebody, but cannot let them in', async () => {
       const { status, body } = await read('POST', '/people',
-        { name: 'Grace Adeyemi', email: 'grace@kharis.org', role: 'member',
+        { name: 'Grace Adeyemi', email: 'grace@kharis.org', role: 'user',
           departments: ['Music'] }, token.admin);
       assert.equal(status, 201);
       assert.equal(body.person.signsIn, false, 'a new person starts unable to sign in');
       added = body.person.id;
 
       const over = await read('POST', '/people',
-        { name: 'Sneaky', email: 'sneaky@kharis.org', role: 'member', signsIn: true }, token.admin);
+        { name: 'Sneaky', email: 'sneaky@kharis.org', role: 'user', signsIn: true }, token.admin);
       assert.equal(over.status, 403);
       assert.match(over.body.message, /Only an Owner can let somebody sign in/);
     });
@@ -106,7 +106,7 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       const no = await read('POST', '/people',
         { name: 'Would Lead', email: 'wouldlead@kharis.org', role: 'leader' }, token.owner);
       assert.equal(no.status, 400);
-      assert.match(no.body.message, /Member, admin or owner/);
+      assert.match(no.body.message, /Viewer, user, admin or owner/);
       assert.doesNotMatch(no.body.message, /group leader/i, 'and it is not offered in the refusal');
 
       const nor = await read('PATCH', `/people/${added}`, { role: 'leader' }, token.owner);
@@ -178,7 +178,7 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       let [row] = await sql`select password_hash from public.people where id = ${newAdmin.id}`;
       assert.ok(row.password_hash);
 
-      await read('PATCH', `/people/${newAdmin.id}`, { role: 'member' }, token.owner);
+      await read('PATCH', `/people/${newAdmin.id}`, { role: 'user' }, token.owner);
       [row] = await sql`select password_hash from public.people where id = ${newAdmin.id}`;
       assert.equal(row.password_hash, null,
         'a member has no password — the database insists, so the API must too');

@@ -485,21 +485,41 @@ section('A room has to show itself');
   ok('the pictures are shrunk before they are sent', /shrinkPhoto\(f\)/.test(src));
 }
 
-section('Everybody books the same way');
+section('Everybody who books, books the same way');
 {
+  /* This said there was one set of screens for everybody but the office,
+     because member and group leader were the same thing under two names.
+     Ruth, 26 December, added a role below them: a Viewer sees the calendar
+     and books nothing. So there are three lists now, and the rule that
+     matters is the one underneath: everybody who books books the same way. */
   const vsrc = fs.readFileSync(path.join(dir, 'views.js'), 'utf8');
-  ok('there is one set of screens, not one per label', /NAVS\[isAdmin\(\) \? 'admin' : 'person'\]/.test(vsrc));
-  ok('and no member-only screen list', !/^\s*member: \[/m.test(vsrc));
+  ok('one list for the office, one for the onsite team, one for everybody else',
+     /NAVS\[isAdmin\(\) \? 'admin' : isViewer\(\) \? 'viewer' : 'person'\]/.test(vsrc));
+  ok('and no list for a role the church does not have',
+     !/^\s*member: \[/m.test(vsrc) && !/^\s*leader: \[/m.test(vsrc));
 
-  as('Esther Nwosu', 'member', 8);
-  const member = run('navFor().map(n => n[0]).join()');
-  as('Joy Mensah', 'leader', 2);
-  const leader = run('navFor().map(n => n[0]).join()');
-  ok('a member and a leader see exactly the same thing', member === leader, member);
+  as('Esther Nwosu', 'user', 8);
+  const user = run('navFor().map(n => n[0]).join()');
+  as('Joy Mensah', 'member', 2);
+  const oldWord = run('navFor().map(n => n[0]).join()');
+  ok('a user and a row still saying member see exactly the same thing',
+     user === oldWord, user);
 
   as('Samuel Boateng', 'admin', 9);
-  const admin = run('navFor().map(n => n[0]).join()');
-  ok('and the office does not', admin !== member);
+  ok('and the office does not', run('navFor().map(n => n[0]).join()') !== user);
+
+  as('On Site', 'viewer', 77);
+  const viewer = run('navFor().map(n => n[0]).join()');
+  ok('the onsite team get the calendar and the rooms', viewer === 'calendar,rooms', viewer);
+  ok('and nothing that books anything',
+     !/book|scan|mine|myday|pray/.test(viewer));
+  ok('so they land on the calendar, not on a day of their own',
+     run('homePage()') === 'calendar');
+  ok('and the portal knows they do not book',
+     run('String(canBook())') === 'false' && run('String(isViewer())') === 'true');
+  as('Esther Nwosu', 'user', 8);
+  ok('while everybody else does',
+     run('String(canBook())') === 'true' && run('String(isViewer())') === 'false');
 }
 
 section('A bad moment is not a sign-out');
@@ -2635,24 +2655,27 @@ const dashedStringsOf = src => (noComments(src)
   .match(/.{0,40}group leader.{0,40}/gi) || []);
 as('Samuel Boateng', 'admin', 9);
 const peopleScreen = run("S.page='people'; S.openPerson = PEOPLE[0] && PEOPLE[0].id; viewPeople()");
-ok('the role picker offers member, admin and owner, and nothing else',
-   /<option value="member"/.test(peopleScreen) &&
+ok('the role picker offers the four the church has, and nothing else',
+   /<option value="viewer"/.test(peopleScreen) &&
+   /<option value="user"/.test(peopleScreen) &&
    /<option value="admin"/.test(peopleScreen) &&
    /<option value="owner"/.test(peopleScreen) &&
-   !/<option value="leader"/.test(peopleScreen));
+   !/<option value="leader"/.test(peopleScreen) &&
+   !/<option value="member"/.test(peopleScreen));
 /* In what the portal says, not in the notes about why it no longer says it. */
 ok('and the words group leader are nowhere the portal speaks',
    dashedStringsOf(VIEWS_SRC).concat(dashedStringsOf(APP_SRC)).length === 0,
    'the comments may remember it; no screen may say it');
-ok('somebody still stored as one reads as a member, not as nothing',
-   run("ROLE_LABEL['leader']") === 'Member');
+ok('somebody still stored as one reads as a user, not as nothing',
+   run("ROLE_LABEL['leader']") === 'User' && run("ROLE_LABEL['member']") === 'User');
 ok('the helper nobody ever called is gone from both sides',
    !/isLeader/.test(APP_SRC) && !/isLeader/.test(VIEWS_SRC) && !/isLeader/.test(DATA_SRC_LOG) &&
    !/isLeader/.test(fs.readFileSync(path.join(__dirname, 'api/src/http.js'), 'utf8')));
 ok('and the API will not make anybody one',
-   /\['member', 'admin', 'owner'\]/.test(
+   /\['viewer', 'user', 'admin', 'owner'\]/.test(
      fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')) &&
-   !/'leader'/.test(fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')));
+   !/'leader'/.test(fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')) &&
+   !/'member'/.test(fs.readFileSync(path.join(__dirname, 'api/src/routes_admin.js'), 'utf8')));
 run("S.page = 'calendar'; S.openPerson = null; true");
 
 /* The three lines off the Add a room form, same day. */

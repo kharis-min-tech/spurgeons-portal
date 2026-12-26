@@ -13,7 +13,7 @@
 
 import { json, refuse } from './http.js';
 import { record } from './record.js';
-import { timeOf, minutesOf, dayOf, isAdmin } from './shape.js';
+import { timeOf, minutesOf, dayOf, isAdmin, mayBook } from './shape.js';
 import { clockTrouble, ukLongDay, addDays } from './clock.js';
 import { roomRefusal } from './routes_bookings.js';
 
@@ -131,6 +131,9 @@ export async function preview(sql, request, who, body) {
 }
 
 export async function create(sql, request, who, body, env) {
+  /* The onsite team reads the building and books nothing. Ruth,
+     26 December: a Viewer "can see the bookings calendar". */
+  if (!mayBook(who)) return refuse('Only somebody who books rooms can do that.', 403);
   const plan = await readPlan(sql, body, who);
   if (plan.bad) return refuse(plan.bad, plan.status || 400);
 

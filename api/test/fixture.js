@@ -71,9 +71,11 @@ export async function buildChurch(name) {
 
   for (const [key, label, email, role] of [
     ['admin', 'Samuel Boateng', 'samuel@kharis.org', 'admin'],
-    ['leader', 'Joy Mensah', 'joy@kharis.org', 'leader'],
-    ['other', 'Mary Thompson', 'mary@kharis.org', 'leader'],
-    ['member', 'Esther Nwosu', 'esther@kharis.org', 'member'],
+    /* The keys are what the checks call them and have not changed; the
+       roles are the four the church now has. Ruth, 26 December. */
+    ['leader', 'Joy Mensah', 'joy@kharis.org', 'user'],
+    ['other', 'Mary Thompson', 'mary@kharis.org', 'user'],
+    ['member', 'Esther Nwosu', 'esther@kharis.org', 'user'],
   ]) {
     // Already verified: these are people who have used the Hub before. A
     // first-time arrival is exercised on purpose, in the SSO tests.

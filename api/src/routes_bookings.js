@@ -42,8 +42,12 @@ function asTime(v) {
  * first gate did was turn somebody away before the office had seen the ask.
  * Kept as a function because every caller asks the question, and because the
  * day a room genuinely cannot be asked for, this is where that goes.
+ *
+ * That day came on 26 December. The onsite team are Viewers: they see the
+ * calendar and book nothing. Ruth: "a Viewer can see the bookings calendar
+ * (the onsite team) and a User make and cancel bookings."
  */
-export function mayBook() { return true; }
+export function mayBook(who) { return !!who && who.role !== 'viewer'; }
 
 async function roomBySlug(sql, slug) {
   const [room] = await sql`
@@ -162,6 +166,9 @@ async function readBack(sql, id, who) {
 /* ------------------------------------------------------------------ making */
 
 export async function create(sql, request, who, body, env) {
+  /* The onsite team reads the building and books nothing. Ruth,
+     26 December: a Viewer "can see the bookings calendar". */
+  if (!mayBook(who)) return refuse('Only somebody who books rooms can do that.', 403);
   /* Anybody signed in may ask for a room.
    *
    * There used to be a rule here that a member could not, and had to use a

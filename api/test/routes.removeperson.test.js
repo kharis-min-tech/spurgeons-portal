@@ -42,7 +42,7 @@ test('somebody can be taken out of the Hub, and told', { skip: skipWithoutPostgr
     await t.test('a member with no history goes, and is emailed', async () => {
       const [fresh] = await sql`
         insert into public.people (name, email, role, signs_in)
-        values ('Ada Nwosu', 'ada@kharis.org', 'member', true) returning id`;
+        values ('Ada Nwosu', 'ada@kharis.org', 'user', true) returning id`;
 
       const { status, body } = await read('DELETE', `/people/${fresh.id}`, null, token.admin);
       assert.equal(status, 200);
@@ -108,7 +108,7 @@ test('somebody can be taken out of the Hub, and told', { skip: skipWithoutPostgr
     await t.test('removing somebody ends the way back in', async () => {
       const [gone] = await sql`
         insert into public.people (name, email, role, signs_in)
-        values ('Passing Through', 'passing@kharis.org', 'member', true) returning id`;
+        values ('Passing Through', 'passing@kharis.org', 'user', true) returning id`;
       const { token: theirs } = await startSession(sql, gone.id);
       const out = await read('DELETE', `/people/${gone.id}`, null, token.owner);
       assert.equal(out.status, 200, out.body && out.body.message);

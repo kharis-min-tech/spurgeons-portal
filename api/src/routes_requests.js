@@ -12,7 +12,7 @@
 
 import { json, refuse } from './http.js';
 import { record } from './record.js';
-import { timeOf, minutesOf, dayOf, isAdmin, requestFor } from './shape.js';
+import { timeOf, minutesOf, dayOf, isAdmin, mayBook, requestFor } from './shape.js';
 import { tell, tellDeclined } from './notify.js';
 import { clockTrouble } from './clock.js';
 import { prayerInTheWay } from './routes_prayer.js';
@@ -55,6 +55,9 @@ async function readBack(sql, id) {
 /* ------------------------------------------------------------------ asking */
 
 export async function create(sql, request, who, body, env) {
+  /* The onsite team reads the building and books nothing. Ruth,
+     26 December: a Viewer "can see the bookings calendar". */
+  if (!mayBook(who)) return refuse('Only somebody who books rooms can do that.', 403);
   const on = isDay(body.on) ? body.on : null;
   const from = asTime(body.from);
   const to = asTime(body.to);

@@ -126,6 +126,12 @@ const REFUSALS = {
     'An answered request has to say who answered it.',
   booking_events_has_a_subject:
     'Something happened, but not to any booking or request.',
+  people_role_check:
+    'A person is a viewer, a user, an admin or an owner.',
+  people_ikharis_role_check:
+    'iKharis sent a role the Hub does not know what to do with.',
+  booking_events_actor_role_check:
+    'The record cannot say somebody held a role the church does not have.',
   departments_name_key:
     'There is already a department with that name.',
   branches_name_key:
