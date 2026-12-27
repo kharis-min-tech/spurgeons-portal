@@ -1919,6 +1919,11 @@ document.addEventListener('click', e => {
     render(); return;
   }
   if (d.praymonth){ S.prayMonth = d.praymonth; render(); return; }
+  if (d.prayroom){
+    S.pray = Object.assign({}, S.pray, { room:d.prayroom });
+    S.prayResult = null;
+    render(); $('pr-room').focus(); return;
+  }
   if (d.praydate){
     S.pray = Object.assign({}, S.pray, { day:d.praydate });
     S.prayMonth = d.praydate.slice(0, 7) + '-01';

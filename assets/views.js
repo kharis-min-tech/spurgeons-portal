@@ -2132,6 +2132,7 @@ function viewPray(){
   const f = S.pray;
   const from = toMin(f.from), to = toMin(f.to);
   const load = prayerRoomLoad(f.room, f.day, from, Math.max(to, from + 1));
+  const instead = roomsToPrayIn(f.day, from, to);
   const mineAhead = myPrayer()
     .filter(s => s.on >= TODAY_ISO && s.status !== 'cancelled')
     .sort((a, b) => (a.on === b.on ? a.from - b.from : a.on < b.on ? -1 : 1));
@@ -2168,8 +2169,9 @@ function viewPray(){
       (S.prayPick ? '<div class="pickwrap">' + prayDatePickerHTML(f.day) + '</div>' : '') +
       /* What that day is like, said once they have chosen it. Green says
          nothing — a screen that comments on everything is a screen nobody
-         reads. */
-      (!S.prayPick && prayDayNote(load)
+         reads. A room nobody can have is said once, under the room, which is
+         the thing to change. */
+      (!S.prayPick && prayDayNote(load) && roomTakesPrayer(load)
         ? '<p class="daynote ' + roomSpaceTone(load) + '">' +
           esc(prayDayNote(load)) + '</p>' : '') +
 
@@ -2220,6 +2222,12 @@ function viewPray(){
         }).join('') + '</select>') +
         (load ? '<span class="pspace ' + roomSpaceTone(load) + '">' +
           esc(roomSpaceWords(load)) + '</span>' : '') +
+        /* Saying no is half an answer. The other half is which rooms say yes. */
+        (load && !roomTakesPrayer(load) && instead.length
+          ? '<div class="row prayfree"><span class="dim">Free then</span>' +
+            instead.map(l => '<button type="button" class="btn ghost sm" data-prayroom="' +
+              esc(l.room.id) + '">' + esc(l.room.name) + '</button>').join('') + '</div>'
+          : '') +
         /* Ruth, 11 December: the picture of the room somebody picks belongs on
            this page. Choosing a room is choosing a space, and a name and a
            number do not say whether it has windows. */

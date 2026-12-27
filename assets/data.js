@@ -559,6 +559,10 @@ function roomInUseWords(load){
    degree — the API refuses it, so the button should not pretend otherwise. */
 const roomTakesPrayer = load => !!load && !load.meetings.length && load.left > 0;
 
+/* Every room somebody could pray in at that hour, in the church's own order. */
+const roomsToPrayIn = (iso, from, to) =>
+  ROOMS.map(r => prayerRoomLoad(r.id, iso, from, Math.max(to, from + 1))).filter(roomTakesPrayer);
+
 /* Which colour. 'none' is Ruth's blank: a room nobody can have at all, either
    because the church is using it or because every space has gone. There is
    nothing to hurry for, so it is not red. */
@@ -1509,11 +1513,16 @@ function takeBuilding(state){
     S.ask.from = openAt.from; S.ask.to = openAt.to;
   }
   if (!S.plan.room) { S.plan.room = firstRoom; }
-  // Prayer starts on today, in the first room the church has. Ruth, 11
+  // Prayer starts on today, in the first room somebody could pray in then,
+  // so it does not open by turning them away. With none free it is the first
+  // room the church has, and the form says what is wrong. Ruth, 11
   // December: 'wherever there is room' came off the list, because a room
   // that nobody named cannot be counted against its seats.
   if (!S.pray.day) S.pray.day = TODAY_ISO;
-  if (!S.pray.room) S.pray.room = firstRoom;
+  if (!S.pray.room) {
+    const open = roomsToPrayIn(S.pray.day, toMin(S.pray.from), toMin(S.pray.to))[0];
+    S.pray.room = open ? open.room.id : firstRoom;
+  }
 
   S.problem = null;
 }

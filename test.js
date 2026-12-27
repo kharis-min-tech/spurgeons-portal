@@ -855,6 +855,21 @@ ok('and the button will not send into it',
    'the API refuses it too \u2014 this only saves the round trip');
 ok('with a line saying what to do about it',
    /Pick a time or a room that is free first/.test(busyHTML));
+/* It used to say the same two sentences under the day and again under the
+   room, and stop there. */
+ok('and it is said once, not twice',
+   (busyHTML.match(/Main Hall is in use then/g) || []).length === 1);
+ok('and the rooms that are free then are there to press',
+   /Free then<\/span><button type="button" class="btn ghost sm" data-prayroom="(?!main)/.test(busyHTML) &&
+   !/data-prayroom="main"/.test(busyHTML) && /d\.prayroom\)\{/.test(fs.readFileSync(path.join(dir, 'app.js'), 'utf8')));
+ok('the form does not open on a room the church is using', (() => {
+  run('S.pray = Object.assign({}, S.pray, { room:"" }); takeBuilding(__fixture)');
+  return run('roomTakesPrayer(prayerRoomLoad(S.pray.room, S.pray.day, 360, 420))');
+})(), 'it opened on the first room there is, meeting or no meeting');
+ok('and a room somebody chose themselves is left alone', (() => {
+  run('S.pray.room = "main"; takeBuilding(__fixture)');
+  return run('S.pray.room') === 'main';
+})());
 /* And a free room sends. */
 run('S.pray = Object.assign({}, S.pray, { day:TODAY_ISO, from:"06:00", to:"07:00", room:"r5" })');
 ok('a free room sends',                     !/id="btn-pray" disabled/.test(run('viewPray()')));
