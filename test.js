@@ -1278,11 +1278,10 @@ ok('a room\u2019s own day agrees, slot by slot',
 /* Ruth, 20 December, pointing at the amber dot beside 'waiting for the
    office': "purple." On the calendar only. */
 ok('and so does the calendar',
-   /\.cev\.wait\{box-shadow:inset 2px 0 0 var\(--brand\)/.test(CSS) &&
-   /\.cev\.held\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS) &&
-   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
+   /\.cev\.wait\{box-shadow:inset 0 0 0 1px rgba\(61,58,223/.test(CSS) &&
+   /\.cev\.inuse,\.cev\.held\{box-shadow:inset 0 0 0 1px rgba\(204,41,54/.test(CSS));
 ok('and late keeps the amber waiting used to have',
-   /\.cev\.lately\{box-shadow:inset 2px 0 0 var\(--held\)/.test(CSS),
+   /\.cev\.lately\{box-shadow:inset 0 0 0 1px rgba\(212,146,10/.test(CSS),
    'they shared one class, so purple would have taken late with it');
 as('Samuel Boateng', 'admin', 9);
 const keyHTML = run("S.page='calendar'; viewCalendar()");
@@ -1291,7 +1290,7 @@ ok('the key says booked and in use as one thing',
    'one colour, so one line');
 as('Joy Mensah', 'leader', 2);
 ok('a room given back stays grey',
-   /\.cev\.gone\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
+   /\.cev\.gone\{box-shadow:inset 0 0 0 1px rgba\(98,98,108/.test(CSS));
 ok('the register\u2019s own marks are left alone',
    /\.pill\.free\{color:var\(--free(?:-ink)?\)/.test(CSS),
    'Attended is still green, which is a different question');
@@ -1309,9 +1308,9 @@ ok('her own room running now still says in use in words',
 section('The toast is a line of text, not a lozenge');
 ok('it is not a pill any more',          !/\.toast\{[^}]*border-radius:999px/.test(CSS));
 ok('and it is not shouting',             !/\.toast\{[^}]*font-weight:600/.test(CSS));
-ok('what happened is a bar down one side, as on the calendar',
-   /\.toast\.good\{box-shadow:inset 3px 0 0 var\(--free\)/.test(CSS) &&
-   /\.toast\.bad\{box-shadow:inset 3px 0 0 var\(--gone\)/.test(CSS));
+ok('what happened is a thin line all the way round, as on the calendar',
+   /\.toast\.good\{box-shadow:inset 0 0 0 1px var\(--free\)/.test(CSS) &&
+   /\.toast\.bad\{box-shadow:inset 0 0 0 1px var\(--gone\)/.test(CSS));
 ok('and the text is no longer tinted',   !/\.toast\.good\{[^}]*color:#B6EBD0/.test(CSS));
 
 /* Opening a booking in the Register. Ruth: "when i press the booking im meant
@@ -2171,8 +2170,8 @@ ok('a meeting waiting on the office is purple too, not only the key',
      ' by:S.user.name, from:10*60, to:11*60, status:"pending"})')),
    'a key that does not match what it describes is worse than no key');
 ok('late is not caught up in it',
-   /\.cev\.lately\{[^}]*var\(--held\)/.test(CSS) &&
-   !/\.cev\.lately\{[^}]*var\(--brand\)/.test(CSS),
+   /\.cev\.lately\{[^}]*rgba\(212,146,10/.test(CSS) &&
+   !/\.cev\.lately\{[^}]*61,58,223/.test(CSS),
    'waiting and late shared one class until now');
 
 /* Ruth, 20 December, pointing at the purple 'free' pill: "this should be
@@ -2241,24 +2240,32 @@ ok('and a tap does not wait to see if it was a double tap',
    the crop she sent the second time. */
 
 section('Buttons wear the soft wash');
-ok('the two ends of the wash are named once',
-   /--wash:#ECD9FA/.test(CSS) && /--wash-far:#E0E8FA/.test(CSS));
-ok('and the darker pair for under the pointer',
-   /--wash-on:#E2C9F8/.test(CSS) && /--wash-far-on:#CFDCF8/.test(CSS));
-ok('a button runs lilac to pale blue, left to right',
-   /\.btn\{[^}]*background:linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS));
+/* It ran from lilac to pale blue, with rounded ends, until 27 December, when the
+   gradients and the rounded corners were taken out. The lilac is the same
+   lilac. */
+ok('the wash is named once, and is one flat colour',
+   /--wash:#ECD9FA/.test(CSS) && !/--wash[a-z-]*-far/.test(CSS));
+ok('nothing fades from one colour to another',
+   (CSS.match(/gradient\([^;]*/g) || []).every(g => /2px,transparent 2px\)/.test(g)),
+   'the only two left draw the thin line at each hour');
+ok('and nothing has a rounded corner, only dots and the spinner are round',
+   (CSS.match(/border-radius:[^;}]+/g) || []).every(x => /:(50%|0)$/.test(x.trim())) && !/ rx="/.test(fs.readFileSync(path.join(dir, 'data.js'), 'utf8')));
+ok('and the darker one for under the pointer',
+   /--wash-on:#E2C9F8/.test(CSS));
+ok('a button is that lilac',
+   /\.btn\{[^}]*background:var\(--wash\)/.test(CSS));
 ok('its words are ink, not white, because the wash is pale',
    /\.btn\{[^}]*color:var\(--text\)/.test(CSS) &&
    !/\.btn\{[^}]*color:#fff/.test(CSS));
 ok('the pointer deepens it',
-   /\.btn:hover\{background:linear-gradient\(90deg,var\(--wash-on\),var\(--wash-far-on\)\)/.test(CSS));
+   /\.btn:hover\{background:var\(--wash-on\)/.test(CSS));
 ok('nothing green is left on a button',
    !/--go:/.test(CSS) && !/var\(--go\)/.test(CSS) && !/#57C093/.test(CSS));
 /* I left the buttons that mark a choice purple, reasoning a pale wash could
    not say 'this one is picked'. Ruth sent back the 'Just once' pill and the
    day 21, both still solid purple: "still the same". So they are washed too,
    and the accent round the edge is what says picked. */
-const washed = /background:linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/;
+const washed = /background:var\(--wash\)/;
 const pickRule = n => (new RegExp(n + '\\{[^}]*\\}')).exec(CSS);
 for (const [what, sel] of [
   ['a day already picked',        '\\.pday\\.sel'],
@@ -2290,9 +2297,7 @@ ok('the lines and the faint shadows moved with it',
 /* "the other colours like green for example need to have the same style but
    in their own colour like green" \u2014 pointing at a green note. */
 ok('every colour has a wash of its own',
-   /--wash-free:#D7FAE9; --wash-free-far:#DCF2F9/.test(CSS) &&
-   /--wash-held:#FCEFD5; --wash-held-far:#FAF5E1/.test(CSS) &&
-   /--wash-gone:#FCD9DC; --wash-gone-far:#FAE1E9/.test(CSS));
+   /--wash-free:#D7FAE9;/.test(CSS) && /--wash-held:#FCEFD5;/.test(CSS) && /--wash-gone:#FCD9DC;/.test(CSS));
 /* The first attempt was paler than the lilac it was meant to match \u2014 the
    lilac carries about three quarters of the colour it can hold, the green
    only half \u2014 so Ruth said of the lot of it: "its not". */
@@ -2306,22 +2311,18 @@ ok('and carries as much colour as the lilac does',
        };
        return new RegExp(name + ':' + hex).test(CSS) && sat(hex) > 0.6;
      }));
-ok('a note is rounded on all four corners, like the blocks in the picture',
-   /\.note\{[^}]*border-radius:6px/.test(CSS) &&
-   !/\.note\{[^}]*border-radius:0 /.test(CSS));
-ok('and its bar is the width of theirs',
-   /\.note\{border-left:4px solid var\(--brand\)/.test(CSS));
 ok('a green note wears the green one',
-   /\.note\.good\{[^}]*linear-gradient\(90deg,var\(--wash-free\),var\(--wash-free-far\)\)/.test(CSS));
+   /\.note\.good\{[^}]*background:var\(--wash-free\)/.test(CSS));
 ok('an amber one the amber, a red one the red',
-   /\.note\.warn\{[^}]*linear-gradient\(90deg,var\(--wash-held\),var\(--wash-held-far\)\)/.test(CSS) &&
-   /\.note\.bad\{[^}]*linear-gradient\(90deg,var\(--wash-gone\),var\(--wash-gone-far\)\)/.test(CSS));
+   /\.note\.warn\{[^}]*background:var\(--wash-held\)/.test(CSS) &&
+   /\.note\.bad\{[^}]*background:var\(--wash-gone\)/.test(CSS));
 ok('and a plain note the lilac one',
-   /\.note\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS));
-ok('each keeps its own bar down the side',
-   /\.note\.good\{border-left-color:var\(--free\)/.test(CSS) &&
-   /\.note\.warn\{border-left-color:var\(--held\)/.test(CSS) &&
-   /\.note\.bad\{border-left-color:var\(--gone\)/.test(CSS));
+   /\.note\{[^}]*background:var\(--wash\)/.test(CSS));
+/* The blocks, the notes, the messages and the menu each had a coloured bar
+   down the left until 27 December. All of them went together. */
+ok('no coloured bar runs down the side of anything',
+   !/border-left:[^;}]*[2-9]px/.test(CSS) && !/inset -?[2-9]px 0 0/.test(CSS) &&
+   !/aria-current=page\]::before/.test(CSS));
 /* Ruth went round the Hub with six screenshots \u2014 'today', 'Register now.',
    'Come and pray' in the menu, 'Show this one', a room code \u2014 all bright
    indigo writing: "these also have not changed". Bright accent on white is
@@ -2336,9 +2337,9 @@ ok('the writing Ruth pointed at wears it',
    /\.qrmeta \.code\{[^}]*color:var\(--accent-ink\)/.test(CSS));
 ok('and so does an ordinary link',
    /a\{color:var\(--accent-ink\)\}/.test(CSS));
-ok('the page you are on is a washed block with the accent down its side',
-   /\.nav button\[aria-current=page\]\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS) &&
-   /\.nav button\[aria-current=page\]::before\{[^}]*background:var\(--brand\)/.test(CSS));
+ok('the page you are on is a washed block, in ink and heavier',
+   /\.nav button\[aria-current=page\]\{[^}]*background:var\(--wash\)/.test(CSS) &&
+   /\.nav button\[aria-current=page\]\{color:var\(--accent-ink\); font-weight:600/.test(CSS));
 ok('the ring round what is being worked on is the ink, and still 2px',
    /:focus-visible\{outline:2px solid var\(--accent-ink\)/.test(CSS));
 ok('the accent is still what an edge is drawn in',
@@ -2349,7 +2350,7 @@ ok('the accent still runs along the top of a card',
 /* Ruth, 21 December, pointing at the solid circle her initials sit in:
    "this has not changed". A filled shape, so it takes the wash. */
 ok('the initials ring takes the wash too',
-   /\.avatar\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS) &&
+   /\.avatar\{[^}]*background:var\(--wash\)/.test(CSS) &&
    !/\.avatar\{[^}]*background:var\(--brand\)/.test(CSS));
 ok('with ink initials and the accent round the edge',
    /\.avatar\{[^}]*color:var\(--text\)/.test(CSS) &&
@@ -2408,13 +2409,13 @@ run('LOGS = []');
 section('Absent is grey');
 ok('the dot is grey',       /\.dot\.away\{background:var\(--dim\)/.test(CSS));
 ok('and so is the meeting it describes',
-   /\.cev\.missed\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
+   /\.cev\.missed\{box-shadow:inset 0 0 0 1px rgba\(98,98,108/.test(CSS));
 ok('its word is grey too, not red',
    /\.cev\.missed \.cvt i\{color:var\(--dim\)\}/.test(CSS));
 ok('nothing about absent is red any more',
    !/\.(dot\.away|cev\.missed)\{[^}]*(var\(--gone\)|204,41,54)/.test(CSS));
 ok('red still means a room that is taken',
-   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
+   /\.cev\.inuse,\.cev\.held\{box-shadow:inset 0 0 0 1px rgba\(204,41,54/.test(CSS));
 /* The calendar went grey on 20 December and the other screens that say absent
    did not, so one missed meeting was grey on one and red on the next. */
 ok('it is grey on the register and My day too',

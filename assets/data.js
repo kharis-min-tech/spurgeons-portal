@@ -1032,12 +1032,12 @@ function roomThumb(r){
   const ink = '#282676';
   const variant = h % 3;
   const inner = variant === 0
-      ? '<rect x="40" y="62" width="80" height="22" rx="3"/><circle cx="34" cy="73" r="7"/><circle cx="126" cy="73" r="7"/>'
+      ? '<rect x="40" y="62" width="80" height="22"/><circle cx="34" cy="73" r="7"/><circle cx="126" cy="73" r="7"/>'
       : variant === 1
-      ? '<rect x="26" y="60" width="32" height="12" rx="2"/><rect x="66" y="60" width="32" height="12" rx="2"/>' +
-        '<rect x="106" y="60" width="32" height="12" rx="2"/><rect x="26" y="78" width="32" height="12" rx="2"/>' +
-        '<rect x="66" y="78" width="32" height="12" rx="2"/><rect x="106" y="78" width="32" height="12" rx="2"/>'
-      : '<path d="M30 86V62h30v24M100 86V62h30v24"/><rect x="66" y="68" width="28" height="18" rx="2"/>';
+      ? '<rect x="26" y="60" width="32" height="12"/><rect x="66" y="60" width="32" height="12"/>' +
+        '<rect x="106" y="60" width="32" height="12"/><rect x="26" y="78" width="32" height="12"/>' +
+        '<rect x="66" y="78" width="32" height="12"/><rect x="106" y="78" width="32" height="12"/>'
+      : '<path d="M30 86V62h30v24M100 86V62h30v24"/><rect x="66" y="68" width="28" height="18"/>';
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 112">' +
     '<rect width="160" height="112" fill="' + paper + '"/>' +
     '<g fill="none" stroke="' + ink + '" stroke-opacity=".3" stroke-width="2">' +
