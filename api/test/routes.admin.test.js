@@ -295,6 +295,21 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       }
     });
 
+    await t.test('the office can say how to reach it, and everybody is told', async () => {
+      const ok = await read('PATCH', '/settings',
+        { office_email: ' office@church.test ', office_phone: '020 7946 0000' }, token.owner);
+      assert.equal(ok.status, 200, ok.body.message);
+      const { body } = await read('GET', '/state', undefined, token.leader);
+      assert.equal(body.settings.officeEmail, 'office@church.test');
+      assert.equal(body.settings.officePhone, '020 7946 0000');
+      for (const silly of [{ office_email: 'the office' }, { office_phone: 'ring us' }]) {
+        assert.equal((await read('PATCH', '/settings', silly, token.owner)).status, 400);
+      }
+      assert.equal((await read('PATCH', '/settings', { office_email: 'me@church.test' }, token.leader)).status, 403);
+      assert.equal((await read('PATCH', '/settings', { office_email: '', office_phone: '' }, token.owner)).status, 200,
+        'and it can be taken off again');
+    });
+
     await t.test('a leader cannot change the grace period', async () => {
       assert.equal((await read('PATCH', '/settings', { grace_minutes: 1 }, token.leader)).status, 403);
     });

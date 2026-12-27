@@ -258,6 +258,9 @@ export async function state(sql, request, who, env) {
         return Number.isInteger(n) && n >= PRAYER_MIN_MINUTES && n <= 24 * 60
           ? n : PRAYER_MAX_DEFAULT;
       })(),
+      // How to reach the office, once the office has said. Empty until then.
+      officeEmail: String(settings.office_email ?? ''),
+      officePhone: String(settings.office_phone ?? ''),
       // So no screen has to guess which clock a time is on.
       timezone: LONDON,
       zone: zoneName(now),

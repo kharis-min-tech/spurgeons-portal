@@ -88,9 +88,11 @@
     </button>
     <div class="who"><span class="nm" id="whoname"></span><span class="avatar" id="whoinit"></span></div>
   </header>
+  <p class="staleword" id="stale" role="status" hidden></p>
   <div class="shell">
     <div class="navwrap" id="navwrap">
       <nav class="nav" id="nav" aria-label="Sections"></nav>
+      <section class="office dim" id="office" aria-label="How to reach the office"></section>
       <div class="navfoot"><button class="btn ghost sm wide" id="btn-signout">Sign out</button></div>
     </div>
     <main id="view" tabindex="-1"></main>
@@ -118,6 +120,7 @@
     <div style="flex:1 1 auto;min-width:0">
       <h1>Rooms today</h1>
       <p class="muted" id="foyer-day"></p>
+      <p class="staleword" id="foyer-stale" role="status" hidden></p>
     </div>
     <b class="fclock" id="foyer-clock"></b>
     <button class="btn ghost" id="btn-leavefoyer">Close</button>

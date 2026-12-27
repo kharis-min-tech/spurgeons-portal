@@ -157,6 +157,23 @@ function graceLeftText(b){
 }
 
 /* ---------- render ---------- */
+/* How to find a thing again once the screen has been drawn afresh: by its id,
+   or by what it does. So the keyboard stays where it was, on a button too. */
+function sameAgain(el){
+  if (el.id) return '#' + CSS.escape(el.id);
+  const mark = Array.prototype.find.call(el.attributes || [], x => x.name.startsWith('data-') && x.value &&
+    !['data-was', 'data-busy'].includes(x.name));
+  return mark ? '[' + mark.name + '="' + CSS.escape(mark.value) + '"]' : null;
+}
+/* A board that cannot reach the building goes on showing what it last knew,
+   which is right for a minute and wrong for an hour. After a couple of tries
+   it says how old it is. */
+const MISSES_BEFORE_SAYING = 2;
+function sayStale(){
+  const words = (S.missed || 0) >= MISSES_BEFORE_SAYING && S.nowBase != null
+    ? 'Not updated since ' + hhmm(S.nowBase) + '. Trying again every minute.' : '';
+  ['stale', 'foyer-stale'].forEach(id => { $(id).textContent = words; $(id).hidden = !words; });
+}
 function render(){
   if (!S.user) return;
   pruneRequests();                 // answered more than a fortnight ago: gone
@@ -173,11 +190,16 @@ function render(){
 
   // the badge counts what still needs an answer, not everything ever asked
   const pending = openRequests().length + LATER.filter(b => b.status === 'pending').length;
+  const inNav = document.activeElement && $('nav').contains(document.activeElement)
+    ? sameAgain(document.activeElement) : null;
   $('nav').innerHTML = navHTML(nav, pending);
+  if (inNav && $('nav').querySelector(inNav)) $('nav').querySelector(inNav).focus({ preventScroll:true });
+  $('office').innerHTML = officeWaysHTML() ? 'The office' + officeWaysHTML() : '';
+  sayStale();
 
   const a = document.activeElement;
-  const keep = a && a.id && $('view').contains(a)
-    ? { id:a.id, start:a.selectionStart, end:a.selectionEnd } : null;
+  const keep = a && $('view').contains(a) && a !== $('view') && sameAgain(a)
+    ? { sel:sameAgain(a), start:a.selectionStart, end:a.selectionEnd } : null;
 
   if (S.openRoom && !isAdmin()) S.openRoom = null;   // belt and braces
   const fn = (isAdmin() && S.page === 'rooms') ? viewAdminRooms : VIEWS[S.page];
@@ -206,7 +228,7 @@ function render(){
   if (!$('screen-app').hidden) rememberPlace();
 
   if (keep){                       // a filter box should not lose focus mid-word
-    const el = $(keep.id);
+    const el = $('view').querySelector(keep.sel);
     if (el){
       el.focus({ preventScroll:true });
       try { if (keep.start != null) el.setSelectionRange(keep.start, keep.end); } catch (e){}
@@ -934,7 +956,7 @@ async function sendAsk(){
     S.ask = Object.assign({}, S.ask, { dept:'', detail:'', holder:'' });
     S.askResult = 'sent';
     render();
-    toast('Sent to the office. It shows as Processing until somebody answers.', 'good');
+    toast('Sent to the office. It says so on your page until somebody answers.', 'good');
   } catch (e) {
     S.askResult = null;
     apiProblem(e);
@@ -1352,7 +1374,7 @@ async function markSelected(ids){
   S.regSel = {};
   await refreshBuilding().catch(() => {});
   armDeadlines(); render();
-  toast(n + ' marked attended.' + (n < ids.length ? ' ' + (ids.length - n) + ' could not be: ' + why : ''),
+  toast(n + ' marked present.' + (n < ids.length ? ' ' + (ids.length - n) + ' could not be: ' + why : ''),
     n === ids.length ? 'good' : 'bad');
 }
 
@@ -1361,7 +1383,7 @@ function markAttended(id){
   if (!b || !isAdmin()) return;
   return thenRefresh(
     () => API.checkIn(id, { byHand: true, note: 'The code would not scan.' }),
-    'Marked attended. ' + S.user.name + ' is recorded as the person who decided it.', 'good');
+    'Marked present. ' + S.user.name + ' is recorded as the person who decided it.', 'good');
 }
 
 /* ---------- modals ---------- */
@@ -1641,7 +1663,7 @@ function saveNewRoom(){
    back to free either way, which is what the person pressing it cares about.
                                                                             */
 function confirmDelete(ids){
-  if (!isAdmin()){ toast('Only an admin can call off a booking.', 'bad'); return; }
+  if (!isAdmin()){ toast('Only an admin can cancel somebody else\u2019s booking.', 'bad'); return; }
   const day = S.regDay || TODAY_ISO;
   const rows = bookingsOn(day).filter(b => ids.indexOf(b.id) >= 0);
   if (!rows.length){ toast('Nothing selected.', 'bad'); return; }
@@ -1649,7 +1671,7 @@ function confirmDelete(ids){
     '<div class="dt"><span>' + hhmm(b.from) + '\u2013' + hhmm(b.to) + '</span><b>' +
     esc(roomById(b.room) ? roomName(b.room) : b.room) + ' \u00b7 ' + esc(b.dept) +
     ' <span class="dim">' + esc(b.by || '') + '</span></b></div>').join('');
-  openModal('<h2>Call off ' + rows.length + ' booking' + (rows.length === 1 ? '' : 's') + '?</h2>' +
+  openModal('<h2>Cancel ' + rows.length + ' booking' + (rows.length === 1 ? '' : 's') + '?</h2>' +
     '<p class="muted">From ' + esc(longDate(day)) + '. The room goes back to free for anybody. ' +
     'The booking itself stays on the record, with your name against it.</p>' +
     '<div class="dtgrid">' + list + '</div>' +
@@ -1657,7 +1679,7 @@ function confirmDelete(ids){
     '<label class="field">Why (the people who booked it will see this)' +
     '<input id="d-why" placeholder="The hall is needed for a funeral."></label>' +
     '<div class="row"><button class="btn danger" data-dodelete="' + rows.map(b => b.id).join(',') + '">' +
-    'Call ' + (rows.length === 1 ? 'it' : 'them') + ' off</button>' +
+    'Cancel ' + (rows.length === 1 ? 'the booking' : rows.length + ' bookings') + '</button>' +
     '<button class="btn ghost" data-closemodal="1">Keep ' + (rows.length === 1 ? 'it' : 'them') + '</button></div>');
 }
 
@@ -1667,7 +1689,7 @@ async function doDelete(ids){
   const n = await cancelBookings(ids, why);
   ids.forEach(id => { delete S.regSel[id]; if (S.regOpen === id) S.regOpen = null; });
   armDeadlines(); render();
-  toast(n + ' booking' + (n === 1 ? '' : 's') + ' called off. The room is free for anybody now.', 'good');
+  toast(n + ' booking' + (n === 1 ? '' : 's') + ' cancelled. The room is free for anybody now.', 'good');
 }
 
 /* Taking a room out of the building. Nothing is deleted: a room that has had
@@ -2627,11 +2649,15 @@ document.addEventListener('change', e => {
 function saveConfig(){
   const grace = +($('f-grace') && $('f-grace').value);
   const early = +($('f-early') && $('f-early').value);
-  API.saveSettings({ grace_minutes: grace, open_early_minutes: early }).then(() => {
+  const email = $('f-officeemail').value.trim(), phone = $('f-officephone').value.trim();
+  API.saveSettings({ grace_minutes: grace, open_early_minutes: early,
+                     office_email: email, office_phone: phone }).then(() => {
     S.graceMin = grace;
     S.openEarlyMin = early;
+    S.officeEmail = email; S.officePhone = phone;
     armDeadlines();
-    toast('Checking in is set for the whole building.', 'good');
+    render();
+    toast('Saved for the whole building.', 'good');
   }).catch(apiProblem);
 }
 
@@ -2690,8 +2716,8 @@ document.addEventListener('keydown', e => {
     if (e.target.id === 'in-email') $('btn-send').click();
     if (e.target.id === 'in-pass') $('btn-pass').click();
     if (e.target.id === 'in-code') $('btn-verify').click();
-    if (['f-room','f-dept','f-day'].includes(e.target.id)){ e.preventDefault(); $('btn-check').click(); }
-    if (['p-room','p-dept'].includes(e.target.id)){ e.preventDefault(); $('btn-checkplan').click(); }
+    if (['f-dept','f-day'].includes(e.target.id)){ e.preventDefault(); $('btn-check').click(); }
+    if (e.target.id === 'p-dept'){ e.preventDefault(); $('btn-checkplan').click(); }
     if (e.target.id === 'f-scancode'){ e.preventDefault(); typeCode(); }
   }
 });
@@ -2726,7 +2752,8 @@ function minuteTurned(){
   askedAt = Date.now();
   refreshBuilding().then(ok => {
     if (!S.user){ resetSignin(); show('screen-signin'); return; }
-    if (!ok) return;                       // it will be asked again in a minute
+    sayStale();
+    if (!ok){ if (foyer) drawFoyer(); return; }   // it will be asked again in a minute
     armDeadlines();
     if (foyer) drawFoyer();
     else if (!inTheMiddleOfSomething()) render();

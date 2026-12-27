@@ -185,9 +185,9 @@ a.btn,a.btn:hover{text-decoration:none}
    it was invisible until you happened to hover the right place, and there
    was nothing to tell you to. A button nobody can find is not a button. It
    is quiet until wanted, and always there. */
-.calhd .dayadd{border:1px solid var(--line); background:var(--surface); color:var(--muted);
+.calhd .dayadd{border:1px solid var(--dim); background:var(--surface); color:var(--text);
   width:20px; height:20px; line-height:1; font-size:var(--t-lead); cursor:pointer;
-  padding:0; opacity:.55; transition:opacity var(--quick), color var(--quick), border-color var(--quick)}
+  padding:0; opacity:.85; transition:opacity var(--quick), color var(--quick), border-color var(--quick)}
 .calday:hover .calhd .dayadd, .calhd .dayadd:focus-visible{opacity:1}
 .calhd .dayadd:hover{opacity:1; color:var(--accent-ink); border-color:var(--brand)}
 .cvanswer,.cvquick{display:flex; flex-direction:column; gap:7px; margin:4px 0 2px;
@@ -597,6 +597,14 @@ main{min-width:0}
 .calhd span{font-size:var(--t-note); color:var(--dim)}
 .calhd i{margin-left:auto; font-style:normal; font-size:var(--t-note); font-weight:500; letter-spacing:0;
   color:var(--accent-ink)}
+.cev.prayer{background:none; box-shadow:inset 0 0 0 1px rgb(var(--brand-rgb) / .42)}
+.office{font-size:var(--t-small); padding:14px 0 0}
+.office:empty{display:none}
+.ways a{display:inline-block; overflow-wrap:anywhere; color:var(--accent-ink); padding:4px 0; margin-right:8px}
+@media (pointer: coarse){ .ways a{display:inline-flex; align-items:center; min-height:var(--tap); padding:0} }
+.staleword{background:var(--wash-held); color:var(--text); font-size:var(--t-small); font-weight:600; padding:8px 18px}
+.foyer .staleword{background:none; padding:4px 0 0; color:inherit; font-size:clamp(1rem,2vw,1.4rem)}
+.dashhead:has(> .shareb){flex-wrap:nowrap; align-items:flex-start} .dashhead > .shareb{flex:none}
 .calearlier{display:none}
 .calnone{color:var(--dim); font-size:var(--t-small); padding:5px 3px}
 .cev{display:flex; flex-direction:column; gap:0; padding:4px 6px; min-width:0;

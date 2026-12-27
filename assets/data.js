@@ -225,7 +225,7 @@ const knowTheDiaryOn = iso =>
    own words, and an admin answers with a decision and a note. Until then the
    request sits at 'processing', which is what the member sees.              */
 const REQ = {
-  processing: { label:'Processing', tone:'held', icon:'dots'  },
+  processing: { label:'Waiting for the office', tone:'held', icon:'dots'  },
   waiting:    { label:'Waiting list', tone:'held', icon:'ring' },
   approved:   { label:'Approved',  tone:'free', icon:'tick'  },
   declined:   { label:'Declined',  tone:'gone', icon:'cross' }
@@ -432,6 +432,17 @@ function weekOf(iso){
   const out = [];
   for (let i = 0; i < 7; i++) out.push(shiftIso(mon, i));
   return out;
+}
+/* Times of prayer for the calendar. On your own they are your own, whether the
+   office has answered or not; on the building's they are when a room has
+   somebody praying in it, and never who. Not bookings, so not counted as them. */
+function calendarPrayer(iso, scope){
+  const own = scope.kind === 'person';
+  const times = own
+    ? myPrayer().filter(s => s.on === iso && (s.status === 'coming' || s.status === 'waiting'))
+        .map(s => ({ room:s.room, from:s.from, to:s.to, waiting:s.status === 'waiting' }))
+    : ROOMS.reduce((all, r) => all.concat(prayerBlocks(r.id, iso).map(p => ({ room:r.id, from:p.from, to:p.to }))), []);
+  return times.map(p => Object.assign(p, { prayer:true }));
 }
 function calendarWeek(scope, pub, iso){
   return weekOf(iso).map(day => {
@@ -1175,13 +1186,13 @@ function drawMark(name){
 }
 
 const MARKS = {
-  'attended':  { label:'Attended',  aria:'Attended',  tone:'free', icon:'tick'  },
+  'attended':  { label:'Present',   aria:'Present',   tone:'free', icon:'tick'  },
   'late':      { label:'Late',      aria:'Late',      tone:'held', icon:'clock' },
   /* Nobody has had to do anything yet, so it wears no colour. Indigo is the
      colour of waiting for the office on the calendar, and only that. */
   'scheduled': { label:'Scheduled', aria:'Scheduled', tone:'flat', icon:'ring'  },
   'absent':    { label:'Absent',    aria:'Absent',    tone:'away', icon:'cross' },
-  'pending':   { label:'Waiting for approval', aria:'Waiting for approval', tone:'held', icon:'dots' }
+  'pending':   { label:'Waiting for the office', aria:'Waiting for the office', tone:'held', icon:'dots' }
 };
 function markFor(b){
   if (!b) return 'scheduled';
@@ -1608,6 +1619,8 @@ function takeBuilding(state){
   S.graceMin        = state.settings.graceMin;
   S.openEarlyMin    = state.settings.openEarlyMin;
   S.remindMin       = state.settings.remindMin;
+  S.officeEmail     = state.settings.officeEmail || '';
+  S.officePhone     = state.settings.officePhone || '';
   S.requestKeepDays = state.settings.requestKeepDays;
   S.registerKeepDays = state.settings.registerKeepDays;
   // The longest one time of prayer may be. The office sets it; four hours
@@ -1684,6 +1697,7 @@ async function refreshBuilding(window){
   try {
     const state = await API.state(window && window.from, window && window.to);
     takeBuilding(state);
+    S.missed = 0;
     /* Links already made come back, so one made last week is still on the
        screen this week rather than being made all over again. Failing to get
        them is not a reason to fail the refresh — the screen offers to make
@@ -1699,6 +1713,7 @@ async function refreshBuilding(window){
     return true;
   } catch (e) {
     S.problem = e.message;
+    S.missed = (S.missed || 0) + 1;
     if (e.signedOut) S.user = null;
     return false;
   } finally {

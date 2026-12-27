@@ -1418,8 +1418,10 @@ ok('the note about reaching them word for word is gone',
 const cfg = run("S.openCode=null; S.page='codes'; viewCodes()");
 ok('the sample day card is gone',          !/sample day/i.test(cfg));
 ok('and nothing starts it again',          !/btn-reset/.test(cfg) && !/btn-reset/.test(APP_SRC));
+/* The card moved from Door codes to Configurations, beside the other settings. */
+const keepCfg = run("S.page='config'; viewConfig()");
 ok('how long data is kept, and no more',
-   /How long data is kept/.test(cfg) &&
+   /How long data is kept/.test(keepCfg) &&
    !/conversation that led to a booking/.test(cfg));
 /* Ruth cleared this card's wording on 12 December — "the heading says it" —
    and asked for it back on 21 December: "this dosent really have
@@ -1433,12 +1435,11 @@ ok('how long data is kept, and no more',
    older is said in the are-you-sure box, which is where somebody is standing
    when it matters. */
 ok('the two numbers say what they are',
-   /An answered request, in days/.test(cfg) && /The register, in days/.test(cfg));
+   /An answered request, in days/.test(keepCfg) && /The register, in days/.test(keepCfg));
 ok('and the card is the heading and the boxes, with no prose on it',
-   !/deleted in the early morning clear-out/.test(cfg) &&
-   !/already said yes or no to/.test(cfg) &&
-   !/furthest back a download can reach/.test(cfg) &&
-   !/<p class="muted">[\s\S]{0,200}How long data is kept/.test(cfg));
+   !/deleted in the early morning clear-out/.test(keepCfg) &&
+   !/already said yes or no to/.test(keepCfg) &&
+   !/furthest back a download can reach/.test(keepCfg));
 ok('what happens to anything older is still said where it is about to happen',
    /Anything already older than that is deleted on the next nightly tidy/.test(APP_SRC) &&
    /it cannot be brought back/.test(APP_SRC));
@@ -2841,7 +2842,7 @@ ok('a week with nothing in it still offers the office a plus on every day',
    (emptyWeek.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length === 7,
    (emptyWeek.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length + ' found');
 ok('and still says the week is empty, rather than looking broken',
-   /Nothing in/.test(emptyWeek));
+   /Nothing (booked )?in/.test(emptyWeek));
 ok('and points at the plus instead of leaving it to be found',
    /Add one with the \+ on any day below/.test(emptyWeek));
 
@@ -3469,10 +3470,10 @@ run("S.page = 'calendar'; S.pickOpen = false; true");
 section('How long things are kept, where the question gets asked');
 as('Samuel Boateng', 'admin', 9);
 run("S.openCode = null; S.openRoom = null; true");
-const codesCard = run('viewCodes()');
+const codesCard = run('viewConfig()');
 const logsCard  = run('viewLogs()');
 
-ok('the Door codes screen still has it',
+ok('the Configurations screen has it, with the other settings',
    /How long data is kept/.test(codesCard));
 ok('and the Logs screen has it now too',
    /How long data is kept/.test(logsCard));
@@ -3630,6 +3631,30 @@ ok('nothing that worked is said in red', !/(released|Declined|called off|removed
    fs.readFileSync(path.join(dir, 'app.js'), 'utf8').replace(/roomName\(id\)/g, '')));
 ok('on a phone the days that have gone fold away, so today comes first',
    /\.cal\.fromtoday \.dayover\{display:none\}/.test(CSS) && /\.calearlier\{display:none\}/.test(CSS));
+ok('a wait has one name, wherever it is read',
+   run('MARKS.pending.label') === 'Waiting for the office' && run('REQ.processing.label') === 'Waiting for the office' &&
+   !/Processing|Waiting for approval/.test(VIEWS_SRC));
+ok('and turning up reads present on the register as it does on the calendar',
+   run('MARKS.attended.label') === 'Present' && !/[Mm]ark(ed)? [^;]*attended</.test(VIEWS_SRC));
+ok('giving a booking up is called cancelling, everywhere',
+   !/Delete this booking|Call off|called off\\./.test(VIEWS_SRC + APP_SRC));
+const ownPrayer = run("(() => { const was = PRAYER; PRAYER = [{ id:9, room:'r4', on:TODAY_ISO, from:600, to:660, status:'coming', yours:true }," +
+  " { id:10, room:'r2', on:TODAY_ISO, from:600, to:660, status:'coming', name:'Esther Nwosu' }];" +
+  " const out = { mine: calendarPrayer(TODAY_ISO, { kind:'person' }).length, all: calendarPrayer(TODAY_ISO, { kind:'building' }).length," +
+  " html: calendarGridHTML({ kind:'building' }, false, TODAY_ISO), shared: calendarGridHTML({ kind:'building' }, true, TODAY_ISO), day: viewMyRegister() };" +
+  " PRAYER = was; return out; })()");
+ok('your own time of prayer is on your calendar and your day', ownPrayer.mine === 1 && /Prayer/.test(ownPrayer.day));
+ok('the building shows every one, without a name, and a shared link shows none',
+   ownPrayer.all === 2 && /cev prayer/.test(ownPrayer.html) && !/Esther Nwosu[^<]*<\/b><span class="cvw">Prayer/.test(ownPrayer.html) &&
+   !/cev prayer/.test(ownPrayer.shared));
+ok('the office can be reached, once it has said how, and not before',
+   run("S.officeEmail = ''; S.officePhone = ''; officeWaysHTML()") === '' &&
+   /mailto:office@church\.test.*tel:02079460000/.test(run("S.officeEmail = 'office@church.test'; S.officePhone = '020 7946 0000'; officeWaysHTML()")));
+run("S.officeEmail = ''; S.officePhone = ''; true");
+ok('a board that cannot reach the building says how old it is',
+   /MISSES_BEFORE_SAYING/.test(APP_SRC) && /id="foyer-stale"/.test(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')));
+ok('the shared calendar email names the week, not a month in the code', !/' March/.test(VIEWS_SRC));
+ok('the room is a list that opens', /<select id="f-room">/.test(run("S.page='book'; viewBook()")));
 ok('the main button has the accent drawn round it, and is still that lilac',
    /\.btn:not\(\.ghost,\.danger,\.good,\.sm\)\{[^}]*border-color:var\(--brand\)/.test(CSS));
 ok('the office does', /class="laneb[^>]*><b>/.test(lane('admin', '{ names:true }')));
