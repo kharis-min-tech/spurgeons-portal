@@ -271,8 +271,9 @@ function mayChange(row, who) {
 
 export async function change(sql, request, who, id, body, env) {
   const [row] = await sql`
-    select b.*, r.slug as room_slug from public.bookings b
-      join public.rooms r on r.id = b.room_id where b.id = ${id}`;
+    select b.*, r.slug as room_slug, d.name as dept_name from public.bookings b
+      join public.rooms r on r.id = b.room_id
+      left join public.departments d on d.id = b.department_id where b.id = ${id}`;
   if (!row) return refuse('That booking is not there any more.', 404);
   if (!mayChange(row, who)) return refuse('That is not your booking to change.', 403);
   if (row.status === 'cancelled') return refuse('That booking was cancelled.', 409);
@@ -282,15 +283,33 @@ export async function change(sql, request, who, id, body, env) {
     starts_at: asTime(body.from) || row.starts_at,
     ends_at: asTime(body.to) || row.ends_at,
     holder: body.holder === undefined ? row.holder : (String(body.holder || '').trim() || null),
+    ends_next_day: typeof body.endsNextDay === 'boolean' ? body.endsNextDay : row.ends_next_day === true,
+    // Left empty is left as it was: a booking always says what it is for.
+    purpose: String(body.dept || '').trim() || row.dept_name,
   };
-  if (after.ends_at <= after.starts_at) {
-    return refuse('The finish time has to be after the start time.');
+  const overnight = after.ends_next_day;
+  if (!overnight && after.ends_at <= after.starts_at) {
+    return refuse('The finish time has to be after the start time, ' +
+                  'unless the meeting runs past midnight.');
+  }
+  if (overnight && after.ends_at > after.starts_at) {
+    return refuse('That finishes the same evening, so it does not run past midnight.');
+  }
+
+  /* To another day. Not one that has gone, and not once somebody has checked
+     in: that meeting happened on the day it happened. */
+  if (after.on_date !== dayOf(row.on_date)) {
+    if (row.checked_in_at) return refuse('Somebody has already checked in, so it cannot move to another day.', 409);
+    if (after.on_date < isoDay()) return refuse('That day has already gone.');
+    if (after.on_date === isoDay() && !overnight && minutesOf(after.ends_at) <= minutesNow()) {
+      return refuse('That hour has already gone today.');
+    }
   }
 
   // Same for moving one into it.
   const movedTrouble = clockTrouble(after.on_date,
     minutesOf(after.starts_at), minutesOf(after.ends_at),
-    { overnight: row.ends_next_day === true });
+    { overnight });
   if (movedTrouble) return refuse(movedTrouble);
 
   let roomId = row.room_id;
@@ -314,12 +333,13 @@ export async function change(sql, request, who, id, body, env) {
   /* Moving a booking into a taken hour is the same thing as booking one, and
      was the way round the rule for as long as the rule only lived in create. */
   const moveClash = await alreadyTheirs(sql, where, after.on_date, after.starts_at,
-                                        after.ends_at, row.ends_next_day === true, id);
+                                        after.ends_at, overnight, id);
   if (moveClash) return refuse(moveClash, 409);
 
   const before = {
     on_date: dayOf(row.on_date), starts_at: row.starts_at.slice(0, 5),
     ends_at: row.ends_at.slice(0, 5), holder: row.holder,
+    ends_next_day: row.ends_next_day === true, purpose: row.dept_name,
     ...(after.room ? { room: row.room_slug } : {}),
   };
   const moved = whatMoved(before, {
@@ -328,17 +348,24 @@ export async function change(sql, request, who, id, body, env) {
   if (!moved) return json({ ok: true, booking: await readBack(sql, id, who), changed: false });
 
   await sql.begin(async sql => {
+    const deptId = moved.purpose ? await departmentId(sql, after.purpose) : row.department_id;
     await sql`
       update public.bookings
          set on_date = ${after.on_date}, starts_at = ${after.starts_at},
-             ends_at = ${after.ends_at}, holder = ${after.holder}, room_id = ${roomId}
+             ends_at = ${after.ends_at}, holder = ${after.holder}, room_id = ${roomId},
+             ends_next_day = ${overnight}, department_id = ${deptId}
        where id = ${id}`;
     await record(sql, { bookingId: id, action: 'changed', who, changes: moved,
                         note: String(body.why || '').trim() || null });
   });
 
   await tell(sql, env, 'change', id);
-  return json({ ok: true, booking: await readBack(sql, id, who), changed: true });
+  // Moved on top of somebody praying is the same as booked on top of them.
+  const slotMoved = ['room', 'on_date', 'starts_at', 'ends_at', 'ends_next_day'].some(k => moved[k]);
+  const prayerWarning = slotMoved
+    ? await prayerInTheWay(sql, roomId, after.on_date, after.starts_at, after.ends_at, overnight) : null;
+  return json({ ok: true, booking: await readBack(sql, id, who), changed: true,
+                ...(prayerWarning ? { prayerWarning } : {}) });
 }
 
 /* --------------------------------------------------------- what the office does */

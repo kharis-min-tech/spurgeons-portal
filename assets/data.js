@@ -771,6 +771,25 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const live = () => BOOKINGS.filter(b => b.status === 'booked' || b.status === 'in-use');
 const mine = () => S.user ? BOOKINGS.filter(b => b.by === S.user.name) : [];
 
+/* Whether anybody is praying in a room at the moment, and until when. One time
+   that runs into the next counts as one. */
+function prayingUntil(roomId){
+  let until = S.now;
+  prayerOn(TODAY_ISO).forEach(s => {
+    if (s.room === roomId && s.from <= until && s.to > until) until = s.to;
+  });
+  return until > S.now ? until : null;
+}
+/* The times of prayer in a room on a day, run together where they overlap. */
+function prayerBlocks(roomId, iso){
+  const out = [];
+  prayerOn(iso).filter(s => s.room === roomId).forEach(s => {
+    const last = out[out.length - 1];
+    if (last && s.from <= last.to) last.to = Math.max(last.to, s.to);
+    else out.push({ from:s.from, to:s.to });
+  });
+  return out;
+}
 function roomState(roomId){
   const b = live().find(x => x.room === roomId && x.from <= S.now && endOf(x) > S.now);
   if (b) return { kind: b.status === 'in-use' ? 'inuse' : 'held', booking:b, until: endOf(b) };
@@ -790,11 +809,15 @@ function roomState(roomId){
   const soon = BOOKINGS.filter(x => x.room === roomId && x.from > S.now &&
       (x.status === 'booked' || x.status === 'in-use' || x.status === 'pending'))
     .sort((a,c) => a.from - c.from)[0];
-  return { kind:'free', until: soon ? soon.from : null, next: soon };
+  /* Nobody has booked it, so it can still be asked for. But somebody praying
+     in it is somebody in it, and a screen that says Free sends people to walk
+     in on them. */
+  return { kind:'free', until: soon ? soon.from : null, next: soon, praying: prayingUntil(roomId) };
 }
 /* "All day" beside a morning that is plainly drawn as taken is not true, so a
    room that has been used already is free from now on. */
-const freeWords = (roomId, until) => until ? 'Free until ' + hhmm(until)
+const freeWords = (roomId, until) => prayingUntil(roomId) ? 'Prayer until ' + hhmm(prayingUntil(roomId))
+  : until ? 'Free until ' + hhmm(until)
   : laneBlocks(roomId, TODAY_ISO).some(b => b.from < S.now) ? 'Free from now on' : 'Free all day';
 function stateLine(st){
   if (st.kind === 'free')  return st.until ? 'Free until ' + hhmm(st.until) : 'Free all day';
@@ -877,10 +900,12 @@ function roomAnswer(f){
     return { tone:'', words:'We will check the diary for ' + (f.repeat ? 'those days' : 'that day') +
                             ' when you send this.', rooms:[], next:null };
   const taken = days.filter(d => holdsRoom(room.id, d, from, to));
+  const prayed = days.some(d => prayerBlocks(room.id, d).some(p => p.from < to && p.to > from));
   if (!taken.length)
-    return { tone:'good', rooms:[], next:null,
+    return { tone: prayed ? 'warn' : 'good', rooms:[], next:null,
              words: (isAdmin() ? room.name + ' is free then' : 'Nothing is booked in ' + room.name + ' then') +
-                    (f.repeat && days.length > 1 ? ', all ' + days.length + ' weeks.' : '.') };
+                    (f.repeat && days.length > 1 ? ', all ' + days.length + ' weeks.' : '.') +
+                    (prayed ? ' Somebody is down to pray there, though, and would have to be moved.' : '') };
   const rooms = ROOMS.filter(r => r.id !== room.id && days.every(d => !holdsRoom(r.id, d, from, to)));
   if (f.repeat && days.length > 1)
     return { tone: taken.length === days.length ? 'bad' : 'warn', rooms, next:null,
@@ -1080,7 +1105,7 @@ function laneBlocks(roomId, iso){
    on a screen shares one span, or the blocks would not line up. */
 function laneSpan(iso, extra){
   let a = LANE_OPENS, z = LANE_CLOSES;
-  ROOMS.reduce((all, r) => all.concat(laneBlocks(r.id, iso)), []).concat(extra || [])
+  ROOMS.reduce((all, r) => all.concat(laneBlocks(r.id, iso), prayerBlocks(r.id, iso)), []).concat(extra || [])
     .forEach(b => { a = Math.min(a, b.from); z = Math.max(z, b.to); });
   return [Math.max(0, Math.floor(a / HOUR) * HOUR), Math.min(DAY_END, Math.ceil(z / HOUR) * HOUR)];
 }
@@ -1096,11 +1121,12 @@ function laneGaps(roomId, iso, span){
   return out;
 }
 
-const freeRoomsNow = () => ROOMS.filter(r => visibleState(r.id).kind === 'free');
+const isEmptyNow = vs => vs.kind === 'free' && !vs.praying;
+const freeRoomsNow = () => ROOMS.filter(r => isEmptyNow(visibleState(r.id)));
 /* What this viewer should be told about a room, right now. */
 function visibleState(roomId){
   const st = roomState(roomId);
-  if (st.kind === 'free') return { kind:'free', until:st.until };
+  if (st.kind === 'free') return { kind:'free', until:st.until, praying:st.praying };
   const detail = canSeeScan(st.booking);
   /* An ask is only ever sent to the office and to whoever made it, so there
      is nobody to hide it from here. */

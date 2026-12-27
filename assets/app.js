@@ -2,7 +2,7 @@
 
 S.page = 'calendar'; S.openRoom = null; S.bookResult = null; S.pendingEmail = null;
 S.openMail = null; S.openInvite = null; S.inviteBooking = null; S.roomsFilter = 'all'; S.askResult = null;
-S.pendingScan = null; S.openCode = null; S.showShare = false; S.pickOpen = false;
+S.pendingScan = null; S.openCode = null; S.showShare = false; S.pickOpen = false; S.calEarlier = false;
 S.photoRoom = null; S.photoAt = 0;
 /* The log's own filters: what kind, which room, and which day of it. */
 S.logKind = 'all'; S.logRoom = ''; S.logDay = '';
@@ -94,6 +94,43 @@ function toast(msg, kind){
   toastTimer = setTimeout(() => el.remove(), Math.max(TOAST_LEAST_MS, TOAST_START_MS + String(msg).length * TOAST_LETTER_MS));
 }
 
+/* ---------- on its way ----------
+   Whatever was pressed says so until the answer is back and drawn, and cannot
+   be pressed again meanwhile. Done once, here, for every button that saves. */
+let pressed = null, busyBtn = null;
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('button');
+  if (t && t === busyBtn){ e.preventDefault(); e.stopImmediatePropagation(); return; }
+  pressed = t || null;
+}, true);
+document.addEventListener('change', () => {
+  pressed = null;
+  if ($('e-miss')) $('e-miss').hidden = true;                    // it was about what has just been changed
+}, true);
+
+function nowSending(){
+  const t = pressed;
+  if (busyBtn || !t || !t.closest('#view, .modal')) return;      // signing in says its own
+  if (!t.isConnected){ toast('Sending\u2026', ''); return; }
+  busyBtn = t;
+  t.dataset.was = t.innerHTML;
+  t.style.minWidth = t.offsetWidth + 'px';                       // so nothing beside it moves
+  t.setAttribute('aria-busy', 'true');
+  if (t.textContent.trim().length > 1)
+    t.textContent = t.dataset.busy || (/^Save/.test(t.textContent) ? 'Saving\u2026' : 'Sending\u2026');
+}
+function allBack(){
+  const t = busyBtn;
+  busyBtn = null; pressed = null;
+  if (!t) return;
+  t.innerHTML = t.dataset.was;
+  t.style.minWidth = '';
+  t.removeAttribute('aria-busy');
+  delete t.dataset.was;
+}
+API.watch.sending = nowSending;
+API.watch.quiet = allBack;
+
 /* ---------- grace period ---------- */
 /* Each unscanned booking that is already running gets a real deadline, so the
    countdown on screen is the same number the background job is working to.    */
@@ -166,6 +203,7 @@ function render(){
   lanesMove(was);
 
   saveState();                     // so a refresh does not throw the day away
+  if (!$('screen-app').hidden) rememberPlace();
 
   if (keep){                       // a filter box should not lose focus mid-word
     const el = $(keep.id);
@@ -311,11 +349,39 @@ function openAskOnAnHourThatIsLeft(){
   S.ask = Object.assign({}, S.ask, openingSlot(120, '10:00'));
 }
 
-function go(p){
+/* Where somebody is, kept in the browser's own history, so Back on a phone goes
+   to the screen before and not out of the Hub. The address never changes: the
+   part after the # belongs to scans and shared links. */
+const PLACE = ['page', 'room', 'code', 'wall'];
+const placeNow = wall => ({ page:S.page, room:S.openRoom || null, code:S.openCode || null, wall:wall || null });
+let placed = false;                // the first screen takes the entry it was opened on
+function rememberPlace(wall){
+  const now = placeNow(wall), was = history.state;
+  if (was && was.page && PLACE.every(k => (was[k] || null) === now[k])) placed = true;
+  else {
+    history[placed && was && was.page ? 'pushState' : 'replaceState'](now, '');
+    placed = true;
+  }
+}
+function wentBack(e){
+  const to = e.state;
+  if (!S.user || !to || !to.page) return;
+  /* A box or the menu is what Back closes first, and the screen stays put. */
+  if ($('modal-root').innerHTML || $('navwrap').classList.contains('open')){
+    closeModal(); closeDrawer();
+    history.pushState(placeNow(), '');
+    return;
+  }
+  S.doorScreen = null;
+  show('screen-app');
+  go(to.page, to);
+}
+
+function go(p, at){
   closeDrawer();
   if (p === 'foyer'){ showFoyer(); return; }
   stopCamera();
-  S.page = p; S.openRoom = null; S.openCode = null;
+  S.page = p; S.openRoom = (at && at.room) || null; S.openCode = (at && at.code) || null;
   // The email record lives in the database, so it is fetched when it is
   // looked at rather than carried about.
   if (p === 'mail') refreshEmails().then(render);
@@ -612,7 +678,7 @@ function answerBooking(id, decision){
     decision === 'approve'
       ? where + ' is theirs. ' + (b.by || 'Whoever asked') + ' has been emailed.'
       : where + ', told no. ' + (b.by || 'Whoever asked') + ' has been emailed your reason.',
-    decision === 'approve' ? 'good' : 'bad');
+    'good');
 }
 
 
@@ -641,7 +707,7 @@ function sayWhyFirst(box){
 function areYouSure(o){
   S.sure = o.go;
   openModal('<h2>' + esc(o.ask) + '</h2><p class="muted">' + esc(o.why) + '</p>' +
-    '<div class="row"><button class="btn danger" id="btn-sure">' + esc(o.yes) + '</button>' +
+    '<div class="row"><button class="btn danger" id="btn-sure" data-busy="One moment\u2026">' + esc(o.yes) + '</button>' +
     '<button class="btn ghost" data-closemodal="1">' + esc(o.no) + '</button></div>');
 }
 const whenWords = b => (b.when && b.when !== 'Today' && bookingIso(b) !== TODAY_ISO
@@ -656,7 +722,7 @@ function releaseNow(id){
 function doReleaseNow(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
   return thenRefresh(() => API.release(id),
-    roomName(b.room) + ' released. It shows as free to everybody.', 'bad');
+    roomName(b.room) + ' released. It shows as free to everybody.', 'good');
 }
 
 function cancelBooking(id){
@@ -825,11 +891,11 @@ async function tryBook(){
     toast(waiting
       ? room.name + ' has gone to the office. Nothing is booked until they answer.' + strangerNote
       : room.name + ' is yours. Everyone can see it now.' + strangerNote,
-      strangerNote || waiting ? 'bad' : 'good');
+      strangerNote ? 'warn' : 'good');
     /* The other half of 'prayer and the diary are one system'. Somebody was
        already down to pray in that room at that hour; the meeting wins, and
        they still have to be told. */
-    if (out.prayerWarning) toast(out.prayerWarning, 'bad');
+    if (out.prayerWarning) toast(out.prayerWarning, 'warn');
   } catch (e) {
     S.bookResult = null;                     // the form says what is free instead
     await refreshBuilding().catch(() => {});
@@ -945,7 +1011,7 @@ async function sendPray(){
       ? 'Sent to the office, and we have emailed you.'
       : 'Sent to the office, but the email did not go out. See the note on screen.') +
       (S.praySpaces ? ' ' + S.praySpaces : ''),
-      S.prayPost === 'sent' ? 'good' : 'bad');
+      S.prayPost === 'sent' ? 'good' : 'warn');
   } catch (e) {
     S.prayResult = null;
     apiProblem(e);
@@ -1072,11 +1138,11 @@ async function ruleRequest(id, status){
     status === 'approved' ? 'Approved, and ' + q.by + ' has been told.'
       : status === 'waiting' ? 'On the waiting list. ' + q.by + ' has been told.'
       : 'Declined, with your note.',
-    status === 'declined' ? 'bad' : 'good');
+    'good');
   if (out && $('modal-root').innerHTML) closeModal();
   /* The room they have just been given may be one somebody is already down to
      pray in. The meeting wins; the office still has to tell them. */
-  if (out && out.prayerWarning) toast(out.prayerWarning, 'bad');
+  if (out && out.prayerWarning) toast(out.prayerWarning, 'warn');
   return out;
 }
 
@@ -1333,28 +1399,47 @@ function editBooking(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b) return;
   if (!isAdmin() && b.by !== S.user.name){ toast('Only an admin can move somebody else’s booking.', 'bad'); return; }
+  const on = bookingIso(b);
   openModal('<h2>Change this booking</h2><p class="dim">The old slot frees itself the moment this is saved.</p>' +
     '<div class="grid-form">' +
       '<label class="field">Room<select id="e-room">' + ROOMS.map(r =>
         '<option value="' + r.id + '"' + (r.id === b.room ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></label>' +
+      '<label class="field">Day<input id="e-day" type="date" min="' + (on < TODAY_ISO ? on : TODAY_ISO) + '" value="' + on + '"' +
+        (b.status === 'in-use' ? ' disabled' : '') + '></label>' +
       '<label class="field">From<input id="e-from" type="time" value="' + hhmm(b.from) + '"></label>' +
       '<label class="field">Until<input id="e-to" type="time" value="' + hhmm(b.to) + '"></label>' +
-      '<label class="field">For<input id="e-dept" type="text" value="' + esc(b.dept) + '"></label>' +
+      '<label class="field">For<input id="e-dept" type="text" maxlength="40" value="' + esc(b.dept) + '"></label>' +
     '</div>' +
+    '<label class="tickrow" id="e-late"' + (b.endsNextDay ? '' : ' hidden') + '><input type="checkbox" id="e-overnight"' +
+      (b.endsNextDay ? ' checked' : '') + '><span>It runs past midnight and finishes the next morning</span></label>' +
+    '<p class="note bad" id="e-miss" role="alert" hidden></p>' +
     '<div class="row"><button class="btn" data-savebooking="' + id + '">Save the change</button>' +
     '<button class="btn ghost" data-closemodal="1">Keep it as it is</button></div>');
 }
-function saveBooking(id){
-  const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
-  if (!b) return;
-  const room = $('e-room').value, from = toMin($('e-from').value),
-        to = toMin($('e-to').value), dept = $('e-dept').value.trim();
-  if (to <= from){ toast('The end time has to be after the start.', 'bad'); return; }
-  closeModal();
-  return thenRefresh(
-    () => API.changeBooking(id, { room, from, to, dept, on: b.on }),
-    'Moved to ' + (roomName(room) || 'the new room') + ', ' +
-    hhmm(from) + '\u2013' + hhmm(to) + '. The old slot is free.', 'good');
+/* What was typed stays until it has been saved, and a refusal is said in the
+   box it is about, not underneath it. */
+async function saveBooking(id){
+  const say = words => { $('e-miss').textContent = words; $('e-miss').hidden = false; };
+  const room = $('e-room').value, on = $('e-day').value, dept = $('e-dept').value.trim(),
+        from = toMin($('e-from').value), to = toMin($('e-to').value);
+  if (!on || from == null || to == null) return say('It needs a day, a start and a finish.');
+  if (!dept){ $('e-dept').focus(); return say('Say what the room is for.'); }
+  const late = looksOvernight(from, to);
+  $('e-late').hidden = !late;
+  if (late && !$('e-overnight').checked){
+    $('e-overnight').focus();
+    return say('That finishes before it starts. Tick the box if it runs past midnight, or change the time.');
+  }
+  let out;
+  try { out = await API.changeBooking(id, { room, on, from, to, dept, endsNextDay: late }); }
+  catch (e) {
+    if (e.signedOut || !$('e-miss')) return apiProblem(e);
+    return say(e.message);
+  }
+  if ($('e-miss')) closeModal();
+  await thenRefresh(async () => out, 'Saved. ' + roomName(room) + ', ' + longDate(on) + ', ' +
+    hhmm(from) + '\u2013' + hhmm(to) + (late ? ' the next morning' : '') + '.', 'good');
+  if (out.prayerWarning) toast(out.prayerWarning, 'warn');
 }
 
 /* Changing a room's own rules after it exists.
@@ -1582,7 +1667,7 @@ async function doDelete(ids){
   const n = await cancelBookings(ids, why);
   ids.forEach(id => { delete S.regSel[id]; if (S.regOpen === id) S.regOpen = null; });
   armDeadlines(); render();
-  toast(n + ' booking' + (n === 1 ? '' : 's') + ' called off. The room is free for anybody now.', 'bad');
+  toast(n + ' booking' + (n === 1 ? '' : 's') + ' called off. The room is free for anybody now.', 'good');
 }
 
 /* Taking a room out of the building. Nothing is deleted: a room that has had
@@ -1623,7 +1708,7 @@ function doRoomDelete(id){
   if (S.openCode === id) S.openCode = null;
   closeModal();
   return thenRefresh(() => API.editRoom(id, { active: false }),
-    r.name + ' removed. It is off every list, and nothing booked into it has been lost.', 'bad');
+    r.name + ' removed. It is off every list, and nothing booked into it has been lost.', 'good');
 }
 
 /* ---------- export ----------
@@ -1733,7 +1818,7 @@ function dropPhoto(roomId, at){
   if (!/^[0-9a-f]{32}$/.test(key)) return;
   S.photoAt = Math.max(0, at - 1);
   return thenRefresh(() => API.call('DELETE', '/rooms/' + roomId + '/photos/' + key),
-    'Photograph removed from ' + r.name + '.', 'bad').then(() => redrawPhotos());
+    'Photograph removed from ' + r.name + '.', 'good').then(() => redrawPhotos());
 }
 
 /* ---------- printing ---------- */
@@ -1763,21 +1848,30 @@ async function saveKeeping(values, said){
   toast(said, 'good');
 }
 
-async function printCodes(only){
+/* Printing makes new cards, and a new card stops the one before it working. So
+   it says so before, while the old ones are still good. */
+function printCodes(only){
   const list = only ? [roomById(only)] : ROOMS;
   if (!isAdmin()){ toast('Only the church office prints door cards.', 'bad'); return; }
-
-  toast(list.length === 1 ? 'Making a new card\u2026' : 'Making ' + list.length + ' new cards\u2026', '');
-  const made = {};
-  for (const r of list){
-    try {
-      const out = await API.printCard(r.id);
-      made[r.id] = out.token;
-    } catch (e) {
-      toast('Could not make a card for ' + r.name + '. ' + e.message, 'bad');
-      return;
-    }
+  const one = list.length === 1;
+  return areYouSure({
+    ask: one ? 'Print a new card for ' + list[0].name + '?' : 'Print new cards for all ' + list.length + ' rooms?',
+    why: one ? 'The card on the door now stops working straight away. Put the new one up as soon as it is printed.'
+             : 'Every card on a door now stops working straight away. Put the new ones up as soon as they are printed. ' +
+               'If only one is lost or torn, print that one from its own page instead.',
+    yes: one ? 'Print a new card' : 'Print all ' + list.length,
+    no: one ? 'Keep the card we have' : 'Keep the cards we have', go: () => doPrintCodes(list) });
+}
+async function doPrintCodes(rooms){
+  const made = {}, missed = [];
+  for (const r of rooms){
+    try { made[r.id] = (await API.printCard(r.id)).token; }
+    catch (e) { missed.push(r.name + ': ' + e.message); }
   }
+  /* The ones that were made are printed whatever happened to the rest: the old
+     cards for those rooms have already stopped. */
+  const list = rooms.filter(r => made[r.id]);
+  if (!list.length){ toast('No cards were made. ' + missed[0], 'bad'); return; }
 
   $('printsheet').innerHTML = list.map(r =>
     '<div class="pcard"><h2>' + esc(r.name) + '</h2>' +
@@ -1788,9 +1882,10 @@ async function printCodes(only){
   $('printsheet').querySelectorAll('[data-printqr]').forEach(el =>
     makeQR(el, cardPayloadFor(el.dataset.printqr, made[el.dataset.printqr]), 190,
       'Door card for ' + roomName(el.dataset.printqr)));
-  toast(list.length === 1
-    ? 'A new card. Any card printed for that room before has stopped working.'
-    : 'New cards. Any printed before have stopped working. Take the old ones down.', 'good');
+  toast(missed.length
+    ? 'Printing ' + list.length + '. These were not made, and their old cards still work. ' + missed.join('. ')
+    : list.length === 1 ? 'A new card. The one before it has stopped working.'
+    : 'New cards. The old ones have stopped working. Take them down.', missed.length ? 'warn' : 'good');
   setTimeout(() => window.print(), 300);
 }
 
@@ -1892,6 +1987,7 @@ function showFoyer(){
   if (!ROOMS.length){ toast('There are no rooms to put on the board.', 'bad'); return; }
   drawFoyer();
   show('screen-foyer');
+  rememberPlace('foyer');
 }
 function drawFoyer(){
   const was = lanesNow(), span = laneSpan(TODAY_ISO);
@@ -1900,12 +1996,13 @@ function drawFoyer(){
   $('foyer-list').innerHTML = laneHoursHTML(span) + ROOMS.map(r => {
     const st = roomState(r.id);
     // a board in the foyer says booked or free and nothing else — no group, no name
+    // or that somebody is praying in it, which is nobody's name and saves walking in on them
     const txt = st.kind === 'free' ? freeWords(r.id, st.until)
                                    : 'Booked until ' + hhmm(st.until);
     /* two states and no more. An amber dot would tell the whole foyer that a
        room was booked and nobody turned up, which is nobody's business there. */
-    return '<div class="frow ' + (st.kind === 'free' ? 'isfree' : 'isheld') + '">' +
-      '<span class="dot ' + (st.kind === 'free' ? 'free' : 'booked') + '"></span>' +
+    return '<div class="frow ' + (st.praying ? 'isprayer' : st.kind === 'free' ? 'isfree' : 'isheld') + '">' +
+      '<span class="dot ' + (st.praying ? 'quiet' : st.kind === 'free' ? 'free' : 'booked') + '"></span>' +
       '<span class="fn">' + esc(r.name) + '</span><span class="fs">' + esc(txt) + '</span>' +
       laneHTML(r, TODAY_ISO, span) + '</div>';
   }).join('');
@@ -1932,6 +2029,7 @@ function showDoorScreen(roomId){
   $('door-code').dataset.codefor = r.id;
   $('door-code').textContent = codeFor(r.id);
   show('screen-door');
+  rememberPlace('door');
   paintQRs();
 }
 
@@ -2071,6 +2169,14 @@ document.addEventListener('click', e => {
   if (d.sharecal){ shareCalendar(); return; }
   if (d.copycal){ copyCalendar(); return; }
   if (d.opencal){ showPublicCalendar(calendarScope()); return; }
+  if (d.calearlier != null){
+    S.calEarlier = !S.calEarlier;
+    const cal = t.nextElementSibling;
+    cal.classList.toggle('fromtoday', !S.calEarlier);
+    t.setAttribute('aria-expanded', String(S.calEarlier));
+    t.textContent = calEarlierWords(+d.calearlier);
+    return;
+  }
   if (d.lanebook){ askFromLane(t, e); return; }
   if (d.nav){ go(d.nav); return; }
   if (d.locked){ pressLocked(d.locked); return; }
@@ -2374,7 +2480,13 @@ document.addEventListener('click', e => {
     case 'btn-clearfilter': S.reg = { q:'', mark:'', room:'', limit:PAGE }; render(); break;
     case 'btn-selnone': S.regSel = {}; render(); break;
     case 'btn-selattend': markSelected(t.dataset.ids.split(',').map(Number)); break;
-    case 'btn-sure': { const go = S.sure; closeModal(); if (go) go(); break; }
+    case 'btn-sure': {
+      /* The box stays, saying so, until it is done. */
+      const yes = S.sure; S.sure = null;
+      const shut = () => { if ($('btn-sure')) closeModal(); };
+      Promise.resolve(yes && yes()).then(shut, shut);
+      break;
+    }
     case 'btn-seldel': confirmDelete(Object.keys(S.regSel).filter(k => S.regSel[k]).map(Number)); break;
     case 'btn-signout':
       stopCamera(); closeDrawer();
@@ -2871,6 +2983,7 @@ async function start(){
 }
 
 window.addEventListener('hashchange', route);
+window.addEventListener('popstate', wentBack);
 
 /* Skip to content moves focus, and leaves the address alone: the part after
    the # is how a scan, a shared calendar and Kharis sign-in arrive. */

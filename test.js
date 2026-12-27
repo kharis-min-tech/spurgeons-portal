@@ -2768,7 +2768,7 @@ ok('and the onsite team are offered nothing on the week either',
    !/data-answeropen/.test(run("S.page='calendar'; viewCalendar()")) &&
    !/data-quickopen/.test(run("viewCalendar()")));
 ok('but they still see what is on, and it is the building, not a week of',
-   /class="cal"/.test(run("viewCalendar()")) &&
+   /class="cal[ "]/.test(run("viewCalendar()")) &&
    run("calendarScope().kind") === 'building',
    'their own would be empty every week of the year, because they book nothing');
 ok('and the names on it are still nobody else\u2019s business',
@@ -3598,7 +3598,40 @@ const lane = (role, o) => { as('Samuel Boateng', role, 9);
   return run("BOOKINGS.forEach(b => { b.dept = b.dept || 'Youth'; }); ROOMS.map(r => laneHTML(r, TODAY_ISO, laneSpan(TODAY_ISO), " + o + ")).join('')"); };
 const seen = lane('user', '{ book:true, names:true }');
 ok('a member sees when a room is taken', /class="laneb/.test(seen));
-ok('and never what for', !/class="laneb[^>]*><b>/.test(seen));
+ok('and never what for', !/class="laneb(?! prayer)[^>]*><b>/.test(seen));
+
+section('What the two reviews found');
+const praying = "PRAYER = [{ id:1, room:'r4', on:TODAY_ISO, from:S.now - 30, to:S.now + 30, status:'coming' }," +
+  " { id:2, room:'r4', on:TODAY_ISO, from:S.now + 30, to:S.now + 60, status:'coming' }]; BOOKINGS = BOOKINGS.filter(b => b.room !== 'r4');";
+const prayed = run("(() => { const was = PRAYER, bk = BOOKINGS; " + praying +
+  " const out = { words: freeWords('r4', null), upto: hhmm(S.now + 60), empty: freeRoomsNow().some(r => r.id === 'r4')," +
+  " kind: roomState('r4').kind, lane: laneHTML(roomById('r4'), TODAY_ISO, laneSpan(TODAY_ISO)), blocks: prayerBlocks('r4', TODAY_ISO).length };" +
+  " PRAYER = was; BOOKINGS = bk; return out; })()");
+ok('a room somebody is praying in does not say it is free',
+   prayed.words === 'Prayer until ' + prayed.upto && prayed.empty === false, prayed.words);
+ok('but it can still be asked for, because nobody has booked it', prayed.kind === 'free');
+ok('and two times of prayer that meet are one block', prayed.blocks === 1 && /laneb prayer/.test(prayed.lane));
+const newCard = run("(() => { const om = openModal, was = S.user; let said = ''; openModal = h => { said = h; };" +
+  " S.user = { name:'Ruth', role:'admin' }; printCodes(null); openModal = om; S.user = was; return said; })()");
+ok('printing the door cards says the old ones stop, and asks first',
+   /stops working straight away/.test(newCard) && /id="btn-sure"/.test(newCard));
+const changing = run("(() => { const om = openModal, was = S.user; let said = ''; openModal = h => { said = h; };" +
+  " S.user = { name:'Ruth', role:'admin' }; editBooking(BOOKINGS[0].id); openModal = om; S.user = was; return said; })()");
+ok('changing a booking can change its day, and run past midnight',
+   /id="e-day" type="date"/.test(changing) && /id="e-overnight"/.test(changing));
+ok('Back goes to the screen before, and closes an open box first',
+   (() => { const seen = []; const h = ctx.history;
+     ctx.history = { state:null, pushState(st){ seen.push('push ' + st.page); this.state = st; }, replaceState(st){ seen.push('replace ' + st.page); this.state = st; } };
+     const was = run('S.page');
+     run("placed = false; S.page = 'rooms'; rememberPlace(); rememberPlace(); S.page = 'mine'; rememberPlace()");
+     ctx.history = h; ctx.WAS = was; run('S.page = WAS');
+     return seen.join() === 'replace rooms,push mine'; })());
+ok('nothing that worked is said in red', !/(released|Declined|called off|removed)[^;\n]*'bad'\)/.test(
+   fs.readFileSync(path.join(dir, 'app.js'), 'utf8').replace(/roomName\(id\)/g, '')));
+ok('on a phone the days that have gone fold away, so today comes first',
+   /\.cal\.fromtoday \.dayover\{display:none\}/.test(CSS) && /\.calearlier\{display:none\}/.test(CSS));
+ok('the main button has the accent drawn round it, and is still that lilac',
+   /\.btn:not\(\.ghost,\.danger,\.good,\.sm\)\{[^}]*border-color:var\(--brand\)/.test(CSS));
 ok('the office does', /class="laneb[^>]*><b>/.test(lane('admin', '{ names:true }')));
 ok('a gap can be pressed by somebody who may ask', /class="lanegap"/.test(seen));
 ok('and not by somebody who books nothing', !/lanegap/.test(lane('viewer', '{ book:true }')));

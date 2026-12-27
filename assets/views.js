@@ -71,8 +71,10 @@ function laneHTML(r, iso, span, o){
   const names = !!o.names && isAdmin();
   const may = o.book && canBook() && (isAdmin() || r.bookableBy !== 'admins');
   const key = r.id + '|' + iso;
+  const praying = prayerBlocks(r.id, iso);
   const words = blocks.map(b => (b.b.status === 'pending' ? 'asked for ' : 'booked ') +
-    hhmm(b.from) + ' to ' + hhmm(b.to)).join(', ');
+    hhmm(b.from) + ' to ' + hhmm(b.to))
+    .concat(praying.map(p => 'prayer ' + hhmm(p.from) + ' to ' + hhmm(p.to))).join(', ');
   return '<div class="lane" data-lane="' + key + '" style="--hours:' + (span[1] - span[0]) / 60 + '">' +
     '<span class="vh">' + esc(r.name) + ': ' + (words || 'nothing booked') + '. </span>' +
     (iso === TODAY_ISO && S.now > span[0]
@@ -83,6 +85,8 @@ function laneHTML(r, iso, span, o){
       '<button type="button" class="lanegap" tabindex="-1" data-lanebook="' + key + '" data-from="' + g.from +
       '" data-to="' + g.to + '" style="' + laneBox(g.from, g.to, span) + '" aria-label="' +
       esc(r.name) + ', free ' + hhmm(g.from) + ' to ' + hhmm(g.to) + '"></button>').join('') : '') +
+    praying.map(p => '<span class="laneb prayer" aria-hidden="true" style="' + laneBox(p.from, p.to, span) +
+      '" title="Prayer, ' + hhmm(p.from) + ' to ' + hhmm(p.to) + '"><b>Prayer</b></span>').join('') +
     blocks.map(b => '<span class="laneb' + (b.b.status === 'pending' ? ' wait' : '') + '" aria-hidden="true" ' +
       'data-block="' + key + '|' + b.id + '" style="' + laneBox(b.from, b.to, span) + '" title="' +
       hhmm(b.from) + ' to ' + hhmm(b.to) + (names ? ', ' + esc(b.b.dept) : '') + '">' +
@@ -326,10 +330,10 @@ function datalistsHTML(){
 function viewRooms(){
   if (S.openRoom) return dayViewHTML(S.openRoom);
   const states = ROOMS.map(r => ({ r, vs: visibleState(r.id) }));
-  const free = states.filter(x => x.vs.kind === 'free');
+  const free = states.filter(x => isEmptyNow(x.vs));
   const onlyFree = S.roomsFilter === 'free';
   const list = (onlyFree ? free : states).slice().sort((a,b) => {
-    const fa = a.vs.kind === 'free', fb = b.vs.kind === 'free';
+    const fa = isEmptyNow(a.vs), fb = isEmptyNow(b.vs);
     return fa === fb ? b.r.seats - a.r.seats : (fa ? -1 : 1);
   });
 
@@ -345,8 +349,8 @@ function viewRooms(){
       '<div class="availrow head"><span class="an dim">' +
         (canBook() ? 'Press a gap to ask for it' : '') + '</span>' + laneHoursHTML(span) + '</div>' +
       list.map(({ r, vs }) => {
-      const isFree = vs.kind === 'free';
-      const when = isFree
+      const isFree = isEmptyNow(vs);
+      const when = vs.kind === 'free'
         ? freeWords(r.id, vs.until)
         /* An ask is not a booking and must not be read as one, but it is not
            free either — asking for it again is refused. */
@@ -363,7 +367,8 @@ function viewRooms(){
         /* The same three the key under the calendar gives: purple booked,
            amber waiting on the office, red in use. Free has no colour of the
            three because it is not a booking. */
-        '<span class="when ' + (vs.kind === 'free' ? 'isfree'
+        '<span class="when ' + (isFree ? 'isfree'
+                              : vs.praying ? 'isprayer'
                               : vs.kind === 'asked' ? 'isasked'
                               : vs.kind === 'inuse' ? 'isinuse' : 'isbooked') + '">' + when +
           (vs.kind === 'asked' ? '<br><span class="dim">waiting for the office</span>' : '') +
@@ -483,7 +488,7 @@ function viewBook(){
        watchnight service. The portal asks rather than deciding. */
     result = '<div class="note bad"><strong>That finishes before it starts.</strong> ' +
       'Change the time, or say it runs past midnight.' +
-      '<label class="row" style="margin-top:10px;justify-content:flex-start;gap:8px">' +
+      '<label class="tickrow">' +
         '<input type="checkbox" id="f-overnight"' + (f.overnight ? ' checked' : '') + '>' +
         '<span>It runs past midnight and finishes at ' + esc(f.to) + ' the next morning</span>' +
       '</label></div>';
@@ -680,7 +685,8 @@ function viewAdminRooms(){
             : '') + '</span></td>' +
         '<td class="tnum c-seats" style="text-align:right">' + r.seats + '</td>' +
         '<td class="c-lane">' + laneHTML(r, TODAY_ISO, span, { book:true, names:true }) + '</td>' +
-        '<td class="c-side">' + (st.kind === 'free' ? '<span class="pill roomfree">free</span>'
+        '<td class="c-side">' + (isEmptyNow(st) ? '<span class="pill roomfree">free</span>'
+          : st.praying ? '<span class="pill flat">prayer</span>'
           : st.kind === 'inuse' ? '<span class="pill inuse">in use</span>' : '<span class="pill booked">booked</span>') +
         '</td>' +
         '<td class="c-acts" style="text-align:right;white-space:nowrap">' +
@@ -1204,12 +1210,23 @@ function quickAddHTML(iso){
   '</div>';
 }
 
+const calEarlierWords = n => S.calEarlier ? 'Hide the days that have gone'
+  : 'Show earlier this week' + (n ? ', ' + n + (n === 1 ? ' booking' : ' bookings') : '');
 function calendarGridHTML(scope, pub, iso){
   /* Only the office answers an ask or adds a booking from here, and never
      through a shared link, which has no reader to be anybody. */
   const office = !pub && isAdmin();
-  return '<div class="cal">' + calendarWeek(scope, pub, iso).map(d =>
-    '<div class="calday' + (d.day.iso === TODAY_ISO ? ' today' : '') + '">' +
+  const week = calendarWeek(scope, pub, iso);
+  /* On a phone the days are one under the other, so by Friday today was four
+     screens down. The days that have gone fold away there, and come back when
+     they are asked for. A computer shows all seven, as it did. */
+  const thisWeek = week.some(d => d.day.iso === TODAY_ISO);
+  const over = d => thisWeek && d.day.iso < TODAY_ISO;
+  const earlier = week.filter(over).reduce((n, d) => n + d.items.length, 0);
+  return (week.some(over) ? '<button class="btn ghost calearlier" data-calearlier="' + earlier + '" aria-expanded="' +
+      (S.calEarlier ? 'true' : 'false') + '">' + calEarlierWords(earlier) + '</button>' : '') +
+    '<div class="cal' + (S.calEarlier ? '' : ' fromtoday') + '">' + week.map(d =>
+    '<div class="calday' + (d.day.iso === TODAY_ISO ? ' today' : over(d) ? ' dayover' : '') + '">' +
       '<div class="calhd"><b>' + d.day.key + '</b><span class="tnum">' + d.day.num + ' ' + d.day.mon + '</span>' +
       (d.day.iso === TODAY_ISO ? '<i>today</i>' : '') +
       (office ? '<span class="spacer"></span>' +
@@ -1627,7 +1644,7 @@ function sessionCardHTML(b){
   const over = hasFinished(b);
   const running = !over && b.from <= S.now && b.status === 'in-use';
   const left = b.to - S.now;
-  return '<li class="sess ' + (open ? 'ready' : MARKS[k].tone) + (over ? ' over' : '') + '">' +
+  return '<li class="sess ' + (open ? 'ready' : MARKS[k].tone) + (over ? ' dayover' : '') + '">' +
     '<span class="stime"><b>' + hhmm(b.from) + '</b>' + hhmm(b.to) + '</span>' +
     '<span class="sbody"><b>' + esc(room.name) + '</b>' +
     '<span class="swhere">' + esc(b.dept) + (b.repeat ? ' · every week' : '') +
