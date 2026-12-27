@@ -258,8 +258,8 @@ function viewRooms(){
         /* An ask is not a booking and must not be read as one, but it is not
            free either — asking for it again is refused. */
         : vs.kind === 'asked'
-          ? 'Asked for till ' + hhmm(vs.until)
-          : 'Booked till ' + hhmm(vs.until);
+          ? 'Asked for until ' + hhmm(vs.until)
+          : 'Booked until ' + hhmm(vs.until);
       return '<div class="availrow">' +
         roomShotHTML(r) +
         '<span class="an"><b>' + esc(r.name) + '</b>' +
@@ -273,7 +273,7 @@ function viewRooms(){
         '<span class="when ' + (vs.kind === 'free' ? 'isfree'
                               : vs.kind === 'asked' ? 'isasked'
                               : vs.kind === 'inuse' ? 'isinuse' : 'isbooked') + '">' + when +
-          (vs.kind === 'asked' ? '<br><span class="dim">waiting on the office</span>' : '') +
+          (vs.kind === 'asked' ? '<br><span class="dim">waiting for the office</span>' : '') +
         '</span>' +
         '<button class="btn' + (isFree ? '' : ' ghost sm') + '" data-askroom="' + r.id + '">' +
           (isFree ? (needsApproval() ? 'Request' : 'Book') : 'Another time') + '</button>' +
@@ -422,9 +422,9 @@ function viewBook(){
     '<div class="band"><span class="eyebrow">' + ROLE_LABEL[S.user.role] + '</span>' +
     '<h1>' + (needsApproval() ? 'Request a room' : 'Book a room') + '</h1><p class="muted">' +
     (needsApproval()
-      ? 'Six boxes, then it goes to the church office. Nobody books a room here. You ask for one, and ' +
+      ? 'This goes to the church office. Nobody books a room here. You ask for one, and ' +
         'nothing is held until they say yes. That is the same for everybody, a pastor included.'
-      : 'Six boxes. You are the office, so yours is booked as you make it.') + '</p></div>' +
+      : 'You are the office, so yours is booked as you make it.') + '</p></div>' +
 
     /* Which kind of booking, at the top of the one screen. Ruth, 15
        December: "put a section at top of book a room for scheduled booking,
@@ -521,7 +521,7 @@ function viewScan(){
   const soon = waiting.filter(b => checkInState(b) === 'early').sort((a,b) => a.from - b.from)[0];
 
   return '<div class="stack"><div class="band"><h1>Check in</h1>' +
-    '<p class="sub">Use the camera, or type the six letters under the square. ' +
+    '<p class="sub">Use the camera, or type the code under the square. ' +
     'It opens a booking of yours.</p></div>' +
     (lost
       ? '<div class="note warn"><strong>' + esc(roomName(lost.room)) + ' went back to free.</strong> ' +
@@ -553,7 +553,7 @@ function viewScan(){
           '<option value="' + esc(r.id) + '"' + (r.id === (S.scanRoom || (target && target.room) || '') ? ' selected' : '') + '>' +
           esc(r.name) + '</option>').join('') +
         '</select></label>' +
-      '<label class="field">Six letters' +
+      '<label class="field">Code, six letters and numbers' +
         '<input id="f-scancode" autocomplete="off" autocapitalize="characters" spellcheck="false" ' +
           'maxlength="200" placeholder="Under the square, or paste the link" value="' +
           esc(S.scanCode || '') + '"></label>' +
@@ -743,7 +743,7 @@ function viewOneCode(){
     '<h1>' + esc(r.name) + '</h1><p class="muted">' +
     (st.kind === 'free'
       ? (st.until ? 'Free until ' + hhmm(st.until) : 'Free all day')
-      : 'Booked till ' + hhmm(st.until)) + '</p></div>' +
+      : 'Booked until ' + hhmm(st.until)) + '</p></div>' +
     '<span class="spacer"></span>' +
     '<button class="btn" data-doorscreen="' + r.id + '">Door screen</button>' +
     '<button class="btn ghost" data-printone="' + r.id + '">Print this one</button>' +
@@ -822,7 +822,7 @@ function keepHowLongHTML(){
         '<input id="f-keep-register" type="number" min="30" max="3650" step="1" ' +
         'value="' + (S.registerKeepDays || 400) + '"></label>' +
     '</div>' +
-    '<button class="btn" id="btn-keep" style="align-self:flex-start">Save how long</button>' +
+    '<button class="btn" id="btn-keep" style="align-self:flex-start">Save</button>' +
   '</div>';
 }
 
@@ -834,7 +834,7 @@ function viewConfig(){
   if (early.indexOf(S.openEarlyMin) < 0) early.push(S.openEarlyMin);
   const opt = (list, current, tail) => list.map(m =>
     '<option value="' + m + '"' + (m === current ? ' selected' : '') + '>' +
-    m + ' minutes' + tail + '</option>').join('');
+    (m ? m + ' minutes' + tail : 'When it starts') + '</option>').join('');
   return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Configurations</h1>' +
     '<p class="sub">How checking in works for the whole building. One setting, every room.</p></div>' +
     '<div class="card stack"><span class="eyebrow">When checking in opens</span>' +
@@ -2516,7 +2516,7 @@ function prayerRoomsHTML(iso){
         '<span>' + esc(shortDate(x.worst.day)) + ' \u00b7 ' + hhmm(x.worst.at) + '</span></span>' +
         '<span class="rlbar"><i style="width:' + pct + '%"></i></span>' +
         '<span class="rlnum tnum">' + l.taken + ' / ' + l.spaces + '</span>' +
-        '<span class="rlsay">' + esc(roomSpaceWords(l)) + '</span>' +
+        '<span class="rlsay">' + esc(roomSpaceWords(l, true)) + '</span>' +
       '</div>';
     }).join('') + '</div>' +
     '<p class="dim">Counted at the busiest moment of the week for each room, and everybody ' +

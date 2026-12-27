@@ -1155,11 +1155,11 @@ function toggleWeek(id, week){
   const weeks = seriesOccurrences(sr);
   const it = weeks.find(w => w.week === week);
   if (!it || !it.booking){
-    toast('That week is not booked, so there is nothing to drop.', 'bad');
+    toast('That week is not booked, so there is nothing to skip.', 'bad');
     return;
   }
   if (it.skipped){
-    toast('A week that has been dropped is put back by booking it again on the Book screen.', '');
+    toast('A week that was skipped is put back by booking it again under Book a room.', '');
     return;
   }
   return thenRefresh(() => API.cancelBooking(it.booking.id, { reason: 'One week of a term dropped.' }),
@@ -1658,13 +1658,13 @@ let camStream = null, camRAF = null;
 async function startCamera(){
   const video = $('scanvideo'), state = $('scanstate');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    state.textContent = 'This browser will not give a web page the camera. Type the six letters under the QR instead.';
+    state.textContent = 'This browser will not give a web page the camera. Type the code under the square instead.';
     return;
   }
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' }, audio:false });
   } catch (e){
-    state.textContent = 'The camera was refused. Type the six letters under the QR instead.';
+    state.textContent = 'The camera was refused. Type the code under the square instead.';
     return;
   }
   video.srcObject = camStream;
@@ -1715,7 +1715,7 @@ function showFoyer(){
     const st = roomState(r.id);
     // a board in the foyer says booked or free and nothing else — no group, no name
     const txt = st.kind === 'free' ? (st.until ? 'Free until ' + hhmm(st.until) : 'Free all day')
-                                   : 'Booked till ' + hhmm(st.until);
+                                   : 'Booked until ' + hhmm(st.until);
     /* two states and no more. An amber dot would tell the whole foyer that a
        room was booked and nobody turned up, which is nobody's business there. */
     return '<div class="frow ' + (st.kind === 'free' ? 'isfree' : 'isheld') + '">' +
@@ -2339,7 +2339,7 @@ function typeCode(){
   S.scanRoom = roomId;
   const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!roomId){ toast('Choose the room.', 'bad'); return; }
-  if (code.length !== 6){ toast('Type the six letters under the square.', 'bad'); return; }
+  if (code.length !== 6){ toast('The code is six letters and numbers, under the square.', 'bad'); return; }
   scanConfirm(roomId, code, false);
 }
 

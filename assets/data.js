@@ -527,9 +527,9 @@ const shareLeft = load =>
 /* The same thing in words, because a number on its own does not tell
    anybody whether to worry. The room being in use comes first: there is no
    point telling somebody there are two spaces in a room nobody can pray in. */
-function roomSpaceWords(load){
+function roomSpaceWords(load, office){
   if (!load) return '';
-  if (load.meetings.length) return roomInUseWords(load);
+  if (load.meetings.length) return roomInUseWords(load, office);
   const { spaces, taken, left } = load;
   if (left < 0) return 'Over by ' + (-left) + '. ' + load.room.name + ' holds ' + spaces +
                        ' and ' + taken + ' are coming.';
@@ -546,13 +546,14 @@ function roomSpaceWords(load){
 }
 
 /* 'Room 2 is in use then — there is a meeting for Youth from 10:00 to 12:00.' */
-function roomInUseWords(load){
+/* `office` leaves off the advice, which is for somebody filling the form in. */
+function roomInUseWords(load, office){
   if (!load || !load.meetings.length) return '';
   const b = load.meetings[0];
   const until = hhmm(b.to) + (b.endsNextDay ? ' the next morning' : '');
   return load.room.name + ' is in use then. There is a meeting' +
-    (b.dept ? ' for ' + b.dept : '') + ' from ' + hhmm(b.from) + ' to ' + until +
-    '. Please pick another time, or another room.';
+    (b.dept ? ' for ' + b.dept : '') + ' from ' + hhmm(b.from) + ' to ' + until + '.' +
+    (office ? '' : ' Please pick another time, or another room.');
 }
 
 /* Whether the form may be sent at all. A room in use is not a matter of
@@ -787,9 +788,9 @@ function roomState(roomId){
 }
 function stateLine(st){
   if (st.kind === 'free')  return st.until ? 'Free until ' + hhmm(st.until) : 'Free all day';
-  if (st.kind === 'inuse') return 'In use till ' + hhmm(st.until) + ' · ' + st.booking.dept;
-  if (st.kind === 'asked') return 'Asked for till ' + hhmm(st.until) + ' · waiting on the office';
-  return 'Busy till ' + hhmm(st.until) + ' · ' + st.booking.dept;
+  if (st.kind === 'inuse') return 'In use until ' + hhmm(st.until) + ' · ' + st.booking.dept;
+  if (st.kind === 'asked') return 'Asked for until ' + hhmm(st.until) + ' · waiting for the office';
+  return 'Busy until ' + hhmm(st.until) + ' · ' + st.booking.dept;
 }
 /* Who a room is normally run by. An admin is the office, so the question does
    not apply to them; for everybody else it decides what the Rooms list says
@@ -1066,10 +1067,10 @@ function visibleState(roomId){
 }
 function visibleLine(vs){
   if (vs.kind === 'free')  return vs.until ? 'Free until ' + hhmm(vs.until) : 'Free all day';
-  if (vs.kind === 'inuse') return 'In use till ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
-  if (vs.kind === 'asked') return 'Asked for till ' + hhmm(vs.until) + ' · waiting on the office';
-  if (vs.kind === 'held')  return 'Booked till ' + hhmm(vs.until) + ' · ' + vs.booking.dept + ' · not scanned';
-  return 'Busy till ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
+  if (vs.kind === 'inuse') return 'In use until ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
+  if (vs.kind === 'asked') return 'Asked for until ' + hhmm(vs.until) + ' · waiting for the office';
+  if (vs.kind === 'held')  return 'Booked until ' + hhmm(vs.until) + ' · ' + vs.booking.dept + ' · not scanned';
+  return 'Busy until ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
 }
 const dotFor = k => k === 'free' ? 'free' : k === 'inuse' ? 'inuse' : 'held';
 

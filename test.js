@@ -1128,11 +1128,11 @@ ok('the office is told who was emailed',
 ok('a room asked for now does not read as free',
    run('roomState("r4").kind') === 'asked');
 ok('and says what it is waiting on',
-   /waiting on the office/.test(run('stateLine(roomState("r4"))')));
+   /waiting for the office/.test(run('stateLine(roomState("r4"))')));
 ok('it is not counted among the free rooms',
    run('freeRoomsNow().some(r => r.id === "r4")') === false);
 ok('and the rooms screen says so in words',
-   /Asked for till 13:00/.test(run("S.page='rooms'; viewRooms()")));
+   /Asked for until 13:00/.test(run("S.page='rooms'; viewRooms()")));
 ok('a room nobody has asked for is still free',
    run('roomState("r5").kind') === 'free',
    'Room 5 is booked at 19:00, which is not now');
@@ -3051,6 +3051,19 @@ ok('the corner line is smaller than the meeting beside it',
    /\.cev \.cvby\{[^}]*font-size:\.62rem/.test(CSS) &&
    /\.cev \.cvby\{[^}]*text-align:right/.test(CSS) &&
    /\.cev \.cvw\{font-size:var\(--t-small\)/.test(CSS) && remOf('small') > .62);
+
+section('One word for one thing');
+const SAID = VIEWS_SRC_ALL + APP_SRC + INDEX_HTML +
+  fs.readFileSync(path.join(__dirname, 'assets', 'data.js'), 'utf8');
+ok('until, on every screen, never till',
+   !/(Booked|In use|Asked for|Busy) till/.test(SAID));
+ok('a door code is letters and numbers, so it is not called six letters',
+   !/[Ss]ix letters(?! and numbers)/.test(SAID), 'four of the last five had a number in them');
+ok('the office is not told to pick another room for somebody else\u2019s prayer',
+   !/Please pick another/.test(run('roomSpaceWords(prayerRoomLoad("main", ' + SAT + ', 360, 450), true)')) &&
+   /Please pick another/.test(run('roomSpaceWords(prayerRoomLoad("main", ' + SAT + ', 360, 450))')));
+ok('nothing opens nought minutes before it starts',
+   /When it starts/.test(run('viewConfig()')) && !/>0 minutes/.test(run('viewConfig()')));
 
 section('Eight sizes of writing, each with a job');
 ok('there are eight, and each is a step up from the last',
