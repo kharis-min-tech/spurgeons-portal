@@ -372,13 +372,14 @@ function bookingsOn(iso){
    deleted, because the church has to be able to answer 'what happened to our
    room' a year later — and the portal then asks for the building again.    */
 async function cancelBookings(ids, reason){
-  let n = 0;
+  const failed = [];
+  let why = '';
   for (const id of ids){
-    try { await API.cancelBooking(id, { reason }); n++; }
-    catch (e) { S.problem = e.message; }
+    try { await API.cancelBooking(id, { reason }); }
+    catch (e) { failed.push(id); why = e.message; }
   }
-  await refreshBuilding();
-  return n;
+  await refreshBuilding().catch(() => {});
+  return { failed, why };
 }
 const hasBookingsOn = iso => bookingsOn(iso).length > 0;
 const EARLIEST_ISO = () => shiftIso(TODAY_ISO, -HISTORY_DAYS());

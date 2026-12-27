@@ -2692,14 +2692,14 @@ function prayerDetailHTML(s){
       (s.ruledBy ? ', ' + esc(s.ruledBy) : '') + '</p>' : '') +
     (s.note ? '<p class="dim">Office note: \u201C' + esc(s.note) + '\u201D' +
       (s.notedBy ? ', ' + esc(s.notedBy) : '') + '</p>' : '') +
-    '<label class="field">A note from the office' +
+    '<label class="field">Office note<span class="dim">Only the office sees this.</span>' +
       '<textarea id="pr-note-' + s.id + '" rows="2" maxlength="600" placeholder="What you did ' +
       'about it: rang them, opened the hall, put the heating on.">' + esc(s.note || '') +
       '</textarea></label>' +
     '<div class="row">' +
       '<button class="btn sm" data-praynote="' + s.id + '">Save the note</button>' +
       (s.status === 'coming'
-        ? '<button class="btn ghost sm" data-unpray="' + s.id + '">Cancel their booking</button>'
+        ? '<button class="btn ghost sm" data-unpray="' + s.id + '">Cancel their time</button>'
         : '<span class="dim">' +
           (s.status === 'waiting' ? 'Still waiting for an answer.'
            : s.status === 'declined' ? 'You said no to this one.'

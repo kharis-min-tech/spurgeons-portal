@@ -1070,33 +1070,37 @@ function prayerAnswerSaid(s, decision){
     : 'Not this time. ' + who + '. They have been emailed your reason.';
 }
 
-async function stopPraying(id){
+function stopPraying(id){
   const s = PRAYER.find(x => x.id === id);
-  const own = !!s && s.yours === true;
-
-
-  if (isAdmin() && !own){
-    const box = $('pr-note-' + id);
-    const reason = box ? (box.value || '').trim() : '';
-    if (!reason){
-      S.prayOpen = id; render();
-      toast('Write a line saying why first. They get sent it, so they are not ' +
-            'turning up to a locked building.', 'bad');
-      const put = $('pr-note-' + id);
-      if (put && put.focus) put.focus();
-      return;
-    }
-    await thenRefresh(() => API.stopPraying(id, { reason }),
-      'Taken off the prayer list, and told why.', 'good');
-    return;
-  }
+  if (!s){ toast('That is not on the list any more.', 'bad'); return; }
+  if (isAdmin() && s.yours !== true) return askWhyNoPrayer(s);
 
   return areYouSure({ ask: 'Take your name off the prayer list?',
-    why: s ? prayerRoomName(s) + ', ' + prayerDayLabel(s.on) + ', ' + hhmm(s.from) + ' to ' + hhmm(s.to) +
-             '. Your space goes to somebody else.' : 'Your space goes to somebody else.',
+    why: prayerRoomName(s) + ', ' + prayerDayLabel(s.on) + ', ' + hhmm(s.from) + ' to ' + hhmm(s.to) +
+         '. Your space goes to somebody else.',
     yes: 'Take my name off', no: 'I am still coming',
     go: () => thenRefresh(() => API.stopPraying(id),
       'Your name is off the list. Come another time.', 'good') });
+}
+
+/* The office cancelling somebody else's. The reason is asked for in a box of
+   its own, always empty: it used to be taken from the office's note beside the
+   button, so whatever was written there for the office went to the person. */
+function askWhyNoPrayer(s){
+  openModal('<h2>Cancel ' + esc(s.name || 'this person') + '\u2019s time of prayer?</h2>' +
+    '<p class="dim">' + esc(prayerRoomName(s)) + ', ' + esc(prayerDayLabel(s.on)) + ', ' +
+      hhmm(s.from) + '\u2013' + hhmm(s.to) + '</p>' +
+    '<label class="field">Why<span class="dim">They are sent this. Your office note is not sent.</span>' +
+    '<textarea id="pr-why" rows="3" maxlength="600"></textarea></label>' +
+    '<div class="row"><button class="btn danger" data-dounpray="' + s.id + '">Cancel their time</button>' +
+    '<button class="btn ghost" data-closemodal="1">Keep it</button></div>');
+}
+async function cancelPrayer(id){
+  const box = $('pr-why');
+  const reason = box ? box.value.trim() : '';
+  if (!reason) return sayWhyFirst(box);
+  const out = await thenRefresh(() => API.stopPraying(id, { reason }), 'Cancelled, and they are sent your reason.', 'good');
+  if (out && $('pr-why')) closeModal();
 }
 
 async function savePrayerNote(id){
@@ -1683,13 +1687,23 @@ function confirmDelete(ids){
     '<button class="btn ghost" data-closemodal="1">Keep ' + (rows.length === 1 ? 'it' : 'them') + '</button></div>');
 }
 
+/* Says what happened, not what was asked for. A room is only called free when
+   it is: the office gives rooms away on the strength of this line. Whatever
+   could not be cancelled stays ticked, so it can be tried again. */
+function cancelledWords(gone, failed, why){
+  const bookings = n => n + ' booking' + (n === 1 ? '' : 's');
+  if (!failed) return bookings(gone) + ' cancelled. The room is free for anybody now.';
+  return (gone ? bookings(gone) + ' cancelled. ' + failed : bookings(failed)) +
+    ' could not be cancelled, and still ' + (failed === 1 ? 'has its' : 'have their') + ' room. ' + why;
+}
 async function doDelete(ids){
   const why = $('d-why') ? ($('d-why').value || '').trim() : '';
   closeModal();
-  const n = await cancelBookings(ids, why);
-  ids.forEach(id => { delete S.regSel[id]; if (S.regOpen === id) S.regOpen = null; });
+  const out = await cancelBookings(ids, why);
+  const gone = ids.filter(id => !out.failed.includes(id));
+  gone.forEach(id => { delete S.regSel[id]; if (S.regOpen === id) S.regOpen = null; });
   armDeadlines(); render();
-  toast(n + ' booking' + (n === 1 ? '' : 's') + ' cancelled. The room is free for anybody now.', 'good');
+  toast(cancelledWords(gone.length, out.failed.length, out.why), out.failed.length ? 'bad' : 'good');
 }
 
 /* Taking a room out of the building. Nothing is deleted: a room that has had
@@ -2280,6 +2294,7 @@ document.addEventListener('click', e => {
   if (d.prayyes){ rulePrayer(+d.prayyes, 'approve'); return; }
   if (d.prayno){ rulePrayer(+d.prayno, 'decline'); return; }
   if (d.unpray){ stopPraying(+d.unpray); return; }
+  if (d.dounpray){ cancelPrayer(+d.dounpray); return; }
   if (d.praynote){ savePrayerNote(+d.praynote); return; }
   if (d.arrived){ answerWhoArrived(d.arrived); return; }
   if (d.editroom){ editRoomModal(d.editroom); return; }

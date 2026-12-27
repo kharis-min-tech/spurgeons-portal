@@ -3653,6 +3653,13 @@ ok('the office can be reached, once it has said how, and not before',
 run("S.officeEmail = ''; S.officePhone = ''; true");
 ok('a board that cannot reach the building says how old it is',
    /MISSES_BEFORE_SAYING/.test(APP_SRC) && /id="foyer-stale"/.test(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')));
+ok('cancelling somebody\u2019s time of prayer asks why in a box of its own',
+   /id="pr-why" rows="3" maxlength="600"><\/textarea>/.test(APP_SRC) &&
+   !/\$\('pr-note-' \+ id\)/.test(APP_SRC.slice(APP_SRC.indexOf('function stopPraying'), APP_SRC.indexOf('async function savePrayerNote'))));
+ok('a cancel that failed never says the room is free',
+   !/free/.test(run("cancelledWords(0, 2, 'No connection.')")) && !/free/.test(run("cancelledWords(1, 1, 'Gone.')")) &&
+   /2 bookings could not be cancelled, and still have their room\. No connection\./.test(run("cancelledWords(0, 2, 'No connection.')")) &&
+   /room is free/.test(run("cancelledWords(2, 0, '')")));
 ok('the shared calendar email names the week, not a month in the code', !/' March/.test(VIEWS_SRC));
 ok('the room is a list that opens', /<select id="f-room">/.test(run("S.page='book'; viewBook()")));
 ok('the main button has the accent drawn round it, and is still that lilac',

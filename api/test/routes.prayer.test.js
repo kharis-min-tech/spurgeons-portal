@@ -465,6 +465,27 @@ test('coming in to pray', { skip: skipWithoutPostgres }, async t => {
         'they will have got up at five for it');
     });
 
+    await t.test('the office’s own note is never sent or shown to the person', async () => {
+      const PRIVATE = 'Rang twice, no answer.', WHY = 'The boiler has failed.';
+      const made = await read('POST', '/prayer',
+        { on: dayShift(today, 5), from: 540, to: 600, room: 'r5' }, token.other);
+      const id = made.body.prayer.id;
+      assert.equal((await read('PATCH', `/prayer/${id}`, { note: PRIVATE }, token.admin)).status, 200);
+
+      const theirs = await read('GET', '/state', null, token.other);
+      assert.equal(theirs.body.prayer.find(p => p.id === id).note, null, 'not on their own screen');
+
+      const off = await read('POST', `/prayer/${id}/cancel`, { reason: WHY }, token.admin);
+      assert.equal(off.status, 200);
+      assert.equal(off.body.prayer.note, PRIVATE, 'the office still has its note');
+      assert.equal(off.body.prayer.said, WHY, 'and what it told them is kept apart');
+
+      const [sent] = await sql`select body from public.emails
+                                where prayer_id = ${id} and subject like '%has been cancelled%'`;
+      assert.match(sent.body, /The boiler has failed/);
+      assert.doesNotMatch(sent.body, /Rang twice/);
+    });
+
     await t.test('taking your own name off keeps the row', async () => {
       const { status, body } = await read('POST', `/prayer/${mine}/cancel`, {}, token.member);
       assert.equal(status, 200);

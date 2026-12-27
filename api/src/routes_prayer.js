@@ -408,17 +408,19 @@ export async function cancel(sql, request, who, id, body, env) {
   const office = isAdmin(who) && s.person_id !== who.id;
   /* The office cannot take somebody off without saying why. They will have
      got up at five for it; 'no' with nothing after it is not an answer. */
-  const reason = isAdmin(who) ? String(body.reason || '').trim() : '';
+  const reason = office ? String(body.reason || '').trim() : '';
   if (office && !reason) {
     return refuse('Say why, so they are not turning up to a locked building.');
   }
 
   await sql`update public.prayer_signups set status = 'cancelled' where id = ${id}`;
   /* The office taking somebody off says why, and signs it. Somebody taking
-     their own name off owes nobody an explanation. */
+     their own name off owes nobody an explanation.
+     It is kept with the office's answers, which are for the person. The
+     office's own note is a different thing: it stays as it was, unsent. */
   if (reason) {
     await sql`update public.prayer_signups
-                 set office_note = ${reason}, noted_by = ${who.id}, noted_at = now()
+                 set decision_note = ${reason}, ruled_by = ${who.id}, ruled_at = now()
                where id = ${id}`;
   }
 

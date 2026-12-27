@@ -256,7 +256,8 @@ export async function tellPrayerOff(sql, env, prayerId) {
   try {
     const row = await prayerDetails(sql, prayerId);
     if (!row) return;
-    const [note] = await sql`select office_note from public.prayer_signups where id = ${prayerId}`;
+    // what the office said to them, and never the note it keeps for itself
+    const [said] = await sql`select decision_note from public.prayer_signups where id = ${prayerId}`;
     await sendAndRecord(sql, env, {
       kind: 'prayer',
       person: { id: row.person_id, name: row.person_name, email: row.email,
@@ -266,7 +267,7 @@ export async function tellPrayerOff(sql, env, prayerId) {
       text:
         `We are sorry — the church office has had to cancel your prayer ` +
         `booking.\n\n` +
-        (note && note.office_note ? `${note.office_note}\n\n` : '') +
+        (said && said.decision_note ? `${said.decision_note}\n\n` : '') +
         `Please ask again for another time in the Hub, or ring the office and ` +
         `we will find you one.` + SIGN_OFF,
       prayerId,

@@ -167,8 +167,9 @@ export function prayerFor(row, who) {
     name: mine ? row.name : null,
     contact: mine ? (row.contact || '') : null,
     focus: mine ? (row.focus || '') : null,
-    note: mine ? (row.office_note || '') : null,
-    notedBy: mine ? (row.noted_by_name || null) : null,
+    // the office's note to itself: not even the person it is about
+    note: isAdmin(who) ? (row.office_note || '') : null,
+    notedBy: isAdmin(who) ? (row.noted_by_name || null) : null,
     // what the office said when it answered, and who answered
     said: mine ? (row.decision_note || '') : null,
     ruledBy: mine ? (row.ruled_by_name || null) : null,
