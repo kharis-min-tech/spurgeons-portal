@@ -2,7 +2,7 @@
 
 S.page = 'calendar'; S.openRoom = null; S.bookResult = null; S.pendingEmail = null;
 S.openMail = null; S.openInvite = null; S.inviteBooking = null; S.roomsFilter = 'all'; S.askResult = null;
-S.pendingScan = null; S.openCode = null; S.showShare = false; S.pickOpen = false;
+S.pendingScan = null; S.openCode = null; S.showShare = false; S.pickOpen = false; S.calEarlier = false;
 S.photoRoom = null; S.photoAt = 0;
 /* The log's own filters: what kind, which room, and which day of it. */
 S.logKind = 'all'; S.logRoom = ''; S.logDay = '';
@@ -77,17 +77,59 @@ function tick(){
 }
 
 /* ---------- toast ---------- */
+/* A message stays long enough to be read: longer ones for longer. */
+const TOAST_LEAST_MS = 4600, TOAST_START_MS = 2000, TOAST_LETTER_MS = 65;
 let toastTimer;
 function toast(msg, kind){
   document.querySelectorAll('.toast').forEach(t => t.remove());
   const el = document.createElement('div');
   el.className = 'toast ' + (kind || '');
-  el.setAttribute('role','status');
   el.textContent = msg;
-  document.body.appendChild(el);
+  /* The box it goes in is always on the page and is what a screen reader
+     listens to. One that arrives already full of words is often not read. */
+  $('toasts').appendChild(el);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.remove(), 4600);
+  /* Long enough to read what it says, and gone at a press if it is in the way. */
+  el.addEventListener('click', () => el.remove());
+  toastTimer = setTimeout(() => el.remove(), Math.max(TOAST_LEAST_MS, TOAST_START_MS + String(msg).length * TOAST_LETTER_MS));
 }
+
+/* ---------- on its way ----------
+   Whatever was pressed says so until the answer is back and drawn, and cannot
+   be pressed again meanwhile. Done once, here, for every button that saves. */
+let pressed = null, busyBtn = null;
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('button');
+  if (t && t === busyBtn){ e.preventDefault(); e.stopImmediatePropagation(); return; }
+  pressed = t || null;
+}, true);
+document.addEventListener('change', () => {
+  pressed = null;
+  if ($('e-miss')) $('e-miss').hidden = true;                    // it was about what has just been changed
+}, true);
+
+function nowSending(){
+  const t = pressed;
+  if (busyBtn || !t || !t.closest('#view, .modal')) return;      // signing in says its own
+  if (!t.isConnected){ toast('Sending\u2026', ''); return; }
+  busyBtn = t;
+  t.dataset.was = t.innerHTML;
+  t.style.minWidth = t.offsetWidth + 'px';                       // so nothing beside it moves
+  t.setAttribute('aria-busy', 'true');
+  if (t.textContent.trim().length > 1)
+    t.textContent = t.dataset.busy || (/^Save/.test(t.textContent) ? 'Saving\u2026' : 'Sending\u2026');
+}
+function allBack(){
+  const t = busyBtn;
+  busyBtn = null; pressed = null;
+  if (!t) return;
+  t.innerHTML = t.dataset.was;
+  t.style.minWidth = '';
+  t.removeAttribute('aria-busy');
+  delete t.dataset.was;
+}
+API.watch.sending = nowSending;
+API.watch.quiet = allBack;
 
 /* ---------- grace period ---------- */
 /* Each unscanned booking that is already running gets a real deadline, so the
@@ -115,6 +157,23 @@ function graceLeftText(b){
 }
 
 /* ---------- render ---------- */
+/* How to find a thing again once the screen has been drawn afresh: by its id,
+   or by what it does. So the keyboard stays where it was, on a button too. */
+function sameAgain(el){
+  if (el.id) return '#' + CSS.escape(el.id);
+  const mark = Array.prototype.find.call(el.attributes || [], x => x.name.startsWith('data-') && x.value &&
+    !['data-was', 'data-busy'].includes(x.name));
+  return mark ? '[' + mark.name + '="' + CSS.escape(mark.value) + '"]' : null;
+}
+/* A board that cannot reach the building goes on showing what it last knew,
+   which is right for a minute and wrong for an hour. After a couple of tries
+   it says how old it is. */
+const MISSES_BEFORE_SAYING = 2;
+function sayStale(){
+  const words = (S.missed || 0) >= MISSES_BEFORE_SAYING && S.nowBase != null
+    ? 'Not updated since ' + hhmm(S.nowBase) + '. Trying again every minute.' : '';
+  ['stale', 'foyer-stale'].forEach(id => { $(id).textContent = words; $(id).hidden = !words; });
+}
 function render(){
   if (!S.user) return;
   pruneRequests();                 // answered more than a fortnight ago: gone
@@ -131,11 +190,16 @@ function render(){
 
   // the badge counts what still needs an answer, not everything ever asked
   const pending = openRequests().length + LATER.filter(b => b.status === 'pending').length;
+  const inNav = document.activeElement && $('nav').contains(document.activeElement)
+    ? sameAgain(document.activeElement) : null;
   $('nav').innerHTML = navHTML(nav, pending);
+  if (inNav && $('nav').querySelector(inNav)) $('nav').querySelector(inNav).focus({ preventScroll:true });
+  $('office').innerHTML = officeWaysHTML() ? 'The office' + officeWaysHTML() : '';
+  sayStale();
 
   const a = document.activeElement;
-  const keep = a && a.id && $('view').contains(a)
-    ? { id:a.id, start:a.selectionStart, end:a.selectionEnd } : null;
+  const keep = a && $('view').contains(a) && a !== $('view') && sameAgain(a)
+    ? { sel:sameAgain(a), start:a.selectionStart, end:a.selectionEnd } : null;
 
   if (S.openRoom && !isAdmin()) S.openRoom = null;   // belt and braces
   const fn = (isAdmin() && S.page === 'rooms') ? viewAdminRooms : VIEWS[S.page];
@@ -155,18 +219,46 @@ function render(){
       '" style="align-self:flex-start">Go back</button>' +
       '</div></div>';
   }
+  const was = lanesNow();
   $('view').innerHTML = html;
   paintQRs();
+  lanesMove(was);
 
   saveState();                     // so a refresh does not throw the day away
+  if (!$('screen-app').hidden) rememberPlace();
 
   if (keep){                       // a filter box should not lose focus mid-word
-    const el = $(keep.id);
+    const el = $('view').querySelector(keep.sel);
     if (el){
       el.focus({ preventScroll:true });
       try { if (keep.start != null) el.setSelectionRange(keep.start, keep.end); } catch (e){}
     }
   }
+}
+
+/* A block on a day slides to where it now is, and a new one grows into place,
+ * so a changed time or somebody else's booking is seen to happen. Nothing
+ * moves when nothing changed, and nothing moves for anybody who has asked
+ * for less movement. */
+function lanesNow(){
+  const out = { lanes:{}, blocks:{} };
+  document.querySelectorAll('[data-lane]').forEach(el => { out.lanes[el.dataset.lane] = true; });
+  document.querySelectorAll('[data-block]').forEach(el => {
+    out.blocks[el.dataset.block] = { left: el.style.left, width: el.style.width };
+  });
+  return out;
+}
+function lanesMove(was){
+  if (stillPictures()) return;
+  document.querySelectorAll('[data-block]').forEach(el => {
+    const old = was.blocks[el.dataset.block];
+    const now = { left: el.style.left, width: el.style.width };
+    const from = old || { left: now.left, width: '0%' };
+    const lane = el.closest('[data-lane]');
+    if (old ? (old.left === now.left && old.width === now.width)
+            : !(lane && was.lanes[lane.dataset.lane])) return;
+    el.animate([from, now], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
 }
 
 /* The menu, in its groups.
@@ -279,11 +371,39 @@ function openAskOnAnHourThatIsLeft(){
   S.ask = Object.assign({}, S.ask, openingSlot(120, '10:00'));
 }
 
-function go(p){
+/* Where somebody is, kept in the browser's own history, so Back on a phone goes
+   to the screen before and not out of the Hub. The address never changes: the
+   part after the # belongs to scans and shared links. */
+const PLACE = ['page', 'room', 'code', 'wall'];
+const placeNow = wall => ({ page:S.page, room:S.openRoom || null, code:S.openCode || null, wall:wall || null });
+let placed = false;                // the first screen takes the entry it was opened on
+function rememberPlace(wall){
+  const now = placeNow(wall), was = history.state;
+  if (was && was.page && PLACE.every(k => (was[k] || null) === now[k])) placed = true;
+  else {
+    history[placed && was && was.page ? 'pushState' : 'replaceState'](now, '');
+    placed = true;
+  }
+}
+function wentBack(e){
+  const to = e.state;
+  if (!S.user || !to || !to.page) return;
+  /* A box or the menu is what Back closes first, and the screen stays put. */
+  if ($('modal-root').innerHTML || $('navwrap').classList.contains('open')){
+    closeModal(); closeDrawer();
+    history.pushState(placeNow(), '');
+    return;
+  }
+  S.doorScreen = null;
+  show('screen-app');
+  go(to.page, to);
+}
+
+function go(p, at){
   closeDrawer();
   if (p === 'foyer'){ showFoyer(); return; }
   stopCamera();
-  S.page = p; S.openRoom = null; S.openCode = null;
+  S.page = p; S.openRoom = (at && at.room) || null; S.openCode = (at && at.code) || null;
   // The email record lives in the database, so it is fetched when it is
   // looked at rather than carried about.
   if (p === 'mail') refreshEmails().then(render);
@@ -394,22 +514,27 @@ function shareCalendar(){
 }
 
 /* ---------- QR codes ---------- */
-function makeQR(el, text, size){
+function makeQR(el, text, size, label){
   el.innerHTML = '';
   try {
     new QRCode(el, { text, width:size||160, height:size||160,
       colorDark:'#07060B', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M });
+    /* The library draws a canvas and an image of the same square. A screen
+       reader is told once what the square is for, and the canvas is quiet. */
+    el.querySelectorAll('img').forEach(i => { i.alt = label || 'QR code'; });
+    el.querySelectorAll('canvas').forEach(c => c.setAttribute('aria-hidden', 'true'));
   } catch (e){
     el.textContent = text;
   }
 }
 function paintQRs(){
-  document.querySelectorAll('[data-qrfor]').forEach(el => makeQR(el, payloadFor(el.dataset.qrfor)));
+  document.querySelectorAll('[data-qrfor]').forEach(el =>
+    makeQR(el, payloadFor(el.dataset.qrfor), undefined, 'Door code for ' + roomName(el.dataset.qrfor)));
   document.querySelectorAll('[data-qrlink]').forEach(el => {
     const b = BOOKINGS.find(x => x.id === +el.dataset.qrlink) || LATER.find(x => x.id === +el.dataset.qrlink);
-    if (b) makeQR(el, inviteUrl(b), 104);
+    if (b) makeQR(el, inviteUrl(b), 104, 'Invitation link for ' + roomName(b.room));
   });
-  document.querySelectorAll('[data-qrcal]').forEach(el => makeQR(el, calendarUrl(calendarScope()), 104));
+  document.querySelectorAll('[data-qrcal]').forEach(el => makeQR(el, calendarUrl(calendarScope()), 104, 'Link to this calendar'));
 }
 
 /* ---------- booking actions ---------- */
@@ -424,7 +549,8 @@ function apiProblem(e){
      network that blocks that port makes the portal look broken when it is
      only blocked. Said once, with the way round it. */
   const where = API.where ? API.where() : null;
-  if (where && where.local && !S.saidAboutApi){
+  // Not over an answer. A clash is the API working, and the reason is the thing to read.
+  if (where && where.local && !S.saidAboutApi && !(e.status && e.status < 500)){
     S.saidAboutApi = true;
     toast('That is the API running on this machine. If it cannot reach the ' +
           'database, open this page as ?api=live to use the real one instead. ' +
@@ -518,7 +644,10 @@ async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
     tick();
     await refreshBuilding();
     render();
-    toast(said, wasLate && !arrivedAs ? '' : 'good');
+    /* Whoever is standing at the door is told properly, not in a line at the
+       foot of the screen that has gone before they look down. */
+    if (byAdmin) toast(said, 'good');
+    else openModal(youAreInHTML(BOOKINGS.find(x => x.id === b.id) || b, room, said), 'inmodal');
     return out !== false;
   } catch (e) {
     if (e.body && e.body.ask === 'who-arrived'){
@@ -562,15 +691,16 @@ function answerBooking(id, decision){
   const b = allKnownBookings().find(x => x.id === id);
   if (!b) return;
   const where = roomName(b.room);
-  const note = (typeof document !== 'undefined' && document.querySelector)
-    ? (document.querySelector('[data-bookingnote="' + id + '"]') || {}).value || ''
-    : '';
+  const box = (typeof document !== 'undefined' && document.querySelector)
+    ? document.querySelector('[data-bookingnote="' + id + '"]') : null;
+  const note = ((box || {}).value || '').trim();
+  if (decision !== 'approve' && !note) return sayWhyFirst(box);
   return thenRefresh(
     () => decision === 'approve' ? API.approve(id, { note }) : API.decline(id, { note }),
     decision === 'approve'
       ? where + ' is theirs. ' + (b.by || 'Whoever asked') + ' has been emailed.'
       : where + ', told no. ' + (b.by || 'Whoever asked') + ' has been emailed your reason.',
-    decision === 'approve' ? 'good' : 'bad');
+    'good');
 }
 
 
@@ -578,14 +708,55 @@ function answerBooking(id, decision){
 
 
 
+
+/* A no with nothing after it is the thing people complain about, so it is
+   asked for at the box it goes in, and stays there until it is filled. */
+function sayWhyFirst(box){
+  if (!box || !box.insertAdjacentHTML) return;
+  if (box.getAttribute('aria-invalid') !== 'true'){
+    const id = 'miss-' + (box.dataset.note || box.dataset.bookingnote || box.id);
+    box.setAttribute('aria-invalid', 'true');
+    box.setAttribute('aria-describedby', id);
+    box.insertAdjacentHTML('afterend', '<span class="fieldmiss" id="' + id +
+      '">Say why first. They are sent it.</span>');
+  }
+  box.focus();
+}
+
+/* Are you sure. For the things that go the moment they are pressed and that
+   the person cannot take back themselves: the room is somebody else's by the
+   time they see their mistake. */
+function areYouSure(o){
+  S.sure = o.go;
+  openModal('<h2>' + esc(o.ask) + '</h2><p class="muted">' + esc(o.why) + '</p>' +
+    '<div class="row"><button class="btn danger" id="btn-sure" data-busy="One moment\u2026">' + esc(o.yes) + '</button>' +
+    '<button class="btn ghost" data-closemodal="1">' + esc(o.no) + '</button></div>');
+}
+const whenWords = b => (b.when && b.when !== 'Today' && bookingIso(b) !== TODAY_ISO
+  ? 'on ' + longDate(bookingIso(b)) : 'today') + ', ' + hhmm(b.from) + ' to ' + hhmm(b.to);
 
 function releaseNow(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
+  return areYouSure({ ask: 'Release ' + roomName(b.room) + '?',
+    why: b.dept + ' has it ' + whenWords(b) + '. It shows as free to everybody at once.',
+    yes: 'Release it', no: 'Keep it booked', go: () => doReleaseNow(id) });
+}
+function doReleaseNow(id){
+  const b = BOOKINGS.find(x => x.id === id); if (!b) return;
   return thenRefresh(() => API.release(id),
-    roomName(b.room) + ' released. It shows as free to everybody.', 'bad');
+    roomName(b.room) + ' released. It shows as free to everybody.', 'good');
 }
 
 function cancelBooking(id){
+  const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
+  if (!b) return;
+  return areYouSure({ ask: 'Cancel ' + roomName(b.room) + '?',
+    why: b.dept + ', ' + whenWords(b) + '. The room goes back to free straight away. ' +
+         (needsApproval() ? 'To get it back you would have to ask the office again.'
+                          : 'To get it back you would have to book it again.'),
+    yes: 'Cancel the booking', no: 'Keep it', go: () => doCancelBooking(id) });
+}
+function doCancelBooking(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b) return;
   if (S.bookResult && S.bookResult.b && S.bookResult.b.id === id) S.bookResult = null;
@@ -600,11 +771,26 @@ function cancelBooking(id){
    and matters when somebody looks at the figures later. */
 function handBack(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
+  return areYouSure({ ask: 'Hand ' + roomName(b.room) + ' back?',
+    why: 'It is yours until ' + hhmm(b.to) + '. Once it is handed back anybody can have it, ' +
+         'so make sure everybody is out.',
+    yes: 'Hand it back', no: 'We are still in it', go: () => doHandBack(id) });
+}
+function doHandBack(id){
+  const b = BOOKINGS.find(x => x.id === id); if (!b) return;
   return thenRefresh(() => API.release(id, { note: 'Finished early and handed the room back.' }),
     'Handed back. ' + roomName(b.room) + ' shows as free straight away.', 'good');
 }
 
 function skipWeek(id){
+  const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
+  if (!b) return;
+  return areYouSure({ ask: 'Skip this week?',
+    why: roomName(b.room) + ' ' + whenWords(b) + ' goes back to free. ' +
+         'The other weeks carry on as they are.',
+    yes: 'Skip this week', no: 'Keep it', go: () => doSkipWeek(id) });
+}
+function doSkipWeek(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b) return;
   return thenRefresh(() => API.cancelBooking(id, { reason: 'This week dropped.' }),
@@ -650,8 +836,11 @@ function looksOvernight(from, to){ return to <= from; }
 async function tryBook(){
   const f = readForm();
   const room = roomFromTyped(f.typedRoom);
-  if (!room) return;
-  if (!f.dept){ toast('Say what the room is for. That is what everybody else sees against it.', 'bad'); return; }
+  if (!room){ $('f-room').focus(); return; }
+  /* Said at the box and left there. A toast at the foot of the screen was
+     gone before somebody on a phone had found the box it meant. */
+  S.bookMiss = !f.dept;
+  if (!f.dept){ render(); $('f-dept').focus(); return; }
   const from = toMin(f.from), to = toMin(f.to);
   const overnight = looksOvernight(from, to) && S.form.overnight === true;
   if (looksOvernight(from, to) && !overnight){
@@ -664,18 +853,27 @@ async function tryBook(){
 
   if (f.repeat){
     const weeks = +(($('f-weeks') || {}).value || 4);
+    /* The API books round a taken week only when it is told to, so it is told
+       to only when the form has named the weeks that are left out. */
+    const said = roomAnswer(f);
+    S.bookResult = null;                     // not the last one's answer
     return thenRefresh(
       () => API.bookSeries({ room: room.id, startDate: on, from, to,
-                             dept: f.dept, holder: f.holder || '', weeks }),
+                             dept: f.dept, holder: f.holder || '', weeks,
+                             ...(said && said.leavesOut ? { skipClashes: true } : {}) }),
       out => {
-        S.bookResult = null;
         const n = out.booked;
         const weekWord = n + (n === 1 ? ' week' : ' weeks');
-        return (out.waiting
+        /* Left on the form as well. The toast goes, and without this the form
+           went on to say the weeks they have just taken are taken. */
+        const words = (out.waiting
           ? room.name + ', ' + weekWord + ' sent to the office. Nothing is booked until they answer.'
           : room.name + ' booked for ' + weekWord + '.') +
           (out.skipped && out.skipped.length
             ? ' ' + out.skipped.length + ' already taken, so skipped.' : '');
+        S.bookResult = { ok:true, weeks:words };
+        render();
+        return words;
       },
       'good');
   }
@@ -683,16 +881,15 @@ async function tryBook(){
   /* Said here so the answer is instant. It used to be asked only about today
      — `on === TODAY_ISO` — which meant two groups could fill in the same hour
      next Saturday and neither was told anything until long afterwards. */
-  const c = clashFor(room.id, from, to, null, on);
+  const c = holdsRoom(room.id, on, from, overnight ? to + DAY_END : to);
   if (c){
-    S.bookResult = { clash:c }; render();
-    toast('Refused. ' + c.dept + ' already has ' + room.name + '.', 'bad'); return;
-  }
-  const q = askedFor(room.id, from, to, null, on);
-  if (q){
-    S.bookResult = { clash:q }; render();
-    toast('Somebody has already asked for ' + room.name + ' at that time, and the office ' +
-          'has not answered them yet. Ask the office about the waiting list.', 'bad'); return;
+    /* The form has been saying so under the times, with what is free instead.
+       A clash is refused, never flagged, so this takes them to it. */
+    S.bookResult = null; render(); $('f-avail').focus();
+    toast(c.status === 'pending'
+      ? 'Somebody has already asked for ' + room.name + ' at that time, and the office ' +
+        'has not answered them yet. Ask the office about the waiting list.'
+      : 'Refused. ' + (c.dept || 'Somebody') + ' already has ' + room.name + '.', 'bad'); return;
   }
 
   noteHolder(S.user.name, f.holder);
@@ -716,14 +913,15 @@ async function tryBook(){
     toast(waiting
       ? room.name + ' has gone to the office. Nothing is booked until they answer.' + strangerNote
       : room.name + ' is yours. Everyone can see it now.' + strangerNote,
-      strangerNote || waiting ? 'bad' : 'good');
+      strangerNote ? 'warn' : 'good');
     /* The other half of 'prayer and the diary are one system'. Somebody was
        already down to pray in that room at that hour; the meeting wins, and
        they still have to be told. */
-    if (out.prayerWarning) toast(out.prayerWarning, 'bad');
+    if (out.prayerWarning) toast(out.prayerWarning, 'warn');
   } catch (e) {
-    S.bookResult = e.body && /already taken/.test(e.message) ? { clash: true } : null;
+    S.bookResult = null;                     // the form says what is free instead
     await refreshBuilding().catch(() => {});
+    render();
     apiProblem(e);
   }
 
@@ -758,7 +956,7 @@ async function sendAsk(){
     S.ask = Object.assign({}, S.ask, { dept:'', detail:'', holder:'' });
     S.askResult = 'sent';
     render();
-    toast('Sent to the office. It shows as Processing until somebody answers.', 'good');
+    toast('Sent to the office. It says so on your page until somebody answers.', 'good');
   } catch (e) {
     S.askResult = null;
     apiProblem(e);
@@ -835,7 +1033,7 @@ async function sendPray(){
       ? 'Sent to the office, and we have emailed you.'
       : 'Sent to the office, but the email did not go out. See the note on screen.') +
       (S.praySpaces ? ' ' + S.praySpaces : ''),
-      S.prayPost === 'sent' ? 'good' : 'bad');
+      S.prayPost === 'sent' ? 'good' : 'warn');
   } catch (e) {
     S.prayResult = null;
     apiProblem(e);
@@ -848,12 +1046,7 @@ async function sendPray(){
 async function rulePrayer(id, decision){
   const box = $('pr-say-' + id);
   const note = box ? (box.value || '').trim() : '';
-  if (decision === 'decline' && !note){
-    toast('Say why first. They get sent it, and being told no with nothing after it ' +
-          'is the thing people complain about.', 'bad');
-    if (box && box.focus) box.focus();
-    return;
-  }
+  if (decision === 'decline' && !note) return sayWhyFirst(box);
   const s = PRAYER.find(x => x.id === id);
   await thenRefresh(
     () => decision === 'approve' ? API.approvePrayer(id, { note })
@@ -877,29 +1070,37 @@ function prayerAnswerSaid(s, decision){
     : 'Not this time. ' + who + '. They have been emailed your reason.';
 }
 
-async function stopPraying(id){
+function stopPraying(id){
   const s = PRAYER.find(x => x.id === id);
-  const own = !!s && s.yours === true;
+  if (!s){ toast('That is not on the list any more.', 'bad'); return; }
+  if (isAdmin() && s.yours !== true) return askWhyNoPrayer(s);
 
+  return areYouSure({ ask: 'Take your name off the prayer list?',
+    why: prayerRoomName(s) + ', ' + prayerDayLabel(s.on) + ', ' + hhmm(s.from) + ' to ' + hhmm(s.to) +
+         '. Your space goes to somebody else.',
+    yes: 'Take my name off', no: 'I am still coming',
+    go: () => thenRefresh(() => API.stopPraying(id),
+      'Your name is off the list. Come another time.', 'good') });
+}
 
-  if (isAdmin() && !own){
-    const box = $('pr-note-' + id);
-    const reason = box ? (box.value || '').trim() : '';
-    if (!reason){
-      S.prayOpen = id; render();
-      toast('Write a line saying why first. They get sent it, so they are not ' +
-            'turning up to a locked building.', 'bad');
-      const put = $('pr-note-' + id);
-      if (put && put.focus) put.focus();
-      return;
-    }
-    await thenRefresh(() => API.stopPraying(id, { reason }),
-      'Taken off the prayer list, and told why.', 'good');
-    return;
-  }
-
-  await thenRefresh(() => API.stopPraying(id),
-    'Your name is off the list. Come another time.', 'good');
+/* The office cancelling somebody else's. The reason is asked for in a box of
+   its own, always empty: it used to be taken from the office's note beside the
+   button, so whatever was written there for the office went to the person. */
+function askWhyNoPrayer(s){
+  openModal('<h2>Cancel ' + esc(s.name || 'this person') + '\u2019s time of prayer?</h2>' +
+    '<p class="dim">' + esc(prayerRoomName(s)) + ', ' + esc(prayerDayLabel(s.on)) + ', ' +
+      hhmm(s.from) + '\u2013' + hhmm(s.to) + '</p>' +
+    '<label class="field">Why<span class="dim">They are sent this. Your office note is not sent.</span>' +
+    '<textarea id="pr-why" rows="3" maxlength="600"></textarea></label>' +
+    '<div class="row"><button class="btn danger" data-dounpray="' + s.id + '">Cancel their time</button>' +
+    '<button class="btn ghost" data-closemodal="1">Keep it</button></div>');
+}
+async function cancelPrayer(id){
+  const box = $('pr-why');
+  const reason = box ? box.value.trim() : '';
+  if (!reason) return sayWhyFirst(box);
+  const out = await thenRefresh(() => API.stopPraying(id, { reason }), 'Cancelled, and they are sent your reason.', 'good');
+  if (out && $('pr-why')) closeModal();
 }
 
 async function savePrayerNote(id){
@@ -932,6 +1133,17 @@ function exportPrayer(){
   toast(rows.length + ' sign-up' + (rows.length === 1 ? '' : 's') + ' exported to ' + name + '.', 'good');
 }
 
+/* Somebody on the waiting list has no note box beside them, so taking them off
+   opens one. What was typed stays if the answer cannot be saved. */
+function askWhyOff(q){
+  openModal('<h2>Take ' + esc(q.by) + ' off the waiting list?</h2>' +
+    '<p class="dim">' + esc(roomName(q.room)) + ', ' + esc(q.when) + ', ' + hhmm(q.from) + '\u2013' + hhmm(q.to) + '</p>' +
+    '<label class="field">Why<span class="dim">They are sent it.</span>' +
+    '<input class="reqnote" data-note="' + q.id + '" maxlength="200" autocomplete="off"></label>' +
+    '<div class="row"><button class="btn danger" data-rule="declined:' + q.id + '">Take them off</button>' +
+    '<button class="btn ghost" data-closemodal="1">Keep them on it</button></div>');
+}
+
 async function ruleRequest(id, status){
   const q = REQUESTS.find(x => x.id === id);
   if (!q || !isAdmin()) return;
@@ -941,11 +1153,7 @@ async function ruleRequest(id, status){
   // Saying no, or putting somebody on the waiting list, without a word of
   // explanation is the thing people complain about. The API insists, and the
   // screen says so before the round trip rather than after it.
-  if (status !== 'approved' && !note){
-    toast('Say why, so they know where they stand.', 'bad');
-    if (field) field.focus();
-    return;
-  }
+  if (status !== 'approved' && !note) return field ? sayWhyFirst(field) : askWhyOff(q);
   if (status === 'approved' && !q.room){
     toast('They typed a room rather than picking one. Say which room they are getting.', 'bad');
     return;
@@ -956,10 +1164,11 @@ async function ruleRequest(id, status){
     status === 'approved' ? 'Approved, and ' + q.by + ' has been told.'
       : status === 'waiting' ? 'On the waiting list. ' + q.by + ' has been told.'
       : 'Declined, with your note.',
-    status === 'declined' ? 'bad' : 'good');
+    'good');
+  if (out && $('modal-root').innerHTML) closeModal();
   /* The room they have just been given may be one somebody is already down to
      pray in. The meeting wins; the office still has to tell them. */
-  if (out && out.prayerWarning) toast(out.prayerWarning, 'bad');
+  if (out && out.prayerWarning) toast(out.prayerWarning, 'warn');
   return out;
 }
 
@@ -1121,6 +1330,12 @@ function endSeries(id){
   if (!isAdmin() && sr.by !== S.user.name){
     toast('Only an admin can end somebody else\u2019s plan.', 'bad'); return;
   }
+  return areYouSure({ ask: 'End this plan?',
+    why: roomName(sr.room) + ', every ' + sr.weekday + ' for ' + sr.dept +
+         '. Every week still to come goes back to free. The weeks that have happened stay on the record.',
+    yes: 'End the plan', no: 'Keep it', go: () => doEndSeries(id) });
+}
+function doEndSeries(id){
   return thenRefresh(() => API.endSeries(id),
     out => 'Plan ended. ' + (out.cancelled || 0) + ' week' +
            (out.cancelled === 1 ? '' : 's') + ' still to come ' +
@@ -1135,65 +1350,122 @@ function toggleWeek(id, week){
   const weeks = seriesOccurrences(sr);
   const it = weeks.find(w => w.week === week);
   if (!it || !it.booking){
-    toast('That week is not booked, so there is nothing to drop.', 'bad');
+    toast('That week is not booked, so there is nothing to skip.', 'bad');
     return;
   }
   if (it.skipped){
-    toast('A week that has been dropped is put back by booking it again on the Book screen.', '');
+    toast('A week that was skipped is put back by booking it again under Book a room.', '');
     return;
   }
-  return thenRefresh(() => API.cancelBooking(it.booking.id, { reason: 'One week of a term dropped.' }),
-    'That week is dropped. The rest of the plan carries on.', 'good');
+  return areYouSure({ ask: 'Skip week ' + week + '?',
+    why: roomName(sr.room) + ' on ' + it.date + ' goes back to free. The other weeks carry on as they are.',
+    yes: 'Skip that week', no: 'Keep it',
+    go: () => thenRefresh(() => API.cancelBooking(it.booking.id, { reason: 'One week of a term dropped.' }),
+      'That week is dropped. The rest of the plan carries on.', 'good') });
 }
 
 /* ---------- an admin can put a mark right ----------
    A room the group was in, where the code would not scan, is marked attended
    by an admin. The record says who decided it.                              */
+/* The same, for everybody ticked on the register at once. */
+async function markSelected(ids){
+  if (!isAdmin() || !ids.length) return;
+  let n = 0, why = '';
+  for (const id of ids){
+    try { await API.checkIn(id, { byHand: true, note: 'The code would not scan.' }); n++; }
+    catch (e){ why = e.message; }
+  }
+  S.regSel = {};
+  await refreshBuilding().catch(() => {});
+  armDeadlines(); render();
+  toast(n + ' marked present.' + (n < ids.length ? ' ' + (ids.length - n) + ' could not be: ' + why : ''),
+    n === ids.length ? 'good' : 'bad');
+}
+
 function markAttended(id){
   const b = BOOKINGS.find(x => x.id === id);
   if (!b || !isAdmin()) return;
   return thenRefresh(
     () => API.checkIn(id, { byHand: true, note: 'The code would not scan.' }),
-    'Marked attended. ' + S.user.name + ' is recorded as the person who decided it.', 'good');
+    'Marked present. ' + S.user.name + ' is recorded as the person who decided it.', 'good');
 }
 
 /* ---------- modals ---------- */
+let modalFrom = null;                    // what was pressed to open it
 function closeModal(){
   const had = !!$('modal-root').innerHTML;
   $('modal-root').innerHTML = '';
+  S.sure = null;
   // a cancelled picker leaves a select showing something the room does not say
   if (had && S.user && S.page === 'rooms' && isAdmin()) render();
+  /* The keyboard goes back where it was. The screen may have been drawn again
+     underneath, so the button is looked for by what it does. */
+  if (had && modalFrom){
+    const back = modalFrom.isConnected ? modalFrom : document.querySelector(modalFrom.sel);
+    if (back && back.focus) back.focus({ preventScroll:true });
+  }
+  modalFrom = null;
 }
-function openModal(html){
-  $('modal-root').innerHTML = '<div class="backdrop" data-backdrop="1"><div class="modal" role="dialog" aria-modal="true">' +
-    html + '</div></div>';
+function openModal(html, cls){
+  const again = !!$('modal-root').innerHTML, a = document.activeElement;
+  if (!again) modalFrom = null;
+  if (!again && a && a.attributes && a !== document.body){
+    const mark = a.id ? { name:'id', value:a.id }
+      : Array.prototype.find.call(a.attributes, x => x.name.startsWith('data-') && x.value);
+    if (mark){ modalFrom = a; a.sel = '[' + mark.name + '="' + mark.value + '"]'; }
+  }
+  $('modal-root').innerHTML = '<div class="backdrop" data-backdrop="1"><div class="modal' +
+    (cls ? ' ' + cls : '') + (again ? ' again' : '') +
+    '" role="dialog" aria-modal="true" aria-labelledby="modal-name" tabindex="-1">' +
+    html.replace('<h2', '<h2 id="modal-name"') + '</div></div>';
+  const box = document.querySelector('.modal');
+  if (box && box.focus) box.focus({ preventScroll:true });
 }
 function editBooking(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b) return;
   if (!isAdmin() && b.by !== S.user.name){ toast('Only an admin can move somebody else’s booking.', 'bad'); return; }
+  const on = bookingIso(b);
   openModal('<h2>Change this booking</h2><p class="dim">The old slot frees itself the moment this is saved.</p>' +
     '<div class="grid-form">' +
       '<label class="field">Room<select id="e-room">' + ROOMS.map(r =>
         '<option value="' + r.id + '"' + (r.id === b.room ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></label>' +
+      '<label class="field">Day<input id="e-day" type="date" min="' + (on < TODAY_ISO ? on : TODAY_ISO) + '" value="' + on + '"' +
+        (b.status === 'in-use' ? ' disabled' : '') + '></label>' +
       '<label class="field">From<input id="e-from" type="time" value="' + hhmm(b.from) + '"></label>' +
       '<label class="field">Until<input id="e-to" type="time" value="' + hhmm(b.to) + '"></label>' +
-      '<label class="field">For<input id="e-dept" type="text" value="' + esc(b.dept) + '"></label>' +
+      '<label class="field">For<input id="e-dept" type="text" maxlength="40" value="' + esc(b.dept) + '"></label>' +
     '</div>' +
+    '<label class="tickrow" id="e-late"' + (b.endsNextDay ? '' : ' hidden') + '><input type="checkbox" id="e-overnight"' +
+      (b.endsNextDay ? ' checked' : '') + '><span>It runs past midnight and finishes the next morning</span></label>' +
+    '<p class="note bad" id="e-miss" role="alert" hidden></p>' +
     '<div class="row"><button class="btn" data-savebooking="' + id + '">Save the change</button>' +
     '<button class="btn ghost" data-closemodal="1">Keep it as it is</button></div>');
 }
-function saveBooking(id){
-  const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
-  if (!b) return;
-  const room = $('e-room').value, from = toMin($('e-from').value),
-        to = toMin($('e-to').value), dept = $('e-dept').value.trim();
-  if (to <= from){ toast('The end time has to be after the start.', 'bad'); return; }
-  closeModal();
-  return thenRefresh(
-    () => API.changeBooking(id, { room, from, to, dept, on: b.on }),
-    'Moved to ' + (roomName(room) || 'the new room') + ', ' +
-    hhmm(from) + '\u2013' + hhmm(to) + '. The old slot is free.', 'good');
+/* What was typed stays until it has been saved, and a refusal is said in the
+   box it is about, not underneath it. */
+async function saveBooking(id){
+  const say = words => { $('e-miss').textContent = words; $('e-miss').hidden = false; };
+  const room = $('e-room').value, on = $('e-day').value, dept = $('e-dept').value.trim(),
+        from = toMin($('e-from').value), to = toMin($('e-to').value);
+  if (!on || from == null || to == null) return say('It needs a day, a start and a finish.');
+  if (!dept){ $('e-dept').focus(); return say('Say what the room is for.'); }
+  const late = looksOvernight(from, to);
+  $('e-late').hidden = !late;
+  if (late && !$('e-overnight').checked){
+    $('e-overnight').focus();
+    return say('That finishes before it starts. Tick the box if it runs past midnight, or change the time.');
+  }
+  let out;
+  try { out = await API.changeBooking(id, { room, on, from, to, dept, endsNextDay: late }); }
+  catch (e) {
+    if (e.signedOut || !$('e-miss')) return apiProblem(e);
+    return say(e.message);
+  }
+  if ($('e-miss')) closeModal();
+  await thenRefresh(async () => out, 'Saved. ' + roomName(room) + ', ' + longDate(on) + ', ' +
+    hhmm(from) + '\u2013' + hhmm(to) + (late ? ' the next morning' : '') + '.', 'good');
+  if (out.prayerWarning) toast(out.prayerWarning, 'warn');
 }
 
 /* Changing a room's own rules after it exists.
@@ -1395,7 +1667,7 @@ function saveNewRoom(){
    back to free either way, which is what the person pressing it cares about.
                                                                             */
 function confirmDelete(ids){
-  if (!isAdmin()){ toast('Only an admin can call off a booking.', 'bad'); return; }
+  if (!isAdmin()){ toast('Only an admin can cancel somebody else\u2019s booking.', 'bad'); return; }
   const day = S.regDay || TODAY_ISO;
   const rows = bookingsOn(day).filter(b => ids.indexOf(b.id) >= 0);
   if (!rows.length){ toast('Nothing selected.', 'bad'); return; }
@@ -1403,7 +1675,7 @@ function confirmDelete(ids){
     '<div class="dt"><span>' + hhmm(b.from) + '\u2013' + hhmm(b.to) + '</span><b>' +
     esc(roomById(b.room) ? roomName(b.room) : b.room) + ' \u00b7 ' + esc(b.dept) +
     ' <span class="dim">' + esc(b.by || '') + '</span></b></div>').join('');
-  openModal('<h2>Call off ' + rows.length + ' booking' + (rows.length === 1 ? '' : 's') + '?</h2>' +
+  openModal('<h2>Cancel ' + rows.length + ' booking' + (rows.length === 1 ? '' : 's') + '?</h2>' +
     '<p class="muted">From ' + esc(longDate(day)) + '. The room goes back to free for anybody. ' +
     'The booking itself stays on the record, with your name against it.</p>' +
     '<div class="dtgrid">' + list + '</div>' +
@@ -1411,17 +1683,27 @@ function confirmDelete(ids){
     '<label class="field">Why (the people who booked it will see this)' +
     '<input id="d-why" placeholder="The hall is needed for a funeral."></label>' +
     '<div class="row"><button class="btn danger" data-dodelete="' + rows.map(b => b.id).join(',') + '">' +
-    'Call ' + (rows.length === 1 ? 'it' : 'them') + ' off</button>' +
+    'Cancel ' + (rows.length === 1 ? 'the booking' : rows.length + ' bookings') + '</button>' +
     '<button class="btn ghost" data-closemodal="1">Keep ' + (rows.length === 1 ? 'it' : 'them') + '</button></div>');
 }
 
+/* Says what happened, not what was asked for. A room is only called free when
+   it is: the office gives rooms away on the strength of this line. Whatever
+   could not be cancelled stays ticked, so it can be tried again. */
+function cancelledWords(gone, failed, why){
+  const bookings = n => n + ' booking' + (n === 1 ? '' : 's');
+  if (!failed) return bookings(gone) + ' cancelled. The room is free for anybody now.';
+  return (gone ? bookings(gone) + ' cancelled. ' + failed : bookings(failed)) +
+    ' could not be cancelled, and still ' + (failed === 1 ? 'has its' : 'have their') + ' room. ' + why;
+}
 async function doDelete(ids){
   const why = $('d-why') ? ($('d-why').value || '').trim() : '';
   closeModal();
-  const n = await cancelBookings(ids, why);
-  ids.forEach(id => { delete S.regSel[id]; if (S.regOpen === id) S.regOpen = null; });
+  const out = await cancelBookings(ids, why);
+  const gone = ids.filter(id => !out.failed.includes(id));
+  gone.forEach(id => { delete S.regSel[id]; if (S.regOpen === id) S.regOpen = null; });
   armDeadlines(); render();
-  toast(n + ' booking' + (n === 1 ? '' : 's') + ' called off. The room is free for anybody now.', 'bad');
+  toast(cancelledWords(gone.length, out.failed.length, out.why), out.failed.length ? 'bad' : 'good');
 }
 
 /* Taking a room out of the building. Nothing is deleted: a room that has had
@@ -1462,7 +1744,7 @@ function doRoomDelete(id){
   if (S.openCode === id) S.openCode = null;
   closeModal();
   return thenRefresh(() => API.editRoom(id, { active: false }),
-    r.name + ' removed. It is off every list, and nothing booked into it has been lost.', 'bad');
+    r.name + ' removed. It is off every list, and nothing booked into it has been lost.', 'good');
 }
 
 /* ---------- export ----------
@@ -1572,7 +1854,7 @@ function dropPhoto(roomId, at){
   if (!/^[0-9a-f]{32}$/.test(key)) return;
   S.photoAt = Math.max(0, at - 1);
   return thenRefresh(() => API.call('DELETE', '/rooms/' + roomId + '/photos/' + key),
-    'Photograph removed from ' + r.name + '.', 'bad').then(() => redrawPhotos());
+    'Photograph removed from ' + r.name + '.', 'good').then(() => redrawPhotos());
 }
 
 /* ---------- printing ---------- */
@@ -1602,33 +1884,44 @@ async function saveKeeping(values, said){
   toast(said, 'good');
 }
 
-async function printCodes(only){
+/* Printing makes new cards, and a new card stops the one before it working. So
+   it says so before, while the old ones are still good. */
+function printCodes(only){
   const list = only ? [roomById(only)] : ROOMS;
   if (!isAdmin()){ toast('Only the church office prints door cards.', 'bad'); return; }
-
-  toast(list.length === 1 ? 'Making a new card\u2026' : 'Making ' + list.length + ' new cards\u2026', '');
-  const made = {};
-  for (const r of list){
-    try {
-      const out = await API.printCard(r.id);
-      made[r.id] = out.token;
-    } catch (e) {
-      toast('Could not make a card for ' + r.name + '. ' + e.message, 'bad');
-      return;
-    }
+  const one = list.length === 1;
+  return areYouSure({
+    ask: one ? 'Print a new card for ' + list[0].name + '?' : 'Print new cards for all ' + list.length + ' rooms?',
+    why: one ? 'The card on the door now stops working straight away. Put the new one up as soon as it is printed.'
+             : 'Every card on a door now stops working straight away. Put the new ones up as soon as they are printed. ' +
+               'If only one is lost or torn, print that one from its own page instead.',
+    yes: one ? 'Print a new card' : 'Print all ' + list.length,
+    no: one ? 'Keep the card we have' : 'Keep the cards we have', go: () => doPrintCodes(list) });
+}
+async function doPrintCodes(rooms){
+  const made = {}, missed = [];
+  for (const r of rooms){
+    try { made[r.id] = (await API.printCard(r.id)).token; }
+    catch (e) { missed.push(r.name + ': ' + e.message); }
   }
+  /* The ones that were made are printed whatever happened to the rest: the old
+     cards for those rooms have already stopped. */
+  const list = rooms.filter(r => made[r.id]);
+  if (!list.length){ toast('No cards were made. ' + missed[0], 'bad'); return; }
 
   $('printsheet').innerHTML = list.map(r =>
     '<div class="pcard"><h2>' + esc(r.name) + '</h2>' +
     '<div class="qrbox" data-printqr="' + r.id + '"></div>' +
     '<p>Scan this when you arrive, to confirm you are using ' + esc(r.name) + '.<br>' +
     'If nobody scans within ' + S.graceMin + ' minutes, the room goes back to free.</p>' +
-    '<p style="font-size:.8rem">Spurgeons Hub \u00b7 Spurgeons Road</p></div>').join('');
+    '<p style="font-size:var(--t-small)">Spurgeons Hub \u00b7 Spurgeons Road</p></div>').join('');
   $('printsheet').querySelectorAll('[data-printqr]').forEach(el =>
-    makeQR(el, cardPayloadFor(el.dataset.printqr, made[el.dataset.printqr]), 190));
-  toast(list.length === 1
-    ? 'A new card. Any card printed for that room before has stopped working.'
-    : 'New cards. Any printed before have stopped working. Take the old ones down.', 'good');
+    makeQR(el, cardPayloadFor(el.dataset.printqr, made[el.dataset.printqr]), 190,
+      'Door card for ' + roomName(el.dataset.printqr)));
+  toast(missed.length
+    ? 'Printing ' + list.length + '. These were not made, and their old cards still work. ' + missed.join('. ')
+    : list.length === 1 ? 'A new card. The one before it has stopped working.'
+    : 'New cards. The old ones have stopped working. Take them down.', missed.length ? 'warn' : 'good');
   setTimeout(() => window.print(), 300);
 }
 
@@ -1637,13 +1930,13 @@ let camStream = null, camRAF = null;
 async function startCamera(){
   const video = $('scanvideo'), state = $('scanstate');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    state.textContent = 'This browser will not give a web page the camera. Type the six letters under the QR instead.';
+    state.textContent = 'This browser will not give a web page the camera. Type the code under the square instead.';
     return;
   }
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' }, audio:false });
   } catch (e){
-    state.textContent = 'The camera was refused. Type the six letters under the QR instead.';
+    state.textContent = 'The camera was refused. Type the code under the square instead.';
     return;
   }
   video.srcObject = camStream;
@@ -1685,23 +1978,71 @@ function stopCamera(){
   const st = $('scanstate'); if (st && st.textContent.startsWith('Point')) st.textContent = 'The camera is off.';
 }
 
+/* ---------- asking from a gap in the day ---------- */
+/* Where along the gap they pressed, to the half hour. A keyboard has no
+   where, so it takes the start of the gap. */
+function laneMinute(el, x){
+  const from = +el.dataset.from, to = +el.dataset.to, box = el.getBoundingClientRect();
+  if (!x || !box.width) return from;
+  const at = from + (x - box.left) / box.width * (to - from);
+  return Math.min(Math.max(Math.floor(at / TIME_STEP) * TIME_STEP, from), to - SHORTEST_GAP);
+}
+function askFromLane(el, e){
+  const [room, iso] = el.dataset.lanebook.split('|');
+  const r = roomById(room);
+  if (!r) return;
+  const onForm = S.page === 'book';
+  if (onForm) readForm();
+  /* With a mouse it is the time the label was showing. Working it out a second
+     time could land on the other side of the half hour. */
+  const from = e && e.detail && e.pointerType === 'mouse' && el.dataset.at ? toMin(el.dataset.at)
+    : laneMinute(el, e && e.detail ? e.clientX : 0);
+  /* On the form the length they chose is kept. From the rooms it is an hour. */
+  const was = toMin(S.form.to) - toMin(S.form.from);
+  const long = onForm && was > 0 ? was : USUAL_LENGTH;
+  S.form = Object.assign({}, S.form, { room:r.id, typedRoom:r.name, day:iso, overnight:false,
+    from: hhmm(from), to: hhmm(Math.min(from + long, +el.dataset.to, LAST_TIME)) });
+  S.timesSet.f = true;
+  S.bookResult = null; S.askResult = null;
+  if (onForm){ render(); $('f-avail').focus({ preventScroll:true }); return; }
+  S.openRoom = null;
+  go('book');
+}
+/* The time under the pointer, so nobody presses blind. */
+document.addEventListener('pointermove', e => {
+  const el = e.target.closest && e.target.closest('.lanegap');
+  if (!el || e.pointerType === 'touch') return;
+  const at = laneMinute(el, e.clientX), from = +el.dataset.from, to = +el.dataset.to;
+  el.style.setProperty('--at', ((at - from) / (to - from) * 100) + '%');
+  el.dataset.at = hhmm(at);
+}, { passive:true });
+
 /* ---------- foyer ---------- */
 function showFoyer(){
   /* It is its own screen, not a page render() guards, so it checks for itself. */
   if (!ROOMS.length){ toast('There are no rooms to put on the board.', 'bad'); return; }
-  $('foyer-day').textContent = S.dayLabel + ' · ' + hhmm(S.now);
-  $('foyer-list').innerHTML = ROOMS.map(r => {
+  drawFoyer();
+  show('screen-foyer');
+  rememberPlace('foyer');
+}
+function drawFoyer(){
+  const was = lanesNow(), span = laneSpan(TODAY_ISO);
+  $('foyer-day').textContent = S.dayLabel;
+  $('foyer-clock').textContent = hhmm(S.now);
+  $('foyer-list').innerHTML = laneHoursHTML(span) + ROOMS.map(r => {
     const st = roomState(r.id);
     // a board in the foyer says booked or free and nothing else — no group, no name
-    const txt = st.kind === 'free' ? (st.until ? 'Free until ' + hhmm(st.until) : 'Free all day')
-                                   : 'Booked till ' + hhmm(st.until);
+    // or that somebody is praying in it, which is nobody's name and saves walking in on them
+    const txt = st.kind === 'free' ? freeWords(r.id, st.until)
+                                   : 'Booked until ' + hhmm(st.until);
     /* two states and no more. An amber dot would tell the whole foyer that a
        room was booked and nobody turned up, which is nobody's business there. */
-    return '<div class="frow ' + (st.kind === 'free' ? 'isfree' : 'isheld') + '">' +
-      '<span class="dot ' + (st.kind === 'free' ? 'free' : 'booked') + '"></span>' +
-      '<span class="fn">' + esc(r.name) + '</span><span class="fs">' + esc(txt) + '</span></div>';
+    return '<div class="frow ' + (st.praying ? 'isprayer' : st.kind === 'free' ? 'isfree' : 'isheld') + '">' +
+      '<span class="dot ' + (st.praying ? 'quiet' : st.kind === 'free' ? 'free' : 'booked') + '"></span>' +
+      '<span class="fn">' + esc(r.name) + '</span><span class="fs">' + esc(txt) + '</span>' +
+      laneHTML(r, TODAY_ISO, span) + '</div>';
   }).join('');
-  show('screen-foyer');
+  lanesMove(was);
 }
 
 /* One door's screen: the square, the code, and nothing else.
@@ -1724,6 +2065,7 @@ function showDoorScreen(roomId){
   $('door-code').dataset.codefor = r.id;
   $('door-code').textContent = codeFor(r.id);
   show('screen-door');
+  rememberPlace('door');
   paintQRs();
 }
 
@@ -1744,7 +2086,7 @@ function resetSignin(){
   $('step-email').hidden = false; $('step-code').hidden = true; $('step-pass').hidden = true;
   offerKharis();
   $('in-pass').value = '';
-  [0,1,2,3,4,5].forEach(i => { $('c' + i).value = ''; });
+  $('in-code').value = '';
   signinMsg(''); S.pendingEmail = null;
 }
 /* Changing the code clears whatever the last try said.
@@ -1767,8 +2109,8 @@ function askForCode(second){
   $('code-sub').textContent = second
     ? 'Second step. We have emailed a 6-digit code to the address on your account'
     : 'If that address has an account, a 6-digit code is on its way to it.';
-  [0,1,2,3,4,5].forEach(i => { $('c' + i).value = ''; });
-  $('c0').focus();
+  $('in-code').value = '';
+  $('in-code').focus();
 }
 
 /* While the portal has no email provider of its own, the API can be told to
@@ -1777,7 +2119,7 @@ function askForCode(second){
    for normal. */
 function showCodeForTesting(code){
   if (!code) return;
-  [0,1,2,3,4,5].forEach(i => { $('c' + i).value = code[i]; });
+  $('in-code').value = code;
   signinMsg('<div class="note">Code <b>' + esc(code) + '</b>, filled in for you. ' +
     'The portal is set to show codes instead of emailing them. For building it, ' +
     'not for the church.</div>');
@@ -1823,8 +2165,7 @@ async function doSignIn(person){
   S.page = S.inviteBooking ? 'invite' : homePage();
   armDeadlines();
   show('screen-app');
-  render();
-  toast('Signed in as ' + person.name + ' \u00b7 ' + ROLE_LABEL[person.role], 'good');
+  render();                     // their name is in the corner; nothing needs announcing
 }
 
 /* ---------- events ---------- */
@@ -1864,6 +2205,15 @@ document.addEventListener('click', e => {
   if (d.sharecal){ shareCalendar(); return; }
   if (d.copycal){ copyCalendar(); return; }
   if (d.opencal){ showPublicCalendar(calendarScope()); return; }
+  if (d.calearlier != null){
+    S.calEarlier = !S.calEarlier;
+    const cal = t.nextElementSibling;
+    cal.classList.toggle('fromtoday', !S.calEarlier);
+    t.setAttribute('aria-expanded', String(S.calEarlier));
+    t.textContent = calEarlierWords(+d.calearlier);
+    return;
+  }
+  if (d.lanebook){ askFromLane(t, e); return; }
   if (d.nav){ go(d.nav); return; }
   if (d.locked){ pressLocked(d.locked); return; }
   // the whole day of a room is an admin's view of the building, nobody else's
@@ -1912,7 +2262,23 @@ document.addEventListener('click', e => {
     S.bookResult = null;
     render(); return;
   }
+  /* Another room at the same time, or the same room later on. */
+  if (d.bookroom || d.booktime){
+    readForm();
+    const r = d.bookroom && roomById(d.bookroom);
+    const [from, to] = (d.booktime || '').split('-');
+    S.form = Object.assign({}, S.form, r ? { room:r.id, typedRoom:r.name } : { from, to, overnight:false });
+    if (!r) S.timesSet.f = true;
+    document.querySelectorAll('.toast').forEach(t => t.remove());   // answered, so not still refusing
+    S.bookResult = null;
+    render(); $('f-avail').focus({ preventScroll:true }); return;
+  }
   if (d.praymonth){ S.prayMonth = d.praymonth; render(); return; }
+  if (d.prayroom){
+    S.pray = Object.assign({}, S.pray, { room:d.prayroom });
+    S.prayResult = null;
+    render(); $('pr-room').focus(); return;
+  }
   if (d.praydate){
     S.pray = Object.assign({}, S.pray, { day:d.praydate });
     S.prayMonth = d.praydate.slice(0, 7) + '-01';
@@ -1928,6 +2294,7 @@ document.addEventListener('click', e => {
   if (d.prayyes){ rulePrayer(+d.prayyes, 'approve'); return; }
   if (d.prayno){ rulePrayer(+d.prayno, 'decline'); return; }
   if (d.unpray){ stopPraying(+d.unpray); return; }
+  if (d.dounpray){ cancelPrayer(+d.dounpray); return; }
   if (d.praynote){ savePrayerNote(+d.praynote); return; }
   if (d.arrived){ answerWhoArrived(d.arrived); return; }
   if (d.editroom){ editRoomModal(d.editroom); return; }
@@ -1956,7 +2323,7 @@ document.addEventListener('click', e => {
        think about. An hour, from the first hour of that day that has not
        already gone. */
     const from = quickStartFor(d.quickopen);
-    S.quick = { room: (ROOMS[0] || {}).id || '', from: hhmm(from), to: hhmm(Math.min(from + 60, 23 * 60 + 45)),
+    S.quick = { room: (ROOMS[0] || {}).id || '', from: hhmm(from), to: hhmm(Math.min(from + USUAL_LENGTH, LAST_TIME)),
                 dept: '', holder: '', said: '' };
     render(); return;
   }
@@ -2017,7 +2384,7 @@ document.addEventListener('click', e => {
           ? 'Nobody checked in, so ' + roomName(b.room) + ' went back to free. There is nothing to ' +
             'invite anybody to. Scan at the door to take it back, if it is still free.'
         : checkInState(b) === 'early'
-          ? 'Inviting opens at ' + hhmm(checkInOpensAt(b)) + ', five minutes before it starts, the same ' +
+          ? 'Inviting opens at ' + hhmm(checkInOpensAt(b)) + ', ' + openEarlyWords() + ', the same ' +
             'moment checking in does.'
           : 'That meeting is over, so the room is no longer yours.', 'bad');
       return;
@@ -2130,10 +2497,15 @@ document.addEventListener('click', e => {
       break;
     }
     case 'btn-verify': {
-      const code = [0,1,2,3,4,5].map(i => $('c' + i).value).join('');
+      const code = $('in-code').value;
       if (code.length < 6){ signinMsg('<div class="note bad">Type all six digits.</div>'); return; }
       if (!S.pendingEmail){ resetSignin(); return; }
-      API.giveCode(S.pendingEmail, code).then(doSignIn).catch(signinProblem);
+      if (S.checkingCode) return;            // Enter and the sixth digit are one try
+      S.checkingCode = true;
+      signinBusy(true);
+      API.giveCode(S.pendingEmail, code).then(doSignIn).catch(e => {
+        signinProblem(e); $('in-code').select();
+      }).finally(() => { S.checkingCode = false; });
       break;
     }
     case 'btn-burger': toggleDrawer(); break;
@@ -2144,6 +2516,14 @@ document.addEventListener('click', e => {
     case 'btn-morereg': S.reg.limit += PAGE; render(); break;
     case 'btn-clearfilter': S.reg = { q:'', mark:'', room:'', limit:PAGE }; render(); break;
     case 'btn-selnone': S.regSel = {}; render(); break;
+    case 'btn-selattend': markSelected(t.dataset.ids.split(',').map(Number)); break;
+    case 'btn-sure': {
+      /* The box stays, saying so, until it is done. */
+      const yes = S.sure; S.sure = null;
+      const shut = () => { if ($('btn-sure')) closeModal(); };
+      Promise.resolve(yes && yes()).then(shut, shut);
+      break;
+    }
     case 'btn-seldel': confirmDelete(Object.keys(S.regSel).filter(k => S.regSel[k]).map(Number)); break;
     case 'btn-signout':
       stopCamera(); closeDrawer();
@@ -2233,9 +2613,15 @@ document.addEventListener('change', e => {
   /* Picking from the list fires this and never a blur, so the mark that
      says 'this time is theirs now' has to be set here as well. */
   if (TIME_BOXES.includes(e.target.id)) S.timesSet[e.target.id.split('-')[0]] = true;
-  if (['f-room','f-dept','f-day','f-from','f-to','f-holder'].includes(e.target.id)){
+  if (['f-room','f-dept','f-day','f-from','f-to','f-holder','f-weeks'].includes(e.target.id)){
     const keep = S.form.overnight;
     readForm(); S.form.overnight = keep; S.bookResult = null;
+    if (e.target.id === 'f-room'){
+      const was = lanesNow();
+      $('f-avail').innerHTML = roomAnswerHTML(S.form);
+      $('f-lane').innerHTML = bookLaneHTML(S.form);
+      lanesMove(was);
+    }
     if (['f-room','f-dept','f-holder'].includes(e.target.id)) return;   // keep the caret where it is
     render(); return;
   }
@@ -2273,22 +2659,20 @@ document.addEventListener('change', e => {
     Promise.all([refreshLogs(), also]).then(render);
     return;
   }
-  if (e.target.id === 'f-grace'){
-    // The church's settings live in the church's database, not this browser.
-    saveKeeping({ grace_minutes: +e.target.value },
-      'Grace period set to ' + (+e.target.value) + ' minutes for the whole building.');
-    return;
-  }
 });
 
 function saveConfig(){
   const grace = +($('f-grace') && $('f-grace').value);
   const early = +($('f-early') && $('f-early').value);
-  API.saveSettings({ grace_minutes: grace, open_early_minutes: early }).then(() => {
+  const email = $('f-officeemail').value.trim(), phone = $('f-officephone').value.trim();
+  API.saveSettings({ grace_minutes: grace, open_early_minutes: early,
+                     office_email: email, office_phone: phone }).then(() => {
     S.graceMin = grace;
     S.openEarlyMin = early;
+    S.officeEmail = email; S.officePhone = phone;
     armDeadlines();
-    toast('Checking in is set for the whole building.', 'good');
+    render();
+    toast('Saved for the whole building.', 'good');
   }).catch(apiProblem);
 }
 
@@ -2301,38 +2685,103 @@ function typeCode(){
   S.scanRoom = roomId;
   const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!roomId){ toast('Choose the room.', 'bad'); return; }
-  if (code.length !== 6){ toast('Type the six letters under the square.', 'bad'); return; }
+  if (code.length !== 6){ toast('The code is six letters and numbers, under the square.', 'bad'); return; }
   scanConfirm(roomId, code, false);
 }
 
 document.addEventListener('input', e => {
   if (e.target.id === 'f-scancode'){ S.scanCode = e.target.value; return; }
+  if (e.target.id === 'f-dept' && S.bookMiss){
+    S.bookMiss = false; e.target.removeAttribute('aria-invalid');
+    if ($('f-dept-miss')) $('f-dept-miss').remove();
+  }
   if (e.target.id === 'r-q'){ S.reg.q = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'pr-q'){ S.prayQ = e.target.value; S.prayLimit = PAGE; render(); return; }
-  if (/^c[0-5]$/.test(e.target.id || '')){
+  if (e.target.id === 'in-code'){
     // Any change to the code, including rubbing a digit out, ends the last
     // attempt — so the complaint about it goes too.
     codeChanged();
-    if (e.target.value){
-      const next = $('c' + (+e.target.id[1] + 1)); if (next) next.focus();
-    }
+    /* Typed, pasted with a space in the middle, or filled in by the phone. The
+       sixth digit is the answer, so there is no button to go and find. */
+    const code = e.target.value.replace(/\D/g, '').slice(0, 6);
+    if (code !== e.target.value) e.target.value = code;
+    if (code.length === 6) $('btn-verify').click();
+  }
+  if (e.target.getAttribute && e.target.getAttribute('aria-invalid') === 'true' && e.target.value.trim() &&
+      e.target.id !== 'f-dept'){
+    const miss = $(e.target.getAttribute('aria-describedby'));
+    e.target.removeAttribute('aria-invalid'); e.target.removeAttribute('aria-describedby');
+    if (miss) miss.remove();
   }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape'){ closeModal(); closeDrawer(); }
+  /* Tab goes round the open box and does not wander off behind it. */
+  const box = e.key === 'Tab' && document.querySelector('.modal');
+  if (box){
+    const stops = Array.prototype.filter.call(
+      box.querySelectorAll('a[href],button,input,select,textarea'), x => !x.disabled && x.offsetParent);
+    const first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+    if (!first) e.preventDefault();
+    else if (e.shiftKey ? (at === first || at === box) : at === last){
+      e.preventDefault(); (e.shiftKey ? last : first).focus();
+    }
+  }
   if (e.key === 'Enter' && !e.target.closest('textarea')){
     if (e.target.id === 'in-email') $('btn-send').click();
     if (e.target.id === 'in-pass') $('btn-pass').click();
-    if (/^c[0-5]$/.test(e.target.id || '')) $('btn-verify').click();
-    if (['f-room','f-dept','f-day'].includes(e.target.id)){ e.preventDefault(); $('btn-check').click(); }
-    if (['p-room','p-dept'].includes(e.target.id)){ e.preventDefault(); $('btn-checkplan').click(); }
+    if (e.target.id === 'in-code') $('btn-verify').click();
+    if (['f-dept','f-day'].includes(e.target.id)){ e.preventDefault(); $('btn-check').click(); }
+    if (e.target.id === 'p-dept'){ e.preventDefault(); $('btn-checkplan').click(); }
     if (e.target.id === 'f-scancode'){ e.preventDefault(); typeCode(); }
   }
 });
 document.addEventListener('submit', e => e.preventDefault());
 
+/* ---------- the clock, and what everybody else is doing ----------
+   The screen used to keep the time it was opened at, so a board left in the
+   foyer was wrong by lunch. The clock runs on by itself, and once a minute
+   the portal asks what has changed.
+
+   It never draws over somebody. A box with something typed in it, an open
+   question or a tab nobody is looking at is left alone. */
+const LIVE_PAGES = ['rooms','myday','mine','calendar','register','requests','prayer'];
+function inTheMiddleOfSomething(){
+  if (S.loading || $('modal-root').innerHTML || S.quickDay || S.pickOpen) return true;
+  if (S.calDay || S.regDay || S.prayDay) return true;      // looking at another day
+  return Array.prototype.some.call(document.querySelectorAll('#view input, #view textarea, #view select'),
+    x => x === document.activeElement || (x.defaultValue !== undefined && x.type !== 'checkbox' && x.value !== x.defaultValue));
+}
+const MINUTE_MS = 60 * 1000;
+let askedAt = Date.now(), minuteSeen = null;
+function minuteTurned(){
+  if (!S.user || !S.nowAt) return;
+  const now = S.nowBase + Math.floor((Date.now() - S.nowAt) / MINUTE_MS);
+  const foyer = !$('screen-foyer').hidden;
+  const board = foyer || (!$('screen-app').hidden && LIVE_PAGES.includes(S.page));
+  if (now === minuteSeen || now === S.now) return;
+  minuteSeen = now;                        // once a minute, whatever comes back
+  if (now < DAY_END) S.now = now;
+  $('daychip').textContent = S.dayLabel + ' · ' + hhmm(S.now);
+  if (document.hidden || !board || (!foyer && inTheMiddleOfSomething())) return;
+  askedAt = Date.now();
+  refreshBuilding().then(ok => {
+    if (!S.user){ resetSignin(); show('screen-signin'); return; }
+    sayStale();
+    if (!ok){ if (foyer) drawFoyer(); return; }   // it will be asked again in a minute
+    armDeadlines();
+    if (foyer) drawFoyer();
+    else if (!inTheMiddleOfSomething()) render();
+  });
+}
+/* Back on the tab after a while: say what is true now, not in a minute. */
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - askedAt > MINUTE_MS){ minuteSeen = null; S.now = -1; minuteTurned(); }
+});
+
 /* ---------- tickers ---------- */
 setInterval(() => {
+  minuteTurned();
   /* The countdown on screen. The grace period itself is run by the Hub API,
      once a minute, whether or not anybody has the portal open — see
      api/src/sweep.js. A browser deciding when a room frees would mean the
@@ -2576,6 +3025,16 @@ async function start(){
 }
 
 window.addEventListener('hashchange', route);
+window.addEventListener('popstate', wentBack);
+
+/* Skip to content moves focus, and leaves the address alone: the part after
+   the # is how a scan, a shared calendar and Kharis sign-in arrive. */
+document.addEventListener('click', e => {
+  const skip = e.target.closest && e.target.closest('a.skiplink');
+  if (!skip) return;
+  e.preventDefault();
+  $('view').focus();
+});
 
 /* Coming back with the browser's Back button.
  *

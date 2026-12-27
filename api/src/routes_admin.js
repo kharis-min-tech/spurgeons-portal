@@ -530,6 +530,11 @@ const SETTINGS = {
      manages it, which is why it is a setting and not a number in the code. */
   prayer_max_minutes: { min: 15, max: 1440, label: 'the longest a time of prayer may be' },
 };
+/* How to reach the office. Words, not numbers, and either may be left empty. */
+const OFFICE_CONTACT = {
+  office_email: { max: 120, ok: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), label: 'an email address' },
+  office_phone: { max: 30, ok: v => /^\+?[\d\s()-]{6,}$/.test(v), label: 'a phone number' },
+};
 
 export async function editSettings(sql, request, who, body) {
   const no = office(who, 'change these settings'); if (no) return no;
@@ -542,6 +547,12 @@ export async function editSettings(sql, request, who, body) {
       return refuse(`Set ${rule.label} to between ${rule.min} and ${rule.max}.`);
     }
     changing[key] = n;
+  }
+  for (const [key, rule] of Object.entries(OFFICE_CONTACT)) {
+    if (body[key] === undefined) continue;
+    const v = String(body[key] ?? '').trim();
+    if (v && (v.length > rule.max || !rule.ok(v))) return refuse(`That does not look like ${rule.label}.`);
+    changing[key] = v;
   }
   if (!Object.keys(changing).length) return refuse('There is nothing there to change.');
 

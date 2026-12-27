@@ -177,6 +177,38 @@ test('booking a room', { skip: skipWithoutPostgres }, async t => {
       assert.equal(status, 403);
     });
 
+    await t.test('a booking can move to another day, run past midnight, and say something else', async () => {
+      const from = dayShift(isoDay(), 40), to = dayShift(isoDay(), 41);
+      const { body: made } = await read('POST', '/bookings',
+        { room: 'r4', on: from, from: 1200, to: 1260, dept: 'Music' }, token.admin);
+      const id = made.booking.id;
+
+      const { status, body } = await read('PATCH', `/bookings/${id}`,
+        { on: to, from: 1320, to: 60, endsNextDay: true, dept: 'All night prayer' }, token.admin);
+      assert.equal(status, 200, body.message);
+      assert.equal(body.booking.on, to);
+      assert.equal(body.booking.endsNextDay, true);
+      assert.equal(body.booking.dept, 'All night prayer');
+
+      const changed = (await historyOf(id)).find(x => x.action === 'changed').changes;
+      assert.deepEqual(changed.on_date, { from, to });
+      assert.deepEqual(changed.purpose, { from: 'Music', to: 'All night prayer' });
+
+      const again = await read('PATCH', `/bookings/${id}`, { from: 1350 }, token.admin);
+      assert.equal(again.status, 200, 'and one past midnight can still be changed afterwards');
+
+      const back = await read('PATCH', `/bookings/${id}`,
+        { from: 1200, to: 1260, endsNextDay: false }, token.admin);
+      assert.equal(back.body.booking.endsNextDay || false, false);
+
+      const gone = await read('PATCH', `/bookings/${id}`, { on: dayShift(isoDay(), -1) }, token.admin);
+      assert.equal(gone.status, 400);
+      assert.match(gone.body.message, /already gone/);
+      const wrong = await read('PATCH', `/bookings/${id}`, { from: 1260, to: 1200 }, token.admin);
+      assert.equal(wrong.status, 400, 'a finish before the start is still a mistake unless it says so');
+      await read('POST', `/bookings/${id}/cancel`, { reason: 'Only a check.' }, token.admin);
+    });
+
     await t.test('a booking is cancelled, never deleted', async () => {
       const { body } = await read('POST', '/bookings',
         { room: 'r4', on: soon, from: 600, to: 660, dept: 'Music' }, token.admin);

@@ -106,7 +106,7 @@ export function letter(env, { heading, lines = [], panel, footnote, details }) {
         <tr><td style="padding:22px 0 18px;border-bottom:1px solid ${LINE}">
           <table role="presentation" cellpadding="0" cellspacing="0"><tr>
             <td width="32" valign="middle"
-                style="background:${BRAND};border-radius:6px;padding:5px;width:32px">
+                style="background:${BRAND};padding:5px;width:32px">
               <img src="${logoUrl(env)}" width="22" height="22" alt=""
                    style="display:block;width:22px;height:22px;border:0">
             </td>

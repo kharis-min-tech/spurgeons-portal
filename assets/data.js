@@ -59,12 +59,18 @@ const S = {
   logRoom: ''              // one room, or every room
 };
 const PAGE = 40;
+/* Times here are minutes since midnight. */
+const HOUR = 60, DAY_END = 24 * HOUR;
+const LANE_OPENS = 8 * HOUR, LANE_CLOSES = 22 * HOUR;  // what a day line shows when nothing is outside it
+const ROUND_TO = 15;           // a gap that starts now is offered from the next quarter
+const SHORTEST_GAP = 30;       // nobody asks for a room for less
+const USUAL_LENGTH = HOUR;     // how long an ask is until somebody says
 
 /* When a meeting actually finishes, counted from midnight on the day it
    started. 23:00 to 01:00 is 1380 to 1500, not 1380 to 60. Every sum about
    how long a room is held has to use this rather than the raw finish, or a
    watchnight service looks like a booking that ended before it began. */
-const endOf = b => (b ? b.to + (b.endsNextDay ? 1440 : 0) : 0);
+const endOf = b => (b ? b.to + (b.endsNextDay ? DAY_END : 0) : 0);
 
 /* Filter a list of bookings the way the register bar asks for. */
 function filterBookings(list, f){
@@ -219,7 +225,7 @@ const knowTheDiaryOn = iso =>
    own words, and an admin answers with a decision and a note. Until then the
    request sits at 'processing', which is what the member sees.              */
 const REQ = {
-  processing: { label:'Processing', tone:'held', icon:'dots'  },
+  processing: { label:'Waiting for the office', tone:'held', icon:'dots'  },
   waiting:    { label:'Waiting list', tone:'held', icon:'ring' },
   approved:   { label:'Approved',  tone:'free', icon:'tick'  },
   declined:   { label:'Declined',  tone:'gone', icon:'cross' }
@@ -366,13 +372,14 @@ function bookingsOn(iso){
    deleted, because the church has to be able to answer 'what happened to our
    room' a year later — and the portal then asks for the building again.    */
 async function cancelBookings(ids, reason){
-  let n = 0;
+  const failed = [];
+  let why = '';
   for (const id of ids){
-    try { await API.cancelBooking(id, { reason }); n++; }
-    catch (e) { S.problem = e.message; }
+    try { await API.cancelBooking(id, { reason }); }
+    catch (e) { failed.push(id); why = e.message; }
   }
-  await refreshBuilding();
-  return n;
+  await refreshBuilding().catch(() => {});
+  return { failed, why };
 }
 const hasBookingsOn = iso => bookingsOn(iso).length > 0;
 const EARLIEST_ISO = () => shiftIso(TODAY_ISO, -HISTORY_DAYS());
@@ -426,6 +433,17 @@ function weekOf(iso){
   const out = [];
   for (let i = 0; i < 7; i++) out.push(shiftIso(mon, i));
   return out;
+}
+/* Times of prayer for the calendar. On your own they are your own, whether the
+   office has answered or not; on the building's they are when a room has
+   somebody praying in it, and never who. Not bookings, so not counted as them. */
+function calendarPrayer(iso, scope){
+  const own = scope.kind === 'person';
+  const times = own
+    ? myPrayer().filter(s => s.on === iso && (s.status === 'coming' || s.status === 'waiting'))
+        .map(s => ({ room:s.room, from:s.from, to:s.to, waiting:s.status === 'waiting' }))
+    : ROOMS.reduce((all, r) => all.concat(prayerBlocks(r.id, iso).map(p => ({ room:r.id, from:p.from, to:p.to }))), []);
+  return times.map(p => Object.assign(p, { prayer:true }));
 }
 function calendarWeek(scope, pub, iso){
   return weekOf(iso).map(day => {
@@ -527,9 +545,9 @@ const shareLeft = load =>
 /* The same thing in words, because a number on its own does not tell
    anybody whether to worry. The room being in use comes first: there is no
    point telling somebody there are two spaces in a room nobody can pray in. */
-function roomSpaceWords(load){
+function roomSpaceWords(load, office){
   if (!load) return '';
-  if (load.meetings.length) return roomInUseWords(load);
+  if (load.meetings.length) return roomInUseWords(load, office);
   const { spaces, taken, left } = load;
   if (left < 0) return 'Over by ' + (-left) + '. ' + load.room.name + ' holds ' + spaces +
                        ' and ' + taken + ' are coming.';
@@ -546,18 +564,23 @@ function roomSpaceWords(load){
 }
 
 /* 'Room 2 is in use then — there is a meeting for Youth from 10:00 to 12:00.' */
-function roomInUseWords(load){
+/* `office` leaves off the advice, which is for somebody filling the form in. */
+function roomInUseWords(load, office){
   if (!load || !load.meetings.length) return '';
   const b = load.meetings[0];
   const until = hhmm(b.to) + (b.endsNextDay ? ' the next morning' : '');
   return load.room.name + ' is in use then. There is a meeting' +
-    (b.dept ? ' for ' + b.dept : '') + ' from ' + hhmm(b.from) + ' to ' + until +
-    '. Please pick another time, or another room.';
+    (b.dept ? ' for ' + b.dept : '') + ' from ' + hhmm(b.from) + ' to ' + until + '.' +
+    (office ? '' : ' Please pick another time, or another room.');
 }
 
 /* Whether the form may be sent at all. A room in use is not a matter of
    degree — the API refuses it, so the button should not pretend otherwise. */
 const roomTakesPrayer = load => !!load && !load.meetings.length && load.left > 0;
+
+/* Every room somebody could pray in at that hour, in the church's own order. */
+const roomsToPrayIn = (iso, from, to) =>
+  ROOMS.map(r => prayerRoomLoad(r.id, iso, from, Math.max(to, from + 1))).filter(roomTakesPrayer);
 
 /* Which colour. 'none' is Ruth's blank: a room nobody can have at all, either
    because the church is using it or because every space has gone. There is
@@ -674,7 +697,7 @@ function busiestTimes(){
    count is brought back into the day before it is written down. Nobody says
    twenty-five o'clock. */
 function hhmm(m){
-  const t = ((Math.round(m) % 1440) + 1440) % 1440;
+  const t = ((Math.round(m) % DAY_END) + DAY_END) % DAY_END;
   return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
 }
 /* A finish past midnight, written the way somebody would say it. */
@@ -689,7 +712,7 @@ const endText = b => hhmm(b.to) + (b.endsNextDay ? ' next morning' : '');
  * Noon and midnight get their names. '12 pm' is the one time of day people
  * reliably read as the wrong one. */
 function amPm(mins){
-  const m = ((mins % 1440) + 1440) % 1440;
+  const m = ((mins % DAY_END) + DAY_END) % DAY_END;
   if (m === 0) return 'midnight';
   if (m === 720) return 'noon';
   const h24 = Math.floor(m / 60), min = m % 60;
@@ -760,6 +783,25 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const live = () => BOOKINGS.filter(b => b.status === 'booked' || b.status === 'in-use');
 const mine = () => S.user ? BOOKINGS.filter(b => b.by === S.user.name) : [];
 
+/* Whether anybody is praying in a room at the moment, and until when. One time
+   that runs into the next counts as one. */
+function prayingUntil(roomId){
+  let until = S.now;
+  prayerOn(TODAY_ISO).forEach(s => {
+    if (s.room === roomId && s.from <= until && s.to > until) until = s.to;
+  });
+  return until > S.now ? until : null;
+}
+/* The times of prayer in a room on a day, run together where they overlap. */
+function prayerBlocks(roomId, iso){
+  const out = [];
+  prayerOn(iso).filter(s => s.room === roomId).forEach(s => {
+    const last = out[out.length - 1];
+    if (last && s.from <= last.to) last.to = Math.max(last.to, s.to);
+    else out.push({ from:s.from, to:s.to });
+  });
+  return out;
+}
 function roomState(roomId){
   const b = live().find(x => x.room === roomId && x.from <= S.now && endOf(x) > S.now);
   if (b) return { kind: b.status === 'in-use' ? 'inuse' : 'held', booking:b, until: endOf(b) };
@@ -779,13 +821,21 @@ function roomState(roomId){
   const soon = BOOKINGS.filter(x => x.room === roomId && x.from > S.now &&
       (x.status === 'booked' || x.status === 'in-use' || x.status === 'pending'))
     .sort((a,c) => a.from - c.from)[0];
-  return { kind:'free', until: soon ? soon.from : null, next: soon };
+  /* Nobody has booked it, so it can still be asked for. But somebody praying
+     in it is somebody in it, and a screen that says Free sends people to walk
+     in on them. */
+  return { kind:'free', until: soon ? soon.from : null, next: soon, praying: prayingUntil(roomId) };
 }
+/* "All day" beside a morning that is plainly drawn as taken is not true, so a
+   room that has been used already is free from now on. */
+const freeWords = (roomId, until) => prayingUntil(roomId) ? 'Prayer until ' + hhmm(prayingUntil(roomId))
+  : until ? 'Free until ' + hhmm(until)
+  : laneBlocks(roomId, TODAY_ISO).some(b => b.from < S.now) ? 'Free from now on' : 'Free all day';
 function stateLine(st){
   if (st.kind === 'free')  return st.until ? 'Free until ' + hhmm(st.until) : 'Free all day';
-  if (st.kind === 'inuse') return 'In use till ' + hhmm(st.until) + ' · ' + st.booking.dept;
-  if (st.kind === 'asked') return 'Asked for till ' + hhmm(st.until) + ' · waiting on the office';
-  return 'Busy till ' + hhmm(st.until) + ' · ' + st.booking.dept;
+  if (st.kind === 'inuse') return 'In use until ' + hhmm(st.until) + ' · ' + st.booking.dept;
+  if (st.kind === 'asked') return 'Asked for until ' + hhmm(st.until) + ' · waiting for the office';
+  return 'Busy until ' + hhmm(st.until) + ' · ' + st.booking.dept;
 }
 /* Who a room is normally run by. An admin is the office, so the question does
    not apply to them; for everybody else it decides what the Rooms list says
@@ -826,6 +876,72 @@ const askedFor = (roomId, from, to, ignoreId, iso) =>
     b.room === roomId && b.id !== ignoreId && b.status === 'pending' &&
     bookingIso(b) === (iso || TODAY_ISO) &&
     from < endOf(b) && to > b.from);
+
+/* Whoever has that room then, booked or still asking, or null.
+ *
+ * `to` may run past midnight (more than DAY_END). A meeting from the evening
+ * before that is still going in the morning counts, and so does one early
+ * the next morning when this one runs into it. */
+function holdsRoom(roomId, iso, from, to){
+  const on = (d, a, z) => clashFor(roomId, a, z, null, d) || askedFor(roomId, a, z, null, d);
+  const eve = shiftIso(iso, -1);
+  return on(iso, from, to) ||
+    allKnownBookings().find(b => b.room === roomId && b.endsNextDay && b.to > from &&
+      bookingIso(b) === eve && ['booked', 'in-use', 'pending'].includes(b.status)) ||
+    (to > DAY_END ? on(shiftIso(iso, 1), 0, to - DAY_END) : null) || null;
+}
+
+/* What the booking form can say about its room before anybody presses the
+ * button: can I have it, and if not, what can I have?
+ *
+ * The browser has the diary already. It kept the answer to itself until the
+ * form was sent, and then refused. Null means there is nothing to say yet.
+ *
+ * Somebody else's unanswered ask only reaches the office, so a member is told
+ * nothing is booked, which is true, rather than that the room is free. */
+function roomAnswer(f){
+  const room = f.typedRoom != null ? resolveRoom(f.typedRoom) : roomById(f.room);
+  const from = toMin(f.from), end = toMin(f.to);
+  if (!room || from == null || end == null || from === end || hourHasGone(f)) return null;
+  if (f.repeat && end < from)
+    return { tone:'warn', words:'A scheduled booking has to finish before midnight.', rooms:[], next:null };
+  const to = end > from ? end : end + DAY_END;
+  const iso = bookDay(f);
+  const days = Array.from({ length: f.repeat ? (f.weeks || 4) : 1 }, (_, i) => shiftIso(iso, i * 7));
+  if (!days.every(knowTheDiaryOn))
+    return { tone:'', words:'We will check the diary for ' + (f.repeat ? 'those days' : 'that day') +
+                            ' when you send this.', rooms:[], next:null };
+  const taken = days.filter(d => holdsRoom(room.id, d, from, to));
+  const prayed = days.some(d => prayerBlocks(room.id, d).some(p => p.from < to && p.to > from));
+  if (!taken.length)
+    return { tone: prayed ? 'warn' : 'good', rooms:[], next:null,
+             words: (isAdmin() ? room.name + ' is free then' : 'Nothing is booked in ' + room.name + ' then') +
+                    (f.repeat && days.length > 1 ? ', all ' + days.length + ' weeks.' : '.') +
+                    (prayed ? ' Somebody is down to pray there, though, and would have to be moved.' : '') };
+  const rooms = ROOMS.filter(r => r.id !== room.id && days.every(d => !holdsRoom(r.id, d, from, to)));
+  if (f.repeat && days.length > 1)
+    return { tone: taken.length === days.length ? 'bad' : 'warn', rooms, next:null,
+             leavesOut: taken.length < days.length,
+             words: taken.length === days.length
+               ? room.name + ' is not free then on any of those weeks.'
+               : room.name + ' is not free on ' + taken.length + ' of the ' + days.length + ' weeks: ' +
+                 taken.map(longDate).join(', ') + '. ' +
+                 (taken.length === 1 ? 'That week is' : 'Those weeks are') + ' left out.' };
+  const b = holdsRoom(room.id, iso, from, to);
+  const span = hhmm(b.from) + ' to ' + hhmm(b.to) + (b.endsNextDay ? ' the next morning' : '');
+  /* The same length of time, as soon as the room comes free that day. */
+  let at = from, by = b;
+  while (by && at + (to - from) <= LAST_TIME){
+    at = bookingIso(by) === iso ? endOf(by) : by.to;
+    by = holdsRoom(room.id, iso, at, at + (to - from));
+  }
+  return { tone: b.status === 'pending' ? 'warn' : 'bad', rooms,
+           next: !by && at + (to - from) <= LAST_TIME
+             ? { room: room.name, from: hhmm(at), to: hhmm(at + (to - from)) } : null,
+           words: b.status === 'pending'
+             ? room.name + ' has already been asked for, ' + span + ', and the office has not answered yet.'
+             : room.name + ' is taken then. ' + (b.dept ? b.dept + ' has it from ' : 'It is booked from ') + span + '.' };
+}
 
 /* Everything the office has not answered yet, bookings and requests alike,
    in one shape so they can be compared with each other. */
@@ -952,19 +1068,19 @@ function roomThumb(r){
   if (shots.length) return shots[0];
   let h = 0;
   for (let i = 0; i < r.id.length; i++) h = (h * 131 + r.id.charCodeAt(i) * 17) >>> 0;
-  /* A plan of the room, drawn in the church's violet on a pale tint of it, like
+  /* A plan of the room, drawn in ink on a pale tint, like
      the floor plans by the doors. Each room gets its own layout and its own
      shade, so they are still told apart at a glance.                          */
   const paper = ['#F4F1F8', '#EFEBF6', '#F6F3FA', '#EBE6F2', '#F2EEF8'][h % 5];
-  const ink = '#630ED4';
+  const ink = '#282676';
   const variant = h % 3;
   const inner = variant === 0
-      ? '<rect x="40" y="62" width="80" height="22" rx="3"/><circle cx="34" cy="73" r="7"/><circle cx="126" cy="73" r="7"/>'
+      ? '<rect x="40" y="62" width="80" height="22"/><circle cx="34" cy="73" r="7"/><circle cx="126" cy="73" r="7"/>'
       : variant === 1
-      ? '<rect x="26" y="60" width="32" height="12" rx="2"/><rect x="66" y="60" width="32" height="12" rx="2"/>' +
-        '<rect x="106" y="60" width="32" height="12" rx="2"/><rect x="26" y="78" width="32" height="12" rx="2"/>' +
-        '<rect x="66" y="78" width="32" height="12" rx="2"/><rect x="106" y="78" width="32" height="12" rx="2"/>'
-      : '<path d="M30 86V62h30v24M100 86V62h30v24"/><rect x="66" y="68" width="28" height="18" rx="2"/>';
+      ? '<rect x="26" y="60" width="32" height="12"/><rect x="66" y="60" width="32" height="12"/>' +
+        '<rect x="106" y="60" width="32" height="12"/><rect x="26" y="78" width="32" height="12"/>' +
+        '<rect x="66" y="78" width="32" height="12"/><rect x="106" y="78" width="32" height="12"/>'
+      : '<path d="M30 86V62h30v24M100 86V62h30v24"/><rect x="66" y="68" width="28" height="18"/>';
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 112">' +
     '<rect width="160" height="112" fill="' + paper + '"/>' +
     '<g fill="none" stroke="' + ink + '" stroke-opacity=".3" stroke-width="2">' +
@@ -980,11 +1096,49 @@ function upcomingForMe(){
   const later = mine().filter(b => b.from > S.now && b.status !== 'released');
   return later.concat(LATER.filter(b => b.by === (S.user && S.user.name)));
 }
-const freeRoomsNow = () => ROOMS.filter(r => visibleState(r.id).kind === 'free');
+/* ---- a day, drawn as a line ----------------------------------------------
+   A room is a row, the hours run across it, and whatever has the room is a
+   block where it falls. The gaps are the answer to the question people come
+   here with, so a gap can be pressed to ask for it.
+
+   What it tells a member is when a room is taken and nothing more: no
+   department, no name. The office is told what each one is for. */
+const inTheWay = b => b.status === 'booked' || b.status === 'in-use' || b.status === 'pending';
+function laneBlocks(roomId, iso){
+  const today = bookingsOn(iso).filter(b => b.room === roomId && inTheWay(b))
+    .map(b => ({ id:b.id, from:b.from, to:Math.min(endOf(b), DAY_END), b }));
+  /* and one from the evening before that is still going past midnight */
+  const eve = bookingsOn(shiftIso(iso, -1))
+    .filter(b => b.room === roomId && inTheWay(b) && b.endsNextDay)
+    .map(b => ({ id:b.id, from:0, to:b.to, b }));
+  return eve.concat(today).sort((a, b) => a.from - b.from);
+}
+/* The hours on show: eight till ten, and wider when something is. Every lane
+   on a screen shares one span, or the blocks would not line up. */
+function laneSpan(iso, extra){
+  let a = LANE_OPENS, z = LANE_CLOSES;
+  ROOMS.reduce((all, r) => all.concat(laneBlocks(r.id, iso), prayerBlocks(r.id, iso)), []).concat(extra || [])
+    .forEach(b => { a = Math.min(a, b.from); z = Math.max(z, b.to); });
+  return [Math.max(0, Math.floor(a / HOUR) * HOUR), Math.min(DAY_END, Math.ceil(z / HOUR) * HOUR)];
+}
+/* The parts of the day nobody has, from now on if it is today. */
+function laneGaps(roomId, iso, span){
+  let at = iso === TODAY_ISO ? Math.max(span[0], Math.ceil(S.now / ROUND_TO) * ROUND_TO) : span[0];
+  const out = [];
+  laneBlocks(roomId, iso).forEach(b => {
+    if (b.from - at >= SHORTEST_GAP) out.push({ from:at, to:b.from });
+    at = Math.max(at, b.to);
+  });
+  if (span[1] - at >= SHORTEST_GAP) out.push({ from:at, to:span[1] });
+  return out;
+}
+
+const isEmptyNow = vs => vs.kind === 'free' && !vs.praying;
+const freeRoomsNow = () => ROOMS.filter(r => isEmptyNow(visibleState(r.id)));
 /* What this viewer should be told about a room, right now. */
 function visibleState(roomId){
   const st = roomState(roomId);
-  if (st.kind === 'free') return { kind:'free', until:st.until };
+  if (st.kind === 'free') return { kind:'free', until:st.until, praying:st.praying };
   const detail = canSeeScan(st.booking);
   /* An ask is only ever sent to the office and to whoever made it, so there
      is nobody to hide it from here. */
@@ -998,10 +1152,10 @@ function visibleState(roomId){
 }
 function visibleLine(vs){
   if (vs.kind === 'free')  return vs.until ? 'Free until ' + hhmm(vs.until) : 'Free all day';
-  if (vs.kind === 'inuse') return 'In use till ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
-  if (vs.kind === 'asked') return 'Asked for till ' + hhmm(vs.until) + ' · waiting on the office';
-  if (vs.kind === 'held')  return 'Booked till ' + hhmm(vs.until) + ' · ' + vs.booking.dept + ' · not scanned';
-  return 'Busy till ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
+  if (vs.kind === 'inuse') return 'In use until ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
+  if (vs.kind === 'asked') return 'Asked for until ' + hhmm(vs.until) + ' · waiting for the office';
+  if (vs.kind === 'held')  return 'Booked until ' + hhmm(vs.until) + ' · ' + vs.booking.dept + ' · not scanned';
+  return 'Busy until ' + hhmm(vs.until) + ' · ' + vs.booking.dept;
 }
 const dotFor = k => k === 'free' ? 'free' : k === 'inuse' ? 'inuse' : 'held';
 
@@ -1021,7 +1175,10 @@ const ICON_PATHS = {
   cross: 'M7 7l10 10M17 7L7 17',
   ring:  'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7.5v5l3.5 2',
-  dots:  'M7 12h.01M12 12h.01M17 12h.01'
+  dots:  'M7 12h.01M12 12h.01M17 12h.01',
+  left:  'M14.5 6l-6 6 6 6',
+  right: 'M9.5 6l6 6-6 6',
+  down:  'M6 9.5l6 6 6-6'
 };
 function drawMark(name){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
@@ -1030,11 +1187,13 @@ function drawMark(name){
 }
 
 const MARKS = {
-  'attended':  { label:'Attended',  aria:'Attended',  tone:'free', icon:'tick'  },
+  'attended':  { label:'Present',   aria:'Present',   tone:'free', icon:'tick'  },
   'late':      { label:'Late',      aria:'Late',      tone:'held', icon:'clock' },
+  /* Nobody has had to do anything yet, so it wears no colour. Indigo is the
+     colour of waiting for the office on the calendar, and only that. */
   'scheduled': { label:'Scheduled', aria:'Scheduled', tone:'flat', icon:'ring'  },
-  'absent':    { label:'Absent',    aria:'Absent',    tone:'gone', icon:'cross' },
-  'pending':   { label:'Waiting for approval', aria:'Waiting for approval', tone:'held', icon:'dots' }
+  'absent':    { label:'Absent',    aria:'Absent',    tone:'away', icon:'cross' },
+  'pending':   { label:'Waiting for the office', aria:'Waiting for the office', tone:'held', icon:'dots' }
 };
 function markFor(b){
   if (!b) return 'scheduled';
@@ -1049,6 +1208,9 @@ function markFor(b){
    Check-in opens five minutes before the start, never earlier — so nobody can
    mark a room in use from their sofa the night before. It stays open until the
    booking ends; a scan after the grace period has run out counts as late.    */
+/* The church sets how early the door opens, so no sentence may say a number
+   of its own. */
+const openEarlyWords = () => S.openEarlyMin ? S.openEarlyMin + ' minutes before it starts' : 'when it starts';
 function checkInOpensAt(b){ return b ? b.from - S.openEarlyMin : 0; }
 /* Which day a booking is on. Today's carry no date of their own. */
 const bookingIso = b => (b && (b.on || (b.when ? isoFromLabel(b.when) : null))) || TODAY_ISO;
@@ -1132,7 +1294,7 @@ function quickStartFor(iso){
  * the church's evening. Today opens on the next half hour there is. A today
  * with nothing left on it returns null, and the form starts tomorrow
  * instead of starting in the past. */
-const LAST_TIME = 24 * 60 - 15;
+const LAST_TIME = DAY_END - ROUND_TO;
 function openingTimes(iso){
   if (iso !== TODAY_ISO) return { from: '19:00', to: '21:00' };
   const from = Math.ceil((S.now + 10) / 30) * 30;
@@ -1445,6 +1607,7 @@ function takeBuilding(state){
   THIS_YEAR  = Number(String(state.today).slice(0, 4)) || THIS_YEAR;
   const clockWasUnknown = !S.now;
   S.now      = state.now;
+  S.nowBase  = state.now; S.nowAt = Date.now();   // so the clock runs on between answers
   S.todayNum = dateOf(state.today).getDate();
   S.dayLabel = longDate(state.today);
   /* The clock has arrived, so any form still sitting on a fixed hour can
@@ -1457,6 +1620,8 @@ function takeBuilding(state){
   S.graceMin        = state.settings.graceMin;
   S.openEarlyMin    = state.settings.openEarlyMin;
   S.remindMin       = state.settings.remindMin;
+  S.officeEmail     = state.settings.officeEmail || '';
+  S.officePhone     = state.settings.officePhone || '';
   S.requestKeepDays = state.settings.requestKeepDays;
   S.registerKeepDays = state.settings.registerKeepDays;
   // The longest one time of prayer may be. The office sets it; four hours
@@ -1501,7 +1666,10 @@ function takeBuilding(state){
   const openOn = todayLeft ? S.dayLabel : longDate(shiftIso(TODAY_ISO, 1));
   const openAt = todayLeft || openingTimes(shiftIso(TODAY_ISO, 1));
   if (!S.form.room) {
-    S.form.room = firstRoom; S.form.day = openOn;
+    /* On a room that can be had then, for the same reason as the times. */
+    const openIso = todayLeft ? TODAY_ISO : shiftIso(TODAY_ISO, 1);
+    const open = ROOMS.find(r => !holdsRoom(r.id, openIso, toMin(openAt.from), toMin(openAt.to)));
+    S.form.room = open ? open.id : firstRoom; S.form.day = openOn;
     S.form.from = openAt.from; S.form.to = openAt.to;
   }
   if (!S.ask.room) {
@@ -1509,11 +1677,16 @@ function takeBuilding(state){
     S.ask.from = openAt.from; S.ask.to = openAt.to;
   }
   if (!S.plan.room) { S.plan.room = firstRoom; }
-  // Prayer starts on today, in the first room the church has. Ruth, 11
+  // Prayer starts on today, in the first room somebody could pray in then,
+  // so it does not open by turning them away. With none free it is the first
+  // room the church has, and the form says what is wrong. Ruth, 11
   // December: 'wherever there is room' came off the list, because a room
   // that nobody named cannot be counted against its seats.
   if (!S.pray.day) S.pray.day = TODAY_ISO;
-  if (!S.pray.room) S.pray.room = firstRoom;
+  if (!S.pray.room) {
+    const open = roomsToPrayIn(S.pray.day, toMin(S.pray.from), toMin(S.pray.to))[0];
+    S.pray.room = open ? open.room.id : firstRoom;
+  }
 
   S.problem = null;
 }
@@ -1525,6 +1698,7 @@ async function refreshBuilding(window){
   try {
     const state = await API.state(window && window.from, window && window.to);
     takeBuilding(state);
+    S.missed = 0;
     /* Links already made come back, so one made last week is still on the
        screen this week rather than being made all over again. Failing to get
        them is not a reason to fail the refresh — the screen offers to make
@@ -1540,6 +1714,7 @@ async function refreshBuilding(window){
     return true;
   } catch (e) {
     S.problem = e.message;
+    S.missed = (S.missed || 0) + 1;
     if (e.signedOut) S.user = null;
     return false;
   } finally {

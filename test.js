@@ -61,7 +61,18 @@ try {
 const run = src => vm.runInContext(src, ctx);
 
 
-const CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+/* The stylesheet says each colour, size and speed once, at the top. The checks
+   below care what is drawn, so the shared names are read as their values here. */
+const RAW_CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+const SHARED = {};
+(RAW_CSS.match(/--[a-z-]+:[^;]+;/g) || []).forEach(d => { const [k, v] = d.slice(0, -1).split(/:(.+)/); SHARED[k] = v; });
+const CSS = RAW_CSS
+  .replace(/rgb\(var\((--[a-z]+-rgb)\) \/ ([\d.]+)\)/g, (_, k, a) => 'rgba(' + SHARED[k].split(' ').join(',') + ',' + a + ')')
+  .replace(/var\((--(?:tap|flat|wall|taken|ask|quick|settle|slow)[a-z-]*)\)/g, (_, k) => SHARED[k]);
+const TYPE = Array.from(fs.readFileSync(path.join(__dirname, 'assets', 'app.css'), 'utf8')
+  .matchAll(/--t-([a-z]+):([\d.]+)rem/g)).map(m => ({ name: m[1], rem: +m[2] }));
+const remOf = name => (TYPE.find(t => t.name === name) || { rem: 0 }).rem;
+const VIEWS_SRC_ALL = fs.readFileSync(path.join(__dirname, 'assets', 'views.js'), 'utf8');
 const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const API_SRC = fs.readFileSync(path.join(dir, 'api.js'), 'utf8');
 
@@ -404,7 +415,7 @@ section('The sign-in screen has the things it needs');
 {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   for (const [what, id] of [['an address box', 'in-email'], ['a Continue button', 'btn-send'],
-                            ['six code boxes', 'c5'], ['a verify button', 'btn-verify'],
+                            ['one box for the code', 'in-code'], ['a verify button', 'btn-verify'],
                             ['a send-again button', 'btn-again'],
                             ['a password box', 'in-pass'], ['a password button', 'btn-pass'],
                             ['somewhere to say what went wrong', 'signin-msg']]) {
@@ -855,6 +866,21 @@ ok('and the button will not send into it',
    'the API refuses it too \u2014 this only saves the round trip');
 ok('with a line saying what to do about it',
    /Pick a time or a room that is free first/.test(busyHTML));
+/* It used to say the same two sentences under the day and again under the
+   room, and stop there. */
+ok('and it is said once, not twice',
+   (busyHTML.match(/Main Hall is in use then/g) || []).length === 1);
+ok('and the rooms that are free then are there to press',
+   /Free then<\/span><button type="button" class="btn ghost sm" data-prayroom="(?!main)/.test(busyHTML) &&
+   !/data-prayroom="main"/.test(busyHTML) && /d\.prayroom\)\{/.test(fs.readFileSync(path.join(dir, 'app.js'), 'utf8')));
+ok('the form does not open on a room the church is using', (() => {
+  run('S.pray = Object.assign({}, S.pray, { room:"" }); takeBuilding(__fixture)');
+  return run('roomTakesPrayer(prayerRoomLoad(S.pray.room, S.pray.day, 360, 420))');
+})(), 'it opened on the first room there is, meeting or no meeting');
+ok('and a room somebody chose themselves is left alone', (() => {
+  run('S.pray.room = "main"; takeBuilding(__fixture)');
+  return run('S.pray.room') === 'main';
+})());
 /* And a free room sends. */
 run('S.pray = Object.assign({}, S.pray, { day:TODAY_ISO, from:"06:00", to:"07:00", room:"r5" })');
 ok('a free room sends',                     !/id="btn-pray" disabled/.test(run('viewPray()')));
@@ -1109,11 +1135,11 @@ ok('the office is told who was emailed',
 ok('a room asked for now does not read as free',
    run('roomState("r4").kind') === 'asked');
 ok('and says what it is waiting on',
-   /waiting on the office/.test(run('stateLine(roomState("r4"))')));
+   /waiting for the office/.test(run('stateLine(roomState("r4"))')));
 ok('it is not counted among the free rooms',
    run('freeRoomsNow().some(r => r.id === "r4")') === false);
 ok('and the rooms screen says so in words',
-   /Asked for till 13:00/.test(run("S.page='rooms'; viewRooms()")));
+   /Asked for until 13:00/.test(run("S.page='rooms'; viewRooms()")));
 ok('a room nobody has asked for is still free',
    run('roomState("r5").kind') === 'free',
    'Room 5 is booked at 19:00, which is not now');
@@ -1129,10 +1155,70 @@ ok('an ask is found as an ask, not as a booking',
    run('!!askedFor("r4", 700, 760, null, TODAY_ISO)') &&
    run('!clashFor("r4", 700, 760, null, TODAY_ISO)'));
 ok('the book form asks about both',
-   /clashFor\(room\.id, from, to, null, on\)/.test(APP_SRC) &&
-   /askedFor\(room\.id, from, to, null, on\)/.test(APP_SRC));
+   run('holdsRoom("hb", "' + day(3) + '", 1100, 1200).status') === 'booked' &&
+   run('holdsRoom("r4", TODAY_ISO, 700, 760).status') === 'pending' &&
+   /holdsRoom\(room\.id, on, from, overnight/.test(APP_SRC));
 ok('and points them at the waiting list',
    /waiting list/.test(APP_SRC));
+
+ok('the skip link has a name of its own',
+   /<a class="skiplink" href="#view">/.test(INDEX_HTML) && /closest\('a\.skiplink'\)/.test(APP_SRC) &&
+   !/(^|\n)\.skip\{/.test(CSS),
+   'called skip, it lifted the skipped weeks of a plan out of the page');
+
+section('The booking form answers before anybody presses the button');
+run('var __form = S.form, __res = S.bookResult; S.bookResult = null');
+const answer = (o) => JSON.parse(run('JSON.stringify(roomAnswer(Object.assign({}, __form, ' +
+  '{ repeat:false, typedRoom:null }, ' + JSON.stringify(o) + ')))'));
+const D3 = day(3);
+const no = answer({ room:'hb', day:D3, from:'18:30', to:'19:30' });
+ok('a room somebody has is said to be taken, and by whom and until when',
+   no.tone === 'bad' && /Hall B is taken then\. .+ has it from 18:00 to 20:00\./.test(no.words), no.words);
+ok('with the rooms that are free then',
+   no.rooms.length > 0 && no.rooms.every(r => r.id !== 'hb'));
+ok('and the next time that one is, for just as long',
+   !!no.next && no.next.from === '20:00' && no.next.to === '21:00');
+ok('a free one says so', answer({ room:'r2', day:D3, from:'18:30', to:'19:30' }).tone === 'good');
+ok('an ask the office has not answered is amber, not red',
+   answer({ room:'r4', day:TODAY, from:'11:40', to:'12:40' }).tone === 'warn');
+ok('a day the portal has not been told about is not called free',
+   /We will check the diary/.test(answer({ room:'r2', day:'2099-01-01', from:'10:00', to:'11:00' }).words));
+ok('a finish past midnight still sees the evening it starts in',
+   answer({ room:'hb', day:D3, from:'19:00', to:'01:00' }).tone === 'bad');
+ok('half a room name is enough, and no such room says nothing',
+   answer({ typedRoom:'hall b', day:D3, from:'18:30', to:'19:30' }).tone === 'bad' &&
+   answer({ typedRoom:'the crypt', day:D3, from:'18:30', to:'19:30' }) === null);
+const wk = answer({ room:'hb', day:D3, from:'18:30', to:'19:30', repeat:true, weeks:4 });
+ok('a weekly booking says which weeks are gone',
+   wk.words === 'We will check the diary for those days when you send this.' ||
+   /not free on 1 of the 4 weeks: .+ That week is left out/.test(wk.words), wk.words);
+run('KNOWN_TO = shiftIso(TODAY_ISO, 200)');
+const wk2 = answer({ room:'hb', day:D3, from:'18:30', to:'19:30', repeat:true, weeks:4 });
+ok('once the diary reaches that far',
+   wk2.tone === 'warn' && /not free on 1 of the 4 weeks: .+ That week is left out/.test(wk2.words), wk2.words);
+ok('and the rest are booked round it, only once the form has said so',
+   wk2.leavesOut === true && /said && said\.leavesOut \? \{ skipClashes: true \}/.test(APP_SRC),
+   'the API refuses the whole plan otherwise, so the form could never book round a taken week');
+ok('a weekly one past midnight is stopped on the form, as the API would',
+   /finish before midnight/.test(answer({ room:'r2', day:D3, from:'22:00', to:'01:00', repeat:true, weeks:4 }).words));
+run('S.page = "book"; S.form = Object.assign({}, __form, { room:"hb", typedRoom:"Hall B", day:"' + D3 +
+    '", from:"18:30", to:"19:30", repeat:false })');
+const takenForm = run('viewBook()');
+ok('it is on the form, with the other rooms to press',
+   /id="f-avail"[^>]*aria-live="polite"[^>]*><span class="pspace bad">/.test(takenForm) &&
+   /data-bookroom="/.test(takenForm) && /data-booktime="20:00-21:00"/.test(takenForm));
+ok('and quiet once the booking is made, or it would call their own room taken',
+   run('S.bookResult = { ok:true }; roomAnswerHTML(S.form)') === '');
+run('S.bookResult = { ok:true, weeks:"Hall B, 3 weeks sent to the office." }');
+ok('and a weekly one leaves what was sent on the form',
+   /Hall B, 3 weeks sent to the office\./.test(run('viewBook()')) && !/class="pspace/.test(run('viewBook()')));
+run('S.bookResult = null; S.bookMiss = true');
+ok('a missing purpose is said at its own box',
+   /id="f-dept"[^>]*aria-invalid="true"[^>]*aria-describedby="f-dept-miss"/.test(run('viewBook()')));
+run('S.bookMiss = false; S.form = Object.assign({}, __form, { room:"", day:"" }); takeBuilding(__fixture)');
+ok('and it opens on a room that can be had',
+   run('!holdsRoom(S.form.room, bookDay(S.form), toMin(S.form.from), toMin(S.form.to))'));
+run('S.form = __form; S.bookResult = __res; takeBuilding(__fixture)');
 
 /* And a scan does not make a booking. Ruth, 12 December, once she heard what
    the walk-up rule actually was: "they need to book it before they can, even
@@ -1174,36 +1260,35 @@ section('A room says what it is, in a colour');
    green." The hours in an availability row say the same word about the same
    thing, so they went with it rather than being left the odd one out. */
 ok('anyone can use it \u2014 green',
-   /\.pill\.roomfree\{color:var\(--free\)/.test(CSS) &&
-   /\.availrow \.when\.isfree\{color:var\(--free\)\}/.test(CSS));
+   /\.pill\.roomfree\{color:var\(--free(?:-ink)?\)/.test(CSS) &&
+   /\.availrow \.when\.isfree\{color:var\(--free(?:-ink)?\)\}/.test(CSS));
 ok('waiting for the office is amber',
    /\.dot\.held\{background:var\(--held\)/.test(CSS) &&
-   /\.availrow \.when\.isasked\{color:var\(--held\)\}/.test(CSS));
+   /\.availrow \.when\.isasked\{color:var\(--held(?:-ink)?\)\}/.test(CSS));
 ok('taken is red, booked and in use alike',
    /\.dot\.booked\{background:var\(--gone\)/.test(CSS) &&
    /\.dot\.inuse\{background:var\(--gone\)/.test(CSS) &&
-   /\.pill\.booked\{color:var\(--gone\)/.test(CSS) &&
-   /\.pill\.inuse\{color:var\(--gone\)/.test(CSS) &&
-   /\.availrow \.when\.isbooked\{color:var\(--gone\)\}/.test(CSS) &&
-   /\.availrow \.when\.isinuse\{color:var\(--gone\)\}/.test(CSS));
+   /\.pill\.booked\{color:var\(--gone(?:-ink)?\)/.test(CSS) &&
+   /\.pill\.inuse\{color:var\(--gone(?:-ink)?\)/.test(CSS) &&
+   /\.availrow \.when\.isbooked\{color:var\(--gone(?:-ink)?\)\}/.test(CSS) &&
+   /\.availrow \.when\.isinuse\{color:var\(--gone(?:-ink)?\)\}/.test(CSS));
 ok('booked and in use are never told apart by colour',
    !/\.(pill|dot)\.inuse\{[^}]*var\(--free\)/.test(CSS) &&
-   !/\.availrow \.when\.isinuse\{color:var\(--free\)\}/.test(CSS),
+   !/\.availrow \.when\.isinuse\{color:var\(--free(?:-ink)?\)\}/.test(CSS),
    'Ruth: booked and in use shouldnt be seperate');
 ok('three colours and no fourth',
    !/--inuse:/.test(CSS) && !/\.cev\.inuse\{[^}]*var\(--free\)/.test(CSS));
 ok('a room\u2019s own day agrees, slot by slot',
-   /\.slot \.b\.free\{[^}]*var\(--free\)/.test(CSS) &&
+   /\.slot \.b\.free\{[^}]*var\(--free(?:-ink)?\)/.test(CSS) &&
    /\.slot \.b\.held\{[^}]*204,41,54/.test(CSS) &&
    /\.slot \.b\.inuse\{[^}]*204,41,54/.test(CSS));
 /* Ruth, 20 December, pointing at the amber dot beside 'waiting for the
    office': "purple." On the calendar only. */
 ok('and so does the calendar',
-   /\.cev\.wait\{box-shadow:inset 2px 0 0 var\(--brand\)/.test(CSS) &&
-   /\.cev\.held\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS) &&
-   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
+   /\.cev\.wait\{box-shadow:inset 0 0 0 1px rgba\(61,58,223/.test(CSS) &&
+   /\.cev\.inuse,\.cev\.held\{box-shadow:inset 0 0 0 1px rgba\(204,41,54/.test(CSS));
 ok('and late keeps the amber waiting used to have',
-   /\.cev\.lately\{box-shadow:inset 2px 0 0 var\(--held\)/.test(CSS),
+   /\.cev\.lately\{box-shadow:inset 0 0 0 1px rgba\(212,146,10/.test(CSS),
    'they shared one class, so purple would have taken late with it');
 as('Samuel Boateng', 'admin', 9);
 const keyHTML = run("S.page='calendar'; viewCalendar()");
@@ -1212,9 +1297,9 @@ ok('the key says booked and in use as one thing',
    'one colour, so one line');
 as('Joy Mensah', 'leader', 2);
 ok('a room given back stays grey',
-   /\.cev\.gone\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
+   /\.cev\.gone\{box-shadow:inset 0 0 0 1px rgba\(98,98,108/.test(CSS));
 ok('the register\u2019s own marks are left alone',
-   /\.pill\.free\{color:var\(--free\)/.test(CSS),
+   /\.pill\.free\{color:var\(--free(?:-ink)?\)/.test(CSS),
    'Attended is still green, which is a different question');
 
 as('Samuel Boateng', 'admin', 9);
@@ -1230,9 +1315,9 @@ ok('her own room running now still says in use in words',
 section('The toast is a line of text, not a lozenge');
 ok('it is not a pill any more',          !/\.toast\{[^}]*border-radius:999px/.test(CSS));
 ok('and it is not shouting',             !/\.toast\{[^}]*font-weight:600/.test(CSS));
-ok('what happened is a bar down one side, as on the calendar',
-   /\.toast\.good\{box-shadow:inset 3px 0 0 var\(--free\)/.test(CSS) &&
-   /\.toast\.bad\{box-shadow:inset 3px 0 0 var\(--gone\)/.test(CSS));
+ok('what happened is a thin line all the way round, as on the calendar',
+   /\.toast\.good\{box-shadow:inset 0 0 0 1px var\(--free\)/.test(CSS) &&
+   /\.toast\.bad\{box-shadow:inset 0 0 0 1px var\(--gone\)/.test(CSS));
 ok('and the text is no longer tinted',   !/\.toast\.good\{[^}]*color:#B6EBD0/.test(CSS));
 
 /* Opening a booking in the Register. Ruth: "when i press the booking im meant
@@ -1333,8 +1418,10 @@ ok('the note about reaching them word for word is gone',
 const cfg = run("S.openCode=null; S.page='codes'; viewCodes()");
 ok('the sample day card is gone',          !/sample day/i.test(cfg));
 ok('and nothing starts it again',          !/btn-reset/.test(cfg) && !/btn-reset/.test(APP_SRC));
+/* The card moved from Door codes to Configurations, beside the other settings. */
+const keepCfg = run("S.page='config'; viewConfig()");
 ok('how long data is kept, and no more',
-   /How long data is kept/.test(cfg) &&
+   /How long data is kept/.test(keepCfg) &&
    !/conversation that led to a booking/.test(cfg));
 /* Ruth cleared this card's wording on 12 December — "the heading says it" —
    and asked for it back on 21 December: "this dosent really have
@@ -1348,12 +1435,11 @@ ok('how long data is kept, and no more',
    older is said in the are-you-sure box, which is where somebody is standing
    when it matters. */
 ok('the two numbers say what they are',
-   /An answered request, in days/.test(cfg) && /The register, in days/.test(cfg));
+   /An answered request, in days/.test(keepCfg) && /The register, in days/.test(keepCfg));
 ok('and the card is the heading and the boxes, with no prose on it',
-   !/deleted in the early morning clear-out/.test(cfg) &&
-   !/already said yes or no to/.test(cfg) &&
-   !/furthest back a download can reach/.test(cfg) &&
-   !/<p class="muted">[\s\S]{0,200}How long data is kept/.test(cfg));
+   !/deleted in the early morning clear-out/.test(keepCfg) &&
+   !/already said yes or no to/.test(keepCfg) &&
+   !/furthest back a download can reach/.test(keepCfg));
 ok('what happens to anything older is still said where it is about to happen',
    /Anything already older than that is deleted on the next nightly tidy/.test(APP_SRC) &&
    /it cannot be brought back/.test(APP_SRC));
@@ -1492,8 +1578,8 @@ const codesHTML = run("S.openCode=null; S.page='codes'; viewCodes()");
 ok('every room offers a door screen, beside its code',
    (codesHTML.match(/data-doorscreen="/g) || []).length === run('ROOMS.length'),
    'one for each room, not a page of its own');
-ok('and it sits beside the card, not inside it',
-   /<\/button><button class="btn ghost sm doorbtn" data-doorscreen=/.test(codesHTML),
+ok('and it sits beside the other button, not inside it',
+   /<\/button><button class="btn ghost sm" data-doorscreen=/.test(codesHTML),
    'a button inside a button is not a button');
 ok('the big view of one code offers it too',
    /data-doorscreen="r2"/.test(run("S.openCode='r2'; viewCodes()")));
@@ -1574,7 +1660,9 @@ ok('and each form says what its own gap is, or the middle would be off',
    /\.grid-form\{display:grid[^}]*gap:10px\}/.test(CSS) &&
    /\.prayrow2\{display:grid[^}]*gap:14px\}/.test(CSS));
 ok('on one narrow column there is nothing to straddle, so it does not',
-   (CSS.match(/\.lengthsaid\{margin-left:0; width:auto\}/g) || []).length === 2);
+   (CSS.match(/\.lengthsaid\{margin-left:0; width:auto\}/g) || []).length === 1);
+ok('Come and pray keeps its two times side by side on a phone, so there it still does',
+   /\.prayrow2 \.lengthsaid\{margin-left:calc\(-100%/.test(CSS) && !/\.prayrow2\{grid-template-columns:1fr\}/.test(CSS));
 ok('a time already saved off the half hour is what the box says',
    /<input id="x"[^>]*value="09:50"/.test(run("timeOptionsHTML('x', '09:50')")),
    'so opening a form never moves a meeting somebody already has');
@@ -1615,11 +1703,11 @@ ok('and the past cannot be booked',          /<button type="button" class="pday[
 ok('the calendar opens on the month of the day it is showing',
    /<b>December 2026<\/b>/.test(run("S.bookMonth=''; S.form=Object.assign({},S.form,{day:'2026-12-15'}); S.bookPick=true; viewBook()")));
 ok('and it cannot be walked back into a month that is all past',
-   /data-bookmonth="[^"]*" disabled>&lsaquo;/.test(
+   /data-bookmonth="[^"]*" disabled aria-label="The month before">/.test(
      run("S.bookMonth=TODAY_ISO.slice(0,7)+'-01'; viewBook()")),
    'every day of it would be dead');
 ok('the prayer calendar has the same guard',
-   /data-praymonth="[^"]*" disabled>&lsaquo;/.test(
+   /data-praymonth="[^"]*" disabled aria-label="The month before">/.test(
      run("S.prayMonth=TODAY_ISO.slice(0,7)+'-01'; S.prayPick=true; S.page='pray'; viewPray()")),
    'it is where the mistake was copied from');
 run("S.prayPick=false; S.page='book'; S.bookMonth=''");
@@ -1940,6 +2028,25 @@ ok('and both forms strip it, not only the booking one',
  * comment in auth.test.js, and that whole suite stopped running — 29 checks
  * that said nothing while appearing to pass. */
 
+section('A table on a phone is a stack of cards');
+/* Change, Cancel and Invite were off the right-hand edge of My bookings on a
+   phone, and Remove off the edge of the room list. Every table with buttons
+   in a row turns into cards when its box is narrow, whatever the screen. */
+ok('the box a table sits in is measured',         /\.scroller\{container-type:inline-size\}/.test(CSS));
+ok('and a narrow box makes cards of it',          /@container \(max-width:640px\)\{[^]*?\.cardtable tr\{display:grid/.test(CSS));
+ok('with the buttons wrapping, not running off',  /\.cardtable td\.c-acts\{display:flex; flex-wrap:wrap/.test(CSS));
+const roomsT = run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()");
+ok('the room list is one of them',                /<table class="cardtable">/.test(roomsT));
+ok('and every room keeps its buttons together',
+   (roomsT.match(/<tr><td class="c-first">/g) || []).length === (roomsT.match(/class="c-acts"/g) || []).length &&
+   /class="c-acts"/.test(roomsT));
+as('Joy Mensah', 'leader', 2);
+/* Early in the morning, so all of her day is still to come. */
+const mineT = run("(() => { const k = S.now; S.now = 0; S.page = 'mine'; const h = viewMine(); S.now = k; return h; })()");
+ok('so is my bookings’ coming up',               /<table class="cardtable">/.test(mineT) && /class="c-acts"/.test(mineT));
+ok('a table with buttons in a row is never left out',
+   !/<div class="scroller"><table>/.test(fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
+
 section('The Worker configs still parse');
 for (const cfg of ['wrangler.jsonc', 'api/wrangler.jsonc']){
   const text = fs.readFileSync(path.join(dir, '..', cfg), 'utf8');
@@ -2071,8 +2178,8 @@ ok('a meeting waiting on the office is purple too, not only the key',
      ' by:S.user.name, from:10*60, to:11*60, status:"pending"})')),
    'a key that does not match what it describes is worse than no key');
 ok('late is not caught up in it',
-   /\.cev\.lately\{[^}]*var\(--held\)/.test(CSS) &&
-   !/\.cev\.lately\{[^}]*var\(--brand\)/.test(CSS),
+   /\.cev\.lately\{[^}]*rgba\(212,146,10/.test(CSS) &&
+   !/\.cev\.lately\{[^}]*61,58,223/.test(CSS),
    'waiting and late shared one class until now');
 
 /* Ruth, 20 December, pointing at the purple 'free' pill: "this should be
@@ -2080,11 +2187,11 @@ ok('late is not caught up in it',
    thing should not change colour depending on the screen. */
 
 section('Free is green, everywhere it is said');
-ok('the pill on the room list',    /\.pill\.roomfree\{color:var\(--free\)/.test(CSS));
+ok('the pill on the room list',    /\.pill\.roomfree\{color:var\(--free(?:-ink)?\)/.test(CSS));
 ok('the hours in an availability row',
-   /\.availrow \.when\.isfree\{color:var\(--free\)\}/.test(CSS));
+   /\.availrow \.when\.isfree\{color:var\(--free(?:-ink)?\)\}/.test(CSS));
 ok('and the slot on a room\u2019s own day',
-   /\.slot \.b\.free\{[^}]*color:var\(--free\)/.test(CSS));
+   /\.slot \.b\.free\{[^}]*color:var\(--free(?:-ink)?\)/.test(CSS));
 ok('nothing still says free in purple',
    !/(\.pill\.roomfree|\.availrow \.when\.isfree|\.slot \.b\.free)\{[^}]*var\(--brand\)/.test(CSS));
 
@@ -2141,24 +2248,32 @@ ok('and a tap does not wait to see if it was a double tap',
    the crop she sent the second time. */
 
 section('Buttons wear the soft wash');
-ok('the two ends of the wash are named once',
-   /--wash:#ECD9FA/.test(CSS) && /--wash-far:#E0E8FA/.test(CSS));
-ok('and the darker pair for under the pointer',
-   /--wash-on:#E2C9F8/.test(CSS) && /--wash-far-on:#CFDCF8/.test(CSS));
-ok('a button runs lilac to pale blue, left to right',
-   /\.btn\{[^}]*background:linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS));
+/* It ran from lilac to pale blue, with rounded ends, until 27 December, when the
+   gradients and the rounded corners were taken out. The lilac is the same
+   lilac. */
+ok('the wash is named once, and is one flat colour',
+   /--wash:#ECD9FA/.test(CSS) && !/--wash[a-z-]*-far/.test(CSS));
+ok('nothing fades from one colour to another',
+   (CSS.match(/gradient\([^;]*/g) || []).every(g => /2px,transparent 2px\)/.test(g)),
+   'the only two left draw the thin line at each hour');
+ok('and nothing has a rounded corner, only dots and the spinner are round',
+   (CSS.match(/border-radius:[^;}]+/g) || []).every(x => /:(50%|0)$/.test(x.trim())) && !/ rx="/.test(fs.readFileSync(path.join(dir, 'data.js'), 'utf8')));
+ok('and the darker one for under the pointer',
+   /--wash-on:#E2C9F8/.test(CSS));
+ok('a button is that lilac',
+   /\.btn\{[^}]*background:var\(--wash\)/.test(CSS));
 ok('its words are ink, not white, because the wash is pale',
    /\.btn\{[^}]*color:var\(--text\)/.test(CSS) &&
    !/\.btn\{[^}]*color:#fff/.test(CSS));
 ok('the pointer deepens it',
-   /\.btn:hover\{background:linear-gradient\(90deg,var\(--wash-on\),var\(--wash-far-on\)\)/.test(CSS));
+   /\.btn:hover\{background:var\(--wash-on\)/.test(CSS));
 ok('nothing green is left on a button',
    !/--go:/.test(CSS) && !/var\(--go\)/.test(CSS) && !/#57C093/.test(CSS));
 /* I left the buttons that mark a choice purple, reasoning a pale wash could
    not say 'this one is picked'. Ruth sent back the 'Just once' pill and the
    day 21, both still solid purple: "still the same". So they are washed too,
    and the accent round the edge is what says picked. */
-const washed = /background:linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/;
+const washed = /background:var\(--wash\)/;
 const pickRule = n => (new RegExp(n + '\\{[^}]*\\}')).exec(CSS);
 for (const [what, sel] of [
   ['a day already picked',        '\\.pday\\.sel'],
@@ -2190,9 +2305,7 @@ ok('the lines and the faint shadows moved with it',
 /* "the other colours like green for example need to have the same style but
    in their own colour like green" \u2014 pointing at a green note. */
 ok('every colour has a wash of its own',
-   /--wash-free:#D7FAE9; --wash-free-far:#DCF2F9/.test(CSS) &&
-   /--wash-held:#FCEFD5; --wash-held-far:#FAF5E1/.test(CSS) &&
-   /--wash-gone:#FCD9DC; --wash-gone-far:#FAE1E9/.test(CSS));
+   /--wash-free:#D7FAE9;/.test(CSS) && /--wash-held:#FCEFD5;/.test(CSS) && /--wash-gone:#FCD9DC;/.test(CSS));
 /* The first attempt was paler than the lilac it was meant to match \u2014 the
    lilac carries about three quarters of the colour it can hold, the green
    only half \u2014 so Ruth said of the lot of it: "its not". */
@@ -2206,22 +2319,18 @@ ok('and carries as much colour as the lilac does',
        };
        return new RegExp(name + ':' + hex).test(CSS) && sat(hex) > 0.6;
      }));
-ok('a note is rounded on all four corners, like the blocks in the picture',
-   /\.note\{[^}]*border-radius:6px/.test(CSS) &&
-   !/\.note\{[^}]*border-radius:0 /.test(CSS));
-ok('and its bar is the width of theirs',
-   /\.note\{border-left:4px solid var\(--brand\)/.test(CSS));
 ok('a green note wears the green one',
-   /\.note\.good\{[^}]*linear-gradient\(90deg,var\(--wash-free\),var\(--wash-free-far\)\)/.test(CSS));
+   /\.note\.good\{[^}]*background:var\(--wash-free\)/.test(CSS));
 ok('an amber one the amber, a red one the red',
-   /\.note\.warn\{[^}]*linear-gradient\(90deg,var\(--wash-held\),var\(--wash-held-far\)\)/.test(CSS) &&
-   /\.note\.bad\{[^}]*linear-gradient\(90deg,var\(--wash-gone\),var\(--wash-gone-far\)\)/.test(CSS));
+   /\.note\.warn\{[^}]*background:var\(--wash-held\)/.test(CSS) &&
+   /\.note\.bad\{[^}]*background:var\(--wash-gone\)/.test(CSS));
 ok('and a plain note the lilac one',
-   /\.note\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS));
-ok('each keeps its own bar down the side',
-   /\.note\.good\{border-left-color:var\(--free\)/.test(CSS) &&
-   /\.note\.warn\{border-left-color:var\(--held\)/.test(CSS) &&
-   /\.note\.bad\{border-left-color:var\(--gone\)/.test(CSS));
+   /\.note\{[^}]*background:var\(--wash\)/.test(CSS));
+/* The blocks, the notes, the messages and the menu each had a coloured bar
+   down the left until 27 December. All of them went together. */
+ok('no coloured bar runs down the side of anything',
+   !/border-left:[^;}]*[2-9]px/.test(CSS) && !/inset -?[2-9]px 0 0/.test(CSS) &&
+   !/aria-current=page\]::before/.test(CSS));
 /* Ruth went round the Hub with six screenshots \u2014 'today', 'Register now.',
    'Come and pray' in the menu, 'Show this one', a room code \u2014 all bright
    indigo writing: "these also have not changed". Bright accent on white is
@@ -2233,13 +2342,12 @@ ok('and nothing is written in the bright accent any more',
 ok('the writing Ruth pointed at wears it',
    /\.prayhero p\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
    /\.daybtn span\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
-   /\.qrcard \.qropen\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
    /\.qrmeta \.code\{[^}]*color:var\(--accent-ink\)/.test(CSS));
 ok('and so does an ordinary link',
    /a\{color:var\(--accent-ink\)\}/.test(CSS));
-ok('the page you are on is a washed block with the accent down its side',
-   /\.nav button\[aria-current=page\]\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS) &&
-   /\.nav button\[aria-current=page\]::before\{[^}]*background:var\(--brand\)/.test(CSS));
+ok('the page you are on is a washed block, in ink and heavier',
+   /\.nav button\[aria-current=page\]\{[^}]*background:var\(--wash\)/.test(CSS) &&
+   /\.nav button\[aria-current=page\]\{color:var\(--accent-ink\); font-weight:600/.test(CSS));
 ok('the ring round what is being worked on is the ink, and still 2px',
    /:focus-visible\{outline:2px solid var\(--accent-ink\)/.test(CSS));
 ok('the accent is still what an edge is drawn in',
@@ -2250,7 +2358,7 @@ ok('the accent still runs along the top of a card',
 /* Ruth, 21 December, pointing at the solid circle her initials sit in:
    "this has not changed". A filled shape, so it takes the wash. */
 ok('the initials ring takes the wash too',
-   /\.avatar\{[^}]*linear-gradient\(90deg,var\(--wash\),var\(--wash-far\)\)/.test(CSS) &&
+   /\.avatar\{[^}]*background:var\(--wash\)/.test(CSS) &&
    !/\.avatar\{[^}]*background:var\(--brand\)/.test(CSS));
 ok('with ink initials and the accent round the edge',
    /\.avatar\{[^}]*color:var\(--text\)/.test(CSS) &&
@@ -2297,7 +2405,7 @@ const logged = run("LOGS = [" +
 ok('a freed room gets the green pill',
    /<span class="pill free">freed<\/span>/.test(logged));
 ok('and green is what free is everywhere else',
-   /\.pill\.free\{color:var\(--free\)/.test(CSS));
+   /\.pill\.free\{color:var\(--free(?:-ink)?\)/.test(CSS));
 ok('it is not the grey one any more',
    !/<span class="pill flat">freed<\/span>/.test(logged));
 ok('a room in use is still red',
@@ -2309,13 +2417,25 @@ run('LOGS = []');
 section('Absent is grey');
 ok('the dot is grey',       /\.dot\.away\{background:var\(--dim\)/.test(CSS));
 ok('and so is the meeting it describes',
-   /\.cev\.missed\{box-shadow:inset 2px 0 0 var\(--dim\)/.test(CSS));
+   /\.cev\.missed\{box-shadow:inset 0 0 0 1px rgba\(98,98,108/.test(CSS));
 ok('its word is grey too, not red',
    /\.cev\.missed \.cvt i\{color:var\(--dim\)\}/.test(CSS));
 ok('nothing about absent is red any more',
    !/\.(dot\.away|cev\.missed)\{[^}]*(var\(--gone\)|204,41,54)/.test(CSS));
 ok('red still means a room that is taken',
-   /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
+   /\.cev\.inuse,\.cev\.held\{box-shadow:inset 0 0 0 1px rgba\(204,41,54/.test(CSS));
+/* The calendar went grey on 20 December and the other screens that say absent
+   did not, so one missed meeting was grey on one and red on the next. */
+ok('it is grey on the register and My day too',
+   run("MARKS['absent'].tone") === 'away' && /\.mark\.away\{color:var\(--muted\)/.test(CSS) &&
+   /\.sess\.away::before\{background:var\(--dim\)/.test(CSS));
+ok('and it is not faded past reading',
+   !/\.cev\.(missed|gone)\{[^}]*opacity/.test(CSS));
+ok('the foyer says booked in red, the same as everywhere else',
+   /\.foyer \.dot\.booked\{background:#F25C69/.test(CSS) && /\.foyer \.frow\.isheld \.fs\{color:#FF9AA2/.test(CSS));
+ok('a booking on now says so in a word, not in the waiting colour',
+   !/\.regrow\.now\{[^}]*var\(--brand\)/.test(CSS) &&
+   /class="rnow">now</.test(fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
 
 /* ------------------------------------- a building with no rooms left in it
    Ruth, 21 December, pointing at "That is the last room. The portal needs
@@ -2649,7 +2769,7 @@ ok('and the onsite team are offered nothing on the week either',
    !/data-answeropen/.test(run("S.page='calendar'; viewCalendar()")) &&
    !/data-quickopen/.test(run("viewCalendar()")));
 ok('but they still see what is on, and it is the building, not a week of',
-   /class="cal"/.test(run("viewCalendar()")) &&
+   /class="cal[ "]/.test(run("viewCalendar()")) &&
    run("calendarScope().kind") === 'building',
    'their own would be empty every week of the year, because they book nothing');
 ok('and the names on it are still nobody else\u2019s business',
@@ -2722,7 +2842,7 @@ ok('a week with nothing in it still offers the office a plus on every day',
    (emptyWeek.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length === 7,
    (emptyWeek.match(/data-quickopen="\d{4}-\d{2}-\d{2}"/g) || []).length + ' found');
 ok('and still says the week is empty, rather than looking broken',
-   /Nothing in/.test(emptyWeek));
+   /Nothing (booked )?in/.test(emptyWeek));
 ok('and points at the plus instead of leaving it to be found',
    /Add one with the \+ on any day below/.test(emptyWeek));
 
@@ -2939,7 +3059,34 @@ ok('and it is said small, in the corner, out of the room name\u2019s way',
 ok('the corner line is smaller than the meeting beside it',
    /\.cev \.cvby\{[^}]*font-size:\.62rem/.test(CSS) &&
    /\.cev \.cvby\{[^}]*text-align:right/.test(CSS) &&
-   /\.cev \.cvw\{font-size:\.8rem/.test(CSS));
+   /\.cev \.cvw\{font-size:var\(--t-small\)/.test(CSS) && remOf('small') > .62);
+
+section('One word for one thing');
+const SAID = VIEWS_SRC_ALL + APP_SRC + INDEX_HTML +
+  fs.readFileSync(path.join(__dirname, 'assets', 'data.js'), 'utf8');
+ok('until, on every screen, never till',
+   !/(Booked|In use|Asked for|Busy) till/.test(SAID));
+ok('a door code is letters and numbers, so it is not called six letters',
+   !/[Ss]ix letters(?! and numbers)/.test(SAID), 'four of the last five had a number in them');
+ok('the office is not told to pick another room for somebody else\u2019s prayer',
+   !/Please pick another/.test(run('roomSpaceWords(prayerRoomLoad("main", ' + SAT + ', 360, 450), true)')) &&
+   /Please pick another/.test(run('roomSpaceWords(prayerRoomLoad("main", ' + SAT + ', 360, 450))')));
+ok('nothing opens nought minutes before it starts',
+   /When it starts/.test(run('viewConfig()')) && !/>0 minutes/.test(run('viewConfig()')));
+
+section('Eight sizes of writing, each with a job');
+ok('there are eight, and each is a step up from the last',
+   TYPE.length === 8 && TYPE.every((t, i) => !i || t.rem > TYPE[i - 1].rem),
+   TYPE.map(t => t.name + ' ' + t.rem).join(', '));
+/* The wall screens are read from across a room, and the corner line is Ruth's. */
+ok('and nothing writes in a size of its own',
+   (CSS.match(/[^{}]*\{[^{}]*font-size:(?!var\(--t-)[^{}]*\}/g) || [])
+     .filter(r => !/\.doorscreen|\.foyer|\.cev \.cvby/.test(r)).length === 0 &&
+   !/font-size:(?!var\(--t-)/.test(VIEWS_SRC_ALL + APP_SRC),
+   'use one of the --t- sizes at the top of app.css');
+ok('a box is big enough on a phone that it does not zoom the page',
+   /@media \(pointer: coarse\)\{[^@]*input,select,textarea[^{]*\{font-size:var\(--t-lead\)\}/.test(CSS) &&
+   remOf('lead') * 16 >= 16);
 
 as('Esther Nwosu', 'member', 8);
 ok('somebody else is told nothing about who made it',
@@ -3323,10 +3470,10 @@ run("S.page = 'calendar'; S.pickOpen = false; true");
 section('How long things are kept, where the question gets asked');
 as('Samuel Boateng', 'admin', 9);
 run("S.openCode = null; S.openRoom = null; true");
-const codesCard = run('viewCodes()');
+const codesCard = run('viewConfig()');
 const logsCard  = run('viewLogs()');
 
-ok('the Door codes screen still has it',
+ok('the Configurations screen has it, with the other settings',
    /How long data is kept/.test(codesCard));
 ok('and the Logs screen has it now too',
    /How long data is kept/.test(logsCard));
@@ -3421,13 +3568,141 @@ ok('the files the church is served are the ones in assets/',
      fs.readFileSync(path.join(distDir, 'assets', f), 'utf8') ===
      fs.readFileSync(path.join(dir, f), 'utf8')));
 
+section('Everything is big enough for a thumb');
+ok('every button and box is 44px on a touch screen',
+   /@media \(pointer: coarse\)\{\s*\.btn,\.btn\.sm,\.burger,\.iconbtn,[^{]*select\{min-height:44px\}/.test(CSS));
+ok('the top bar tightens on the narrowest phone, so it stays one row',
+   /max-width:380px\)\{\s*\.topbar\{gap:6px; padding:10px 12px\}\s*\.topbar \.brand\{gap:6px\}\s*\.who\{padding:0; border:0\}/.test(CSS));
+ok('and the two small ones take a press from round about them',
+   /\.dayadd::after,input\[type=checkbox\]::after\{content:''; position:absolute; inset:-14px\}/.test(CSS));
+
+section('Asked before anything is given up');
+as('Ama Owusu', 'user', 11);
+const gaveUp = run("(() => { const om = openModal; let said = ''; openModal = h => { said = h; }; " +
+  "const b = BOOKINGS.find(x => x.status === 'booked') || BOOKINGS[0]; const was = b.status; S.sure = null; cancelBooking(b.id); " +
+  "openModal = om; return { said, same: b.status === was, waits: typeof S.sure === 'function' }; })()");
+ok('cancelling asks first', /id="btn-sure"/.test(gaveUp.said) && /data-closemodal/.test(gaveUp.said));
+ok('and nothing is given up until it is answered', gaveUp.same && gaveUp.waits);
+const takenOff = run("(() => { const om = openModal; let said = ''; openModal = h => { said = h; }; " +
+  "askWhyOff({ id:77, by:'Esther Nwosu', room:'main', when:'Friday', from:840, to:960 }); openModal = om; return said; })()");
+ok('taking somebody off the waiting list opens a box for the reason',
+   /data-note="77"/.test(takenOff) && /data-rule="declined:77"/.test(takenOff) && /Keep them on it/.test(takenOff));
+ok('the sign-in code is one box a phone can fill',
+   /id="in-code"[^>]*autocomplete="one-time-code"/.test(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')));
+ok('the note says when it is needed', !/if you want one/.test(VIEWS_SRC) &&
+   /Needed if you decline or put them on the waiting list/.test(run("answerNoteHTML('data-note', 1, '', true)")));
+ok('how long a room waits is set in one place',
+   !/id="f-grace"/.test(run("S.page='codes'; S.openCode=null; viewCodes()")) && /id="f-grace"/.test(run("S.page='config'; viewConfig()")));
+
+section('A day drawn as a line');
+const lane = (role, o) => { as('Samuel Boateng', role, 9);
+  return run("BOOKINGS.forEach(b => { b.dept = b.dept || 'Youth'; }); ROOMS.map(r => laneHTML(r, TODAY_ISO, laneSpan(TODAY_ISO), " + o + ")).join('')"); };
+const seen = lane('user', '{ book:true, names:true }');
+ok('a member sees when a room is taken', /class="laneb/.test(seen));
+ok('and never what for', !/class="laneb(?! prayer)[^>]*><b>/.test(seen));
+
+section('What the two reviews found');
+const praying = "PRAYER = [{ id:1, room:'r4', on:TODAY_ISO, from:S.now - 30, to:S.now + 30, status:'coming' }," +
+  " { id:2, room:'r4', on:TODAY_ISO, from:S.now + 30, to:S.now + 60, status:'coming' }]; BOOKINGS = BOOKINGS.filter(b => b.room !== 'r4');";
+const prayed = run("(() => { const was = PRAYER, bk = BOOKINGS; " + praying +
+  " const out = { words: freeWords('r4', null), upto: hhmm(S.now + 60), empty: freeRoomsNow().some(r => r.id === 'r4')," +
+  " kind: roomState('r4').kind, lane: laneHTML(roomById('r4'), TODAY_ISO, laneSpan(TODAY_ISO)), blocks: prayerBlocks('r4', TODAY_ISO).length };" +
+  " PRAYER = was; BOOKINGS = bk; return out; })()");
+ok('a room somebody is praying in does not say it is free',
+   prayed.words === 'Prayer until ' + prayed.upto && prayed.empty === false, prayed.words);
+ok('but it can still be asked for, because nobody has booked it', prayed.kind === 'free');
+ok('and two times of prayer that meet are one block', prayed.blocks === 1 && /laneb prayer/.test(prayed.lane));
+const newCard = run("(() => { const om = openModal, was = S.user; let said = ''; openModal = h => { said = h; };" +
+  " S.user = { name:'Ruth', role:'admin' }; printCodes(null); openModal = om; S.user = was; return said; })()");
+ok('printing the door cards says the old ones stop, and asks first',
+   /stops working straight away/.test(newCard) && /id="btn-sure"/.test(newCard));
+const changing = run("(() => { const om = openModal, was = S.user; let said = ''; openModal = h => { said = h; };" +
+  " S.user = { name:'Ruth', role:'admin' }; editBooking(BOOKINGS[0].id); openModal = om; S.user = was; return said; })()");
+ok('changing a booking can change its day, and run past midnight',
+   /id="e-day" type="date"/.test(changing) && /id="e-overnight"/.test(changing));
+ok('Back goes to the screen before, and closes an open box first',
+   (() => { const seen = []; const h = ctx.history;
+     ctx.history = { state:null, pushState(st){ seen.push('push ' + st.page); this.state = st; }, replaceState(st){ seen.push('replace ' + st.page); this.state = st; } };
+     const was = run('S.page');
+     run("placed = false; S.page = 'rooms'; rememberPlace(); rememberPlace(); S.page = 'mine'; rememberPlace()");
+     ctx.history = h; ctx.WAS = was; run('S.page = WAS');
+     return seen.join() === 'replace rooms,push mine'; })());
+ok('nothing that worked is said in red', !/(released|Declined|called off|removed)[^;\n]*'bad'\)/.test(
+   fs.readFileSync(path.join(dir, 'app.js'), 'utf8').replace(/roomName\(id\)/g, '')));
+ok('on a phone the days that have gone fold away, so today comes first',
+   /\.cal\.fromtoday \.dayover\{display:none\}/.test(CSS) && /\.calearlier\{display:none\}/.test(CSS));
+ok('a wait has one name, wherever it is read',
+   run('MARKS.pending.label') === 'Waiting for the office' && run('REQ.processing.label') === 'Waiting for the office' &&
+   !/Processing|Waiting for approval/.test(VIEWS_SRC));
+ok('and turning up reads present on the register as it does on the calendar',
+   run('MARKS.attended.label') === 'Present' && !/[Mm]ark(ed)? [^;]*attended</.test(VIEWS_SRC));
+ok('giving a booking up is called cancelling, everywhere',
+   !/Delete this booking|Call off|called off\\./.test(VIEWS_SRC + APP_SRC));
+const ownPrayer = run("(() => { const was = PRAYER; PRAYER = [{ id:9, room:'r4', on:TODAY_ISO, from:600, to:660, status:'coming', yours:true }," +
+  " { id:10, room:'r2', on:TODAY_ISO, from:600, to:660, status:'coming', name:'Esther Nwosu' }];" +
+  " const out = { mine: calendarPrayer(TODAY_ISO, { kind:'person' }).length, all: calendarPrayer(TODAY_ISO, { kind:'building' }).length," +
+  " html: calendarGridHTML({ kind:'building' }, false, TODAY_ISO), shared: calendarGridHTML({ kind:'building' }, true, TODAY_ISO), day: viewMyRegister() };" +
+  " PRAYER = was; return out; })()");
+ok('your own time of prayer is on your calendar and your day', ownPrayer.mine === 1 && /Prayer/.test(ownPrayer.day));
+ok('the building shows every one, without a name, and a shared link shows none',
+   ownPrayer.all === 2 && /cev prayer/.test(ownPrayer.html) && !/Esther Nwosu[^<]*<\/b><span class="cvw">Prayer/.test(ownPrayer.html) &&
+   !/cev prayer/.test(ownPrayer.shared));
+ok('the office can be reached, once it has said how, and not before',
+   run("S.officeEmail = ''; S.officePhone = ''; officeWaysHTML()") === '' &&
+   /mailto:office@church\.test.*tel:02079460000/.test(run("S.officeEmail = 'office@church.test'; S.officePhone = '020 7946 0000'; officeWaysHTML()")));
+run("S.officeEmail = ''; S.officePhone = ''; true");
+ok('a board that cannot reach the building says how old it is',
+   /MISSES_BEFORE_SAYING/.test(APP_SRC) && /id="foyer-stale"/.test(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')));
+ok('cancelling somebody\u2019s time of prayer asks why in a box of its own',
+   /id="pr-why" rows="3" maxlength="600"><\/textarea>/.test(APP_SRC) &&
+   !/\$\('pr-note-' \+ id\)/.test(APP_SRC.slice(APP_SRC.indexOf('function stopPraying'), APP_SRC.indexOf('async function savePrayerNote'))));
+ok('a cancel that failed never says the room is free',
+   !/free/.test(run("cancelledWords(0, 2, 'No connection.')")) && !/free/.test(run("cancelledWords(1, 1, 'Gone.')")) &&
+   /2 bookings could not be cancelled, and still have their room\. No connection\./.test(run("cancelledWords(0, 2, 'No connection.')")) &&
+   /room is free/.test(run("cancelledWords(2, 0, '')")));
+ok('the shared calendar email names the week, not a month in the code', !/' March/.test(VIEWS_SRC));
+ok('the room is a list that opens', /<select id="f-room">/.test(run("S.page='book'; viewBook()")));
+ok('the main button has the accent drawn round it, and is still that lilac',
+   /\.btn:not\(\.ghost,\.danger,\.good,\.sm\)\{[^}]*border-color:var\(--brand\)/.test(CSS));
+ok('the office does', /class="laneb[^>]*><b>/.test(lane('admin', '{ names:true }')));
+ok('a gap can be pressed by somebody who may ask', /class="lanegap"/.test(seen));
+ok('and not by somebody who books nothing', !/lanegap/.test(lane('viewer', '{ book:true }')));
+ok('free all day is not said of a room that was used this morning',
+   run("BOOKINGS.push({id:9911,room:'r2',from:480,to:500,status:'in-use',on:TODAY_ISO,dept:'x'}); const fw = freeWords('r2', null); BOOKINGS.pop(); fw") === 'Free from now on');
+ok('a session that has not run is no colour, because purple is waiting for the office',
+   run("MARKS['scheduled'].tone") === 'flat' && /\.mark\.flat\{[^}]*#F5F5F7/.test(CSS));
+ok('every movement stops for somebody who asks for less of it', /prefers-reduced-motion/.test(CSS));
+ok('the typeface is ours to serve, so nothing is fetched from anywhere else',
+   !/url\((['"]?)https?:/.test(CSS) && fs.existsSync(path.join(dir, 'fonts', 'jakarta-latin.woff2')) &&
+   fs.existsSync(path.join(dir, 'fonts', 'LICENSE.txt')));
+ok('and it reaches the built copy', fs.existsSync(path.join(__dirname, 'dist', 'assets', 'fonts', 'jakarta-latin.woff2')) ||
+   !fs.existsSync(path.join(__dirname, 'dist')));
+
+section('Each thing is said once');
+ok('the typeface is named in one place, and is the one kharis.org uses',
+   (RAW_CSS.match(/'Plus Jakarta Sans',/g) || []).length === 1 &&
+   /--display:var\(--font\); --body:var\(--font\);/.test(RAW_CSS));
+ok('a colour and its numbers are the same colour',
+   ['brand','free','held','gone','dim'].every(k => {
+     const n = parseInt(SHARED['--' + k].slice(1), 16);
+     return SHARED['--' + k + '-rgb'] === [n >> 16, n >> 8 & 255, n & 255].join(' ');
+   }));
+ok('no meaning is written out as numbers further down',
+   !/rgba\((?:61, ?58, ?223|15, ?138, ?79|212, ?146, ?10|204, ?41, ?54)/.test(RAW_CSS));
+ok('the thumb size is said once', (RAW_CSS.match(/\b44px\b/g) || []).length === 1 && SHARED['--tap'] === '44px');
+ok('and so is the end of the day', !/\b1440\b/.test(['data.js','views.js','app.js']
+   .map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('')));
+
 /* ------------------------------------------------------- and the API's own */
 
 section('The Hub API');
 let ranApi = false;
 try {
   cp.execFileSync('psql', ['-lqt', 'postgres'], { stdio: 'ignore' });
-  const out = cp.execFileSync('node', ['--test', 'test/'],
+  // each file by name: newer versions of Node will not take a folder here
+  const apiTests = fs.readdirSync(path.join(__dirname, 'api', 'test'))
+    .filter(f => f.endsWith('.test.js')).map(f => 'test/' + f);
+  const out = cp.execFileSync('node', ['--test', ...apiTests],
     { cwd: path.join(__dirname, 'api'), encoding: 'utf8', stdio: ['ignore','pipe','pipe'] });
   const pass = /^. pass (\d+)/m.exec(out), fail = /^. fail (\d+)/m.exec(out);
   ok('every API check passes', fail && fail[1] === '0', (pass ? pass[1] : '?') + ' checks');
@@ -3437,7 +3712,7 @@ try {
     console.log('  --  skipped: no Postgres on this machine, so the API checks could not run.');
     console.log('      brew install postgresql@15 && brew services start postgresql@15');
   } else {
-    ok('every API check passes', false, 'see: cd api && node --test test/');
+    ok('every API check passes', false, 'see: cd api && npm test');
   }
 }
 

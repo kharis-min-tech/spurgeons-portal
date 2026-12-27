@@ -45,6 +45,99 @@ const ICONS = {
 const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="' + (ICONS[k] || ICONS.rooms) + '"/></svg>';
 
+const arrow = way => '<span class="arrow">' + drawMark(way) + '</span>';
+
+/* ---- a day, drawn as a line: see laneBlocks in data.js ------------------- */
+const laneAt = (m, span) => +((Math.min(Math.max(m, span[0]), span[1]) - span[0]) /
+                              (span[1] - span[0]) * 100).toFixed(2);
+function laneBox(from, to, span){
+  const a = laneAt(from, span);
+  return 'left:' + a + '%;width:' + +(laneAt(to, span) - a).toFixed(2) + '%';
+}
+function laneHoursHTML(span){
+  let out = '';
+  for (let h = Math.ceil(span[0] / 120) * 2; h * 60 <= span[1]; h += 2)
+    out += '<span' + (h % 4 ? ' class="odd"' : '') + ' style="left:' + laneAt(h * 60, span) + '%">' +
+           pad2(h % 24) + '</span>';
+  return '<div class="lanehours" aria-hidden="true">' + out + '</div>';
+}
+/* `book` lets a gap be pressed. `pick` is the time being asked for, and `skip`
+   the booking it already is. `names` is the office's own view: what each one
+   is for. A member, and the board in the foyer, are told only that it is
+   taken. */
+function laneHTML(r, iso, span, o){
+  o = o || {};
+  const blocks = laneBlocks(r.id, iso).filter(b => b.id !== o.skip);
+  const names = !!o.names && isAdmin();
+  const may = o.book && canBook() && (isAdmin() || r.bookableBy !== 'admins');
+  const key = r.id + '|' + iso;
+  const praying = prayerBlocks(r.id, iso);
+  const words = blocks.map(b => (b.b.status === 'pending' ? 'asked for ' : 'booked ') +
+    hhmm(b.from) + ' to ' + hhmm(b.to))
+    .concat(praying.map(p => 'prayer ' + hhmm(p.from) + ' to ' + hhmm(p.to))).join(', ');
+  return '<div class="lane" data-lane="' + key + '" style="--hours:' + (span[1] - span[0]) / 60 + '">' +
+    '<span class="vh">' + esc(r.name) + ': ' + (words || 'nothing booked') + '. </span>' +
+    (iso === TODAY_ISO && S.now > span[0]
+      ? '<i class="lanepast" style="width:' + laneAt(S.now, span) + '%"></i>' : '') +
+    /* Every gap is also reachable by the button beside the room, so the
+       keyboard is not walked through all of them to get down the page. */
+    (may ? laneGaps(r.id, iso, span).map(g =>
+      '<button type="button" class="lanegap" tabindex="-1" data-lanebook="' + key + '" data-from="' + g.from +
+      '" data-to="' + g.to + '" style="' + laneBox(g.from, g.to, span) + '" aria-label="' +
+      esc(r.name) + ', free ' + hhmm(g.from) + ' to ' + hhmm(g.to) + '"></button>').join('') : '') +
+    praying.map(p => '<span class="laneb prayer" aria-hidden="true" style="' + laneBox(p.from, p.to, span) +
+      '" title="Prayer, ' + hhmm(p.from) + ' to ' + hhmm(p.to) + '"><b>Prayer</b></span>').join('') +
+    blocks.map(b => '<span class="laneb' + (b.b.status === 'pending' ? ' wait' : '') + '" aria-hidden="true" ' +
+      'data-block="' + key + '|' + b.id + '" style="' + laneBox(b.from, b.to, span) + '" title="' +
+      hhmm(b.from) + ' to ' + hhmm(b.to) + (names ? ', ' + esc(b.b.dept) : '') + '">' +
+      (names ? '<b>' + esc(b.b.dept) + '</b>' : '') + '</span>').join('') +
+    (o.pick ? '<span class="laneb pick' + (o.pick.bad ? ' bad' : '') + '" aria-hidden="true" data-block="pick" ' +
+      'style="' + laneBox(o.pick.from, o.pick.to, span) + '"><b>' + esc(o.pick.say) + '</b></span>' : '') +
+  '</div>';
+}
+/* The day somebody is asking for, with their time on it. */
+function askLaneHTML(q, skip){
+  const iso = bookingIso(q), r = roomById(q.room);
+  if (!r || !iso || !knowTheDiaryOn(iso)) return '';
+  const pick = { from:q.from, to:Math.min(endOf(q), DAY_END), say:'This one',
+                 bad: laneBlocks(r.id, iso).some(b => b.id !== skip && b.b.status !== 'pending' &&
+                                                     b.from < q.to && b.to > q.from) };
+  const span = laneSpan(iso, [pick]);
+  return '<div class="lanewrap">' + laneHoursHTML(span) +
+    laneHTML(r, iso, span, { pick, skip, names:true }) + '</div>';
+}
+/* The same on the booking form: the block slides as the time is changed, and
+   a gap can be pressed instead of typing one. */
+function bookLaneHTML(f){
+  const r = f.typedRoom != null ? resolveRoom(f.typedRoom) : roomById(f.room);
+  const iso = bookDay(f), from = toMin(f.from), end = toMin(f.to);
+  if (!r || from == null || end == null || !knowTheDiaryOn(iso)) return '';
+  const to = end > from ? end : DAY_END;
+  const done = S.bookResult && S.bookResult.ok;
+  const pick = done || hourHasGone(f) ? null
+    : { from, to, say:'Yours', bad: !!holdsRoom(r.id, iso, from, to) };
+  const span = laneSpan(iso, pick ? [pick] : []);
+  return laneHoursHTML(span) + laneHTML(r, iso, span, { book:true, pick, names:true });
+}
+
+/* The moment at the door. */
+function youAreInHTML(b, room, said){
+  return '<span class="intick">' + drawMark('tick') + '</span>' +
+    '<h2>You are in</h2>' +
+    '<p class="inroom">' + esc(room.name) + ' until ' + hhmm(b.to) + '</p>' +
+    '<p class="muted">' + esc(said) + '</p>' +
+    '<div class="row"><button class="btn" data-closemodal="1">Done</button></div>';
+}
+
+/* The box that goes with an answer. It says when it is needed, because a
+   button that refuses is no way to find out. */
+function answerNoteHTML(attr, id, value, waitlist){
+  return '<label class="field">A note back to them<span class="dim">Needed if you decline' +
+    (waitlist ? ' or put them on the waiting list' : '') + '. They are sent it.</span>' +
+    '<input class="reqnote" ' + attr + '="' + id + '" maxlength="200" autocomplete="off" value="' +
+    esc(value || '') + '"></label>';
+}
+
 function homePage(){
   if (isAdmin()) return 'calendar';
   // A viewer has no day of their own, because they book nothing.
@@ -122,7 +215,7 @@ function dayViewHTML(roomId){
     '<button class="btn" data-nav="rooms">Back to the rooms</button></div>';
   const r = roomById(roomId);
   const day = live().filter(b => b.room === roomId).sort((a,b) => a.from - b.from);
-  const slots = []; let cursor = 480; const END = 1320;
+  const slots = []; let cursor = LANE_OPENS; const END = LANE_CLOSES;
   day.forEach(b => {
     if (b.from > cursor) slots.push({ from:cursor, to:b.from, free:true });
     slots.push({ from:b.from, to:b.to, free:false, b });
@@ -130,9 +223,9 @@ function dayViewHTML(roomId){
   });
   if (cursor < END) slots.push({ from:cursor, to:END, free:true });
 
-  return '<div class="card stack">' +
-    '<div class="row"><div style="flex:1 1 auto;min-width:0"><h2>' + esc(r.name) + '</h2>' +
-      '<p class="dim">' + esc(S.dayLabel) + ' · ' + r.seats + ' seats</p></div>' +
+  return '<div class="stack">' +
+    '<div class="dashhead"><div class="band"><h1>' + esc(r.name) + '</h1>' +
+      '<p class="sub">' + esc(S.dayLabel) + ' · ' + r.seats + ' seats</p></div>' +
       '<button class="btn ghost" data-close="1">Back</button></div>' +
     roomRulesHTML(r) +
     '<div class="day">' + slots.map(s =>
@@ -190,8 +283,8 @@ function roomPhotosHTML(r){
     (shots.length
       ? '<div class="shotbig"><img src="' + shots[at] + '" alt="' + esc(r.name) + '">' +
         (shots.length > 1
-          ? '<button class="shotarrow left" data-photostep="-1" aria-label="Previous">\u2039</button>' +
-            '<button class="shotarrow right" data-photostep="1" aria-label="Next">\u203a</button>' +
+          ? '<button class="shotarrow left" data-photostep="-1" aria-label="Previous">' + arrow('left') + '</button>' +
+            '<button class="shotarrow right" data-photostep="1" aria-label="Next">' + arrow('right') + '</button>' +
             '<span class="shotcount">' + (at + 1) + ' of ' + shots.length + '</span>'
           : '') + '</div>' +
         (shots.length > 1
@@ -206,13 +299,22 @@ function roomPhotosHTML(r){
         (shots.length
           ? '<button class="btn danger sm" data-dropphoto="' + r.id + ':' + at + '">Remove this one</button>'
           : '') +
-        '<span class="dim">Up to ' + MAX_ROOM_PHOTOS + '. Kept on this computer, with everything else.</span></div>'
+        '<span class="dim">Up to ' + MAX_ROOM_PHOTOS + '. Everybody who opens the Hub sees them.</span></div>'
       : '') +
     '<div class="row"><button class="btn ghost" data-closemodal="1">Close</button></div>';
 }
 
 
 /* The lists behind the two typable boxes. Typing is not limited to them. */
+/* Which room, as a list that opens. It was a box to type in with its choices
+   hidden behind it, and nothing said there were any; there are only ever the
+   rooms there are. */
+function roomSelectHTML(id, f){
+  const at = roomById(f.room) || (f.typedRoom != null && resolveRoom(f.typedRoom)) || null;
+  return '<select id="' + id + '">' + (at ? '' : '<option value="">Pick a room</option>') +
+    ROOMS.map(r => '<option value="' + esc(r.name) + '"' + (at && r.id === at.id ? ' selected' : '') + '>' +
+      esc(r.name) + ', up to ' + r.seats + ' people</option>').join('') + '</select>';
+}
 function datalistsHTML(){
   return '<datalist id="roomlist">' + ROOMS.map(r =>
       '<option value="' + esc(r.name) + '" label="' + r.seats + ' seats"></option>').join('') +
@@ -237,31 +339,35 @@ function datalistsHTML(){
 function viewRooms(){
   if (S.openRoom) return dayViewHTML(S.openRoom);
   const states = ROOMS.map(r => ({ r, vs: visibleState(r.id) }));
-  const free = states.filter(x => x.vs.kind === 'free');
+  const free = states.filter(x => isEmptyNow(x.vs));
   const onlyFree = S.roomsFilter === 'free';
   const list = (onlyFree ? free : states).slice().sort((a,b) => {
-    const fa = a.vs.kind === 'free', fb = b.vs.kind === 'free';
+    const fa = isEmptyNow(a.vs), fb = isEmptyNow(b.vs);
     return fa === fb ? b.r.seats - a.r.seats : (fa ? -1 : 1);
   });
 
+  const span = laneSpan(TODAY_ISO), pics = ROOMS.some(hasPhotos);
+
   return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">' + esc(S.dayLabel) + ' · ' + hhmm(S.now) + '</span>' +
-    '<h1>Rooms</h1><p class="sub">' + free.length + ' of ' + ROOMS.length + ' free right now.</p></div>' +
+    '<div class="band"><h1>Rooms</h1><p class="sub">' + esc(S.dayLabel) + ', ' + hhmm(S.now) + '. ' + free.length + ' of ' + ROOMS.length + ' free right now.</p></div>' +
     '<div class="seg" role="group">' +
       '<button data-roomfilter="all"' + (onlyFree ? '' : ' aria-pressed="true"') + '>All rooms</button>' +
       '<button data-roomfilter="free"' + (onlyFree ? ' aria-pressed="true"' : '') + '>Free now</button>' +
     '</div>' +
-    (list.length ? '<div class="availlist">' + list.map(({ r, vs }) => {
-      const isFree = vs.kind === 'free';
-      const when = isFree
-        ? (vs.until ? 'Free until ' + hhmm(vs.until) : 'Free all day')
+    (list.length ? '<div class="availlist' + (pics ? ' pics' : '') + '">' +
+      '<div class="availrow head"><span class="an dim">' +
+        (canBook() ? 'Press a gap to ask for it' : '') + '</span>' + laneHoursHTML(span) + '</div>' +
+      list.map(({ r, vs }) => {
+      const isFree = isEmptyNow(vs);
+      const when = vs.kind === 'free'
+        ? freeWords(r.id, vs.until)
         /* An ask is not a booking and must not be read as one, but it is not
            free either — asking for it again is refused. */
         : vs.kind === 'asked'
-          ? 'Asked for till ' + hhmm(vs.until)
-          : 'Booked till ' + hhmm(vs.until);
+          ? 'Asked for until ' + hhmm(vs.until)
+          : 'Booked until ' + hhmm(vs.until);
       return '<div class="availrow">' +
-        roomShotHTML(r) +
+        (pics ? roomShotHTML(r) : '') +
         '<span class="an"><b>' + esc(r.name) + '</b>' +
         '<span class="cap">Up to ' + r.seats + ' people' +
           // the office's own, so nobody asks for it and waits to be told no
@@ -270,19 +376,24 @@ function viewRooms(){
         /* The same three the key under the calendar gives: purple booked,
            amber waiting on the office, red in use. Free has no colour of the
            three because it is not a booking. */
-        '<span class="when ' + (vs.kind === 'free' ? 'isfree'
+        '<span class="when ' + (isFree ? 'isfree'
+                              : vs.praying ? 'isprayer'
                               : vs.kind === 'asked' ? 'isasked'
                               : vs.kind === 'inuse' ? 'isinuse' : 'isbooked') + '">' + when +
-          (vs.kind === 'asked' ? '<br><span class="dim">waiting on the office</span>' : '') +
+          (vs.kind === 'asked' ? '<br><span class="dim">waiting for the office</span>' : '') +
         '</span>' +
-        '<button class="btn' + (isFree ? '' : ' ghost sm') + '" data-askroom="' + r.id + '">' +
-          (isFree ? (needsApproval() ? 'Request' : 'Book') : 'Another time') + '</button>' +
+        laneHTML(r, TODAY_ISO, span, { book:true }) +
+        /* No button on a room it would only be refused for, or for somebody
+           who books nothing. */
+        (canBook() && (isAdmin() || r.bookableBy !== 'admins')
+          ? '<button class="btn sm' + (isFree ? '' : ' ghost') + '" data-askroom="' + r.id + '">' +
+            (isFree ? (needsApproval() ? 'Request' : 'Book') : 'Another time') + '</button>'
+          : '<span class="nobtn"></span>') +
       '</div>';
     }).join('') + '</div>'
       : '<div class="card plain"><p class="muted">' +
           (ROOMS.length ? 'Every room is taken at the moment.'
-                        : 'There are no rooms yet. An admin adds them.') + '</p></div>') +
-    '<p class="dim">Updated the moment a booking changes.</p></div>';
+                        : 'There are no rooms yet. An admin adds them.') + '</p></div>') + '</div>';
 }
 
 
@@ -300,29 +411,27 @@ function viewMine(){
       ? a.from - b.from
       : (bookingIso(a) < bookingIso(b) ? -1 : 1)));
 
-  let html = '<div class="stack"><div class="band"><span class="eyebrow">' + esc(S.user.name) +
-    ' · ' + ROLE_LABEL[S.user.role] + '</span><h1>My bookings</h1>' +
-    '<p class="muted">Today sits at the top. You see your own bookings only.</p>' +
-    '<div class="chiprow" style="margin-top:8px"><span class="chip">Grace period ' + S.graceMin +
-    ' minutes</span><span class="chip">warning at ' + warnMinutes() + ' minutes left</span></div></div>';
+  let html = '<div class="stack"><div class="band"><h1>My bookings</h1>' +
+    '<p class="sub">Yours only, soonest first. If nobody scans within ' + S.graceMin +
+    ' minutes of the start, the room goes back to free.</p></div>';
 
   awaiting.forEach(b => {
-    html += '<div class="card stack" style="border-color:rgba(245,158,11,.5)">' +
+    html += '<div class="card stack">' +
       '<div class="row"><span class="pill held">waiting for your scan</span><span class="spacer"></span>' +
-      '<span class="tnum" style="color:var(--held)" data-countdown="' + b.id + '">' + graceLeftText(b) + '</span></div>' +
+      '<span class="tnum" style="color:var(--held-ink)" data-countdown="' + b.id + '">' + graceLeftText(b) + '</span></div>' +
       '<h2>' + esc(roomName(b.room)) + ' · ' + esc(b.dept) + '</h2>' +
       '<p class="muted tnum">' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</p>' +
       '<p class="muted">Scan the code by the door to confirm you are in. If nobody scans within the ' +
       S.graceMin + '-minute grace period, the room goes back to free for somebody else.</p>' +
       '<div class="row"><button class="btn" data-nav="scan">Scan at the room</button>' +
-      '<button class="btn ghost sm" data-invite="' + b.id + '">Invite somebody</button>' +
-      '<button class="btn ghost sm" data-edit="' + b.id + '">Change</button>' +
-      '<button class="btn danger sm" data-cancel="' + b.id + '">Cancel</button></div></div>' +
+      '<button class="btn ghost" data-invite="' + b.id + '">Invite somebody</button>' +
+      '<button class="btn ghost" data-edit="' + b.id + '">Change</button>' +
+      '<button class="btn danger" data-cancel="' + b.id + '">Cancel</button></div></div>' +
       (S.openInvite === b.id ? inviteBlockHTML(b) : '');
   });
 
   if (nowB && nowB.status === 'in-use'){
-    html += '<div class="card stack" style="border-color:rgba(52,211,153,.45)">' +
+    html += '<div class="card stack">' +
       '<div class="row"><span class="pill inuse">in use</span><span class="spacer"></span>' +
       '<span class="dim">everybody can see this</span></div>' +
       '<h2>' + esc(roomName(nowB.room)) + ' is in use</h2>' +
@@ -331,14 +440,14 @@ function viewMine(){
       '<div class="row"><button class="btn ghost" data-handback="' + nowB.id + '">Finished early? Hand it back</button></div></div>';
   }
 
-  html += '<div class="card stack"><span class="eyebrow">Coming up</span>' +
-    (later.length ? '<div class="scroller"><table><tbody>' + later.map(b =>
-      '<tr><td class="tnum" style="white-space:nowrap">' + esc(b.when) + '<br>' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</td>' +
+  html += '<div class="card stack"><h2>Coming up</h2>' +
+    (later.length ? '<div class="scroller"><table class="cardtable"><tbody>' + later.map(b =>
+      '<tr><td class="tnum c-first" style="white-space:nowrap">' + esc(b.when) + '<br>' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</td>' +
       '<td><b>' + esc(roomName(b.room)) + '</b><br><span class="dim">' + esc(b.dept) +
         (b.holder ? ' · held by ' + esc(b.holder) : '') + '</span></td>' +
-      '<td>' + markPill(markFor(b)) +
+      '<td class="c-side">' + markPill(markFor(b)) +
         (b.repeat ? ' <span class="pill info">weekly</span>' : '') + '</td>' +
-      '<td style="text-align:right;white-space:nowrap">' +
+      '<td class="c-acts" style="text-align:right;white-space:nowrap">' +
         (unlockedFor(b)
           ? '<button class="btn ghost sm" data-invite="' + b.id + '">Invite</button> '
           : checkInState(b) === 'early'
@@ -349,7 +458,7 @@ function viewMine(){
         (b.repeat ? '<button class="btn ghost sm" data-skip="' + b.id + '">Skip this week</button> ' : '') +
         '<button class="btn danger sm" data-cancel="' + b.id + '">Cancel</button></td></tr>' +
         (S.openInvite === b.id
-          ? '<tr><td colspan="4" style="padding:0 0 10px">' + inviteBlockHTML(b) + '</td></tr>' : '')).join('') +
+          ? '<tr class="c-extra"><td colspan="4" style="padding:0 0 10px">' + inviteBlockHTML(b) + '</td></tr>' : '')).join('') +
       '</tbody></table></div>' : '<p class="muted">Nothing else booked.</p>') + '</div>';
 
   const asked = myRequests().filter(q => q.status === 'processing' || q.status === 'waiting');
@@ -357,6 +466,24 @@ function viewMine(){
 
   html += '</div>';
   return html;
+}
+
+/* Under the times, because it is about all of them at once: that room, that
+   day, that hour. Quiet once the booking is made, or it would tell somebody
+   the room they have just booked is taken. */
+function roomAnswerHTML(f){
+  const a = S.bookResult && S.bookResult.ok ? null : roomAnswer(f);
+  if (!a) return '';
+  return '<span class="pspace ' + a.tone + '">' + esc(a.words) + '</span>' +
+    (a.rooms.length || a.next
+      ? '<div class="row">' +
+        (a.rooms.length ? '<span class="dim">' + (f.repeat ? 'Free every week' : 'Free then') + '</span>' +
+          a.rooms.map(r => '<button type="button" class="btn ghost sm" data-bookroom="' + esc(r.id) + '">' +
+            esc(r.name) + '</button>').join('') : '') +
+        (a.next ? '<span class="dim">' + (a.rooms.length ? 'or later' : 'Free later') + '</span>' +
+          '<button type="button" class="btn ghost sm" data-booktime="' + a.next.from + '-' + a.next.to + '">' +
+            esc(a.next.room) + ', ' + a.next.from + ' to ' + a.next.to + '</button>' : '') +
+        '</div>' : '');
 }
 
 function viewBook(){
@@ -370,23 +497,25 @@ function viewBook(){
        watchnight service. The portal asks rather than deciding. */
     result = '<div class="note bad"><strong>That finishes before it starts.</strong> ' +
       'Change the time, or say it runs past midnight.' +
-      '<label class="row" style="margin-top:10px;justify-content:flex-start;gap:8px">' +
+      '<label class="tickrow">' +
         '<input type="checkbox" id="f-overnight"' + (f.overnight ? ' checked' : '') + '>' +
         '<span>It runs past midnight and finishes at ' + esc(f.to) + ' the next morning</span>' +
       '</label></div>';
+  } else if (S.bookResult && S.bookResult.weeks){
+    result = '<div class="card stack"><p>' + esc(S.bookResult.weeks) + '</p>' +
+      '<div class="row"><button class="btn ghost" data-nav="calendar">Open the calendar</button></div></div>';
   } else if (S.bookResult && S.bookResult.ok){
     const b = S.bookResult.b;
     const sent = !!S.bookResult.sent;          // sent to the office, not booked
-    result = '<div class="card stack" style="border-color:' +
-      (sent ? 'rgba(245,158,11,.5)' : 'rgba(52,211,153,.45)') + '">' +
-      '<span class="pill ' + (sent ? 'held' : 'free') + '">' + (sent ? 'processing' : 'booked') + '</span>' +
+    result = '<div class="card stack">' +
+      '<span class="pill ' + (sent ? 'held' : 'free') + '">' + (sent ? 'waiting for the office' : 'booked') + '</span>' +
       '<h2>' + esc(roomName(b.room)) + (sent ? ' is with the office' : ' is yours') + '</h2>' +
       '<p class="muted tnum">' + esc(S.bookResult.day) + ', ' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</p>' +
       '<p class="muted">for ' + esc(b.dept) + (b.holder ? ' · held by ' + esc(b.holder) : '') +
       (b.repeat ? ' · repeats weekly' : '') + '</p>' +
       (sent
         ? '<p class="dim">Nothing is booked yet. Every booking needs the office to say yes. Yours shows as ' +
-          '<em>Processing</em> until somebody answers, and you get an email either way.</p>' +
+          '<em>Waiting for the office</em> until somebody answers, and you get an email either way.</p>' +
           '<div class="row"><button class="btn ghost" data-nav="mine">See it in my bookings</button>' +
           '<button class="btn ghost" data-nav="calendar">Open the calendar</button></div>'
         : '<p class="dim">You are the office, so it is booked as you made it and your name is on the decision. ' +
@@ -395,20 +524,14 @@ function viewBook(){
           '<button class="btn ghost" data-invite="' + b.id + '">Invite somebody</button>' +
           '<button class="btn danger" data-cancel="' + b.id + '">Cancel</button></div>') +
       '</div>' + (S.openInvite === b.id ? inviteBlockHTML(b) : '');
-  } else if (S.bookResult && S.bookResult.clash){
-    const c = S.bookResult.clash;
-    result = '<div class="note bad"><strong>Refused. ' + esc(c.dept) + ' already has ' + esc(roomName(c.room)) +
-      ' from ' + hhmm(c.from) + ' to ' + hhmm(c.to) + '.</strong><br>Pick another time or room. ' +
-      'A clash is refused, never flagged. A warning somebody could ignore is not good enough.</div>';
   }
 
   return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">' + ROLE_LABEL[S.user.role] + '</span>' +
-    '<h1>' + (needsApproval() ? 'Request a room' : 'Book a room') + '</h1><p class="muted">' +
+    '<div class="band"><h1>' + (needsApproval() ? 'Request a room' : 'Book a room') + '</h1><p class="muted">' +
     (needsApproval()
-      ? 'Six boxes, then it goes to the church office. Nobody books a room here. You ask for one, and ' +
+      ? 'This goes to the church office. Nobody books a room here. You ask for one, and ' +
         'nothing is held until they say yes. That is the same for everybody, a pastor included.'
-      : 'Six boxes. You are the office, so yours is booked as you make it.') + '</p></div>' +
+      : 'You are the office, so yours is booked as you make it.') + '</p></div>' +
 
     /* Which kind of booking, at the top of the one screen. Ruth, 15
        December: "put a section at top of book a room for scheduled booking,
@@ -420,9 +543,8 @@ function viewBook(){
       '<button type="button" data-bookmode="weekly"' +
         (f.repeat ? ' aria-pressed="true"' : '') + '>Scheduled booking</button>' +
     '</div>' + result +
-    '<div class="card stack"><div class="grid-form">' +
-      '<label class="field">Room<input id="f-room" list="roomlist" autocomplete="off" placeholder="Type or pick a room" value="' +
-        esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
+    '<div class="card stack"><div class="grid-form bookgrid">' +
+      '<label class="field">Room' + roomSelectHTML('f-room', f) + '</label>' +
       /* A calendar, not a box to type a date into. Ruth, 15 December: "put a
          small calendar on day section with the right UI." The input stays,
          hidden, holding the chosen day, because readForm and dayFromForm
@@ -443,10 +565,16 @@ function viewBook(){
          times are the thing to change. */
       (hourHasGone(f) ? '<p class="note bad" style="grid-column:1/-1">' +
         'That hour has already gone today. Pick a later time, or another day.</p>' : '') +
+      '<div class="avail" id="f-avail" tabindex="-1" aria-live="polite">' + roomAnswerHTML(f) + '</div>' +
+      '<div class="lanewrap" id="f-lane">' + bookLaneHTML(f) + '</div>' +
       '<label class="field">What it is for<input id="f-dept" list="deptlist" autocomplete="off" ' +
-        'placeholder="Youth, Alpha, a wedding rehearsal\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
+        (S.bookMiss ? 'aria-invalid="true" aria-describedby="f-dept-miss" ' : '') +
+        'placeholder="Youth, Alpha, a wedding rehearsal\u2026" maxlength="40" value="' + esc(f.dept) + '">' +
+        (S.bookMiss ? '<span class="fieldmiss" id="f-dept-miss">Say what the room is for. ' +
+          'It is what everybody else sees against it.</span>' : '') + '</label>' +
       '<label class="field">Holder of the meeting<input id="f-holder" list="peoplelist" autocomplete="off" ' +
         'placeholder="Write a name" maxlength="40" value="' + esc(f.holder || '') + '"></label>' +
+      '<p class="dim">Start typing in either box, or click it for the list.</p>' +
     '</div>' +
     /* The weekly part, opened by the pair of buttons at the top rather than
        by a tick saying the same thing twice. The weekday is not asked for,
@@ -480,8 +608,7 @@ function viewBook(){
       (f.repeat
         ? (needsApproval() ? 'Check every week and send the request' : 'Check every week and book')
         : (needsApproval() ? 'Check and send the request' : 'Check and book')) + '</button>' +
-    '<p class="dim">' +
-    'Start typing in either box, or click it for the list.</p></div>' +
+    '</div>' +
     /* The other half of a weekly booking: the ones already made. It used to
        be a screen of its own. Ruth, 15 December: "i dont need two
        seperate" — and then, seeing them under a one-off booking: "if its
@@ -501,7 +628,7 @@ function viewScan(){
   const soon = waiting.filter(b => checkInState(b) === 'early').sort((a,b) => a.from - b.from)[0];
 
   return '<div class="stack"><div class="band"><h1>Check in</h1>' +
-    '<p class="sub">Use the camera, or type the six letters under the square. ' +
+    '<p class="sub">Point your phone\u2019s own camera at the square by the door, or do it here. ' +
     'It opens a booking of yours.</p></div>' +
     (lost
       ? '<div class="note warn"><strong>' + esc(roomName(lost.room)) + ' went back to free.</strong> ' +
@@ -512,7 +639,7 @@ function viewScan(){
         (S.now > target.from + S.graceMin ? '. A scan now is recorded as late.' : '.') + '</div>'
       : soon
         ? '<div class="note warn"><strong>Not yet.</strong> ' + esc(roomName(soon.room)) +
-          ' opens at ' + hhmm(checkInOpensAt(soon)) + ', five minutes before it starts. ' +
+          ' opens at ' + hhmm(checkInOpensAt(soon)) + ', ' + openEarlyWords() + '. ' +
           'You will get an email when it does.</div>'
         : '') +
     '<div class="checkin">' +
@@ -527,13 +654,13 @@ function viewScan(){
       '<p class="dim" id="scanstate"></p>' +
     '</div>' +
     '<form class="card stack typecode" id="typecode">' +
-      '<span class="eyebrow">Or type the code</span>' +
+      '<h2>Or type the code</h2>' +
       '<label class="field">Room' +
         '<select id="f-scanroom">' + ROOMS.map(r =>
           '<option value="' + esc(r.id) + '"' + (r.id === (S.scanRoom || (target && target.room) || '') ? ' selected' : '') + '>' +
           esc(r.name) + '</option>').join('') +
         '</select></label>' +
-      '<label class="field">Six letters' +
+      '<label class="field">Code, six letters and numbers' +
         '<input id="f-scancode" autocomplete="off" autocapitalize="characters" spellcheck="false" ' +
           'maxlength="200" placeholder="Under the square, or paste the link" value="' +
           esc(S.scanCode || '') + '"></label>' +
@@ -544,29 +671,33 @@ function viewScan(){
 /* ---------- admin ---------- */
 function viewAdminRooms(){
   if (S.openRoom) return dayViewHTML(S.openRoom);
+  const span = laneSpan(TODAY_ISO), pics = ROOMS.some(hasPhotos);
   return '<div class="stack"><div class="dashhead"><div class="band"><h1>Rooms</h1>' +
-    '<p class="muted">The room list, and who is allowed to ask for each one.</p></div>' +
+    '<p class="sub">Today in every room. Press a gap to book it, or a name for its whole day.</p></div>' +
     '<span class="spacer"></span><button class="btn" id="btn-addroom">Add a room</button></div>' +
-    '<div class="card stack"><div class="scroller"><table>' +
+    '<div class="card stack"><div class="scroller"><table class="cardtable">' +
     '<thead><tr><th>Room</th><th style="text-align:right">Seats</th>' +
-    '<th style="text-align:right">Now</th><th></th></tr></thead><tbody>' +
+    '<th class="c-lane"><span class="vh">Today</span>' + laneHoursHTML(span) + '</th>' +
+    '<th>Now</th><th><span class="vh">Actions</span></th></tr></thead><tbody>' +
     /* Ruth, 21 December: every room can be retired, so the table can be empty.
        An empty table with headings on it looks broken; this says what it is. */
     (ROOMS.length ? '' : '<tr><td colspan="5" class="muted">No rooms. ' +
       'Add one and it is bookable straight away.</td></tr>') +
     ROOMS.map(r => {
       const st = roomState(r.id);
-      return '<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">' +
-          roomShotHTML(r, 'tiny') +
+      return '<tr><td class="c-first"><span class="row" style="gap:8px;flex-wrap:nowrap">' +
+          (pics ? roomShotHTML(r, 'tiny') : '') +
           '<button class="linkbtn name" data-open="' + r.id + '">' + esc(r.name) + '</button>' +
           (r.bookableBy === 'admins'
             ? '<span class="pill held" title="Only the church office may book it">office</span>'
             : '') + '</span></td>' +
-        '<td class="tnum" style="text-align:right">' + r.seats + '</td>' +
-        '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill roomfree">free</span>'
+        '<td class="tnum c-seats" style="text-align:right">' + r.seats + '</td>' +
+        '<td class="c-lane">' + laneHTML(r, TODAY_ISO, span, { book:true, names:true }) + '</td>' +
+        '<td class="c-side">' + (isEmptyNow(st) ? '<span class="pill roomfree">free</span>'
+          : st.praying ? '<span class="pill flat">prayer</span>'
           : st.kind === 'inuse' ? '<span class="pill inuse">in use</span>' : '<span class="pill booked">booked</span>') +
         '</td>' +
-        '<td style="text-align:right;white-space:nowrap">' +
+        '<td class="c-acts" style="text-align:right;white-space:nowrap">' +
         '<button class="btn ghost sm" data-photos="' + r.id + '">' +
         (hasPhotos(r) ? roomPhotos(r).length + ' photo' + (roomPhotos(r).length === 1 ? '' : 's') : 'Photographs') +
         '</button> ' +
@@ -606,23 +737,19 @@ function viewRequests(){
                                      o.when === q.when && q.from < o.to && q.to > o.from);
     return '<div class="reqcard">' +
       '<div class="reqhead"><b>' + esc(roomName(q.room)) + '</b>' +
-        '<span class="chip">' + esc(q.dept) + '</span>' +
-        '<span class="chip">' + esc(q.when) + '</span>' +
-        '<span class="chip">' + hhmm(q.from) + '–' + hhmm(q.to) + '</span>' +
-        '<span class="spacer"></span><span class="dim">asked by ' + esc(q.by) +
+        '<span>' + esc(q.when) + ', ' + hhmm(q.from) + '–' + hhmm(q.to) + '</span></div>' +
+      '<p class="muted">' + esc(q.dept) + ', asked by ' + esc(q.by) +
         (personByName(q.by) && ROLE_LABEL[personByName(q.by).role]
-          ? ' · ' + ROLE_LABEL[personByName(q.by).role].toLowerCase() : '') +
-        '</span></div>' +
+          ? ' (' + ROLE_LABEL[personByName(q.by).role].toLowerCase() + ')' : '') + '</p>' +
+      askLaneHTML(q) +
       (q.detail ? '<p class="reqdetail">“' + esc(q.detail) + '”</p>' : '') +
       (q.holder ? '<p class="dim">Running it: ' + esc(q.holder) + '</p>' : '') +
       (clash ? '<div class="note warn" style="margin:2px 0">' + esc(clash.dept) + ' has asked for the same ' +
         'room at the same time. Approving one refuses the other.</div>' : '') +
-      '<label class="field">A note back to them, if you want one' +
-        '<input class="reqnote" data-note="' + q.id + '" maxlength="200" autocomplete="off" ' +
-        'value="' + esc(q.note || '') + '"></label>' +
+      answerNoteHTML('data-note', q.id, q.note, true) +
       '<div class="row"><button class="btn" data-rule="approved:' + q.id + '">Approve</button>' +
-        '<button class="btn ghost sm" data-rule="waiting:' + q.id + '">Waiting list</button>' +
-        '<button class="btn danger sm" data-rule="declined:' + q.id + '">Decline</button></div>' +
+        '<button class="btn ghost" data-rule="waiting:' + q.id + '">Waiting list</button>' +
+        '<button class="btn danger" data-rule="declined:' + q.id + '">Decline</button></div>' +
     '</div>';
   };
 
@@ -632,7 +759,7 @@ function viewRequests(){
     /* One room, more than one group waiting on it. */
     (clashes.length
       ? '<div class="card stack clashcard">' +
-        '<div class="row"><span class="eyebrow">Same room, same hour</span>' +
+        '<div class="row"><h2>Same room, same hour</h2>' +
         '<span class="spacer"></span><span class="pill held">' + clashes.length +
         ' to settle</span></div>' +
         '<p class="muted">More than one group is waiting on each of these. Giving it to one ' +
@@ -652,42 +779,36 @@ function viewRequests(){
           (i.detail ? '<p class="reqdetail">\u201C' + esc(i.detail) + '\u201D</p>' : '') +
           (i.holder ? '<p class="dim">Running it: ' + esc(i.holder) + '</p>' : '') +
           (i.kind === 'request'
-            ? '<label class="field">A note back to them, if you want one' +
-                '<input class="reqnote" data-note="' + i.id + '" maxlength="200" autocomplete="off"></label>' +
+            ? answerNoteHTML('data-note', i.id, '', true) +
               '<div class="row"><button class="btn" data-rule="approved:' + i.id + '">Give it to them</button>' +
-                '<button class="btn ghost sm" data-rule="waiting:' + i.id + '">Waiting list</button>' +
-                '<button class="btn danger sm" data-rule="declined:' + i.id + '">Decline</button></div>'
-            : '<label class="field">A note back to them, if you want one' +
-                '<input class="reqnote" data-bookingnote="' + i.id + '" maxlength="200" autocomplete="off"></label>' +
+                '<button class="btn ghost" data-rule="waiting:' + i.id + '">Waiting list</button>' +
+                '<button class="btn danger" data-rule="declined:' + i.id + '">Decline</button></div>'
+            : answerNoteHTML('data-bookingnote', i.id) +
               '<div class="row"><button class="btn" data-approvelater="' + i.id + '">Give it to them</button>' +
-                '<button class="btn danger sm" data-declinelater="' + i.id + '">Decline</button></div>') +
+                '<button class="btn danger" data-declinelater="' + i.id + '">Decline</button></div>') +
         '</div>').join('') +        '</div>').join('') +
       '</div>'
       : '') +
     (open.length
-      ? '<div class="card stack"><span class="eyebrow">Waiting on you · ' + open.length + '</span>' +
+      ? '<div class="card stack"><h2>Waiting for you · ' + open.length + '</h2>' +
         open.map(card).join('') + '</div>'
       : '<div class="note good">Nothing is waiting. Every request has been answered.</div>') +
 
-    (pendingAll.length ? '<div class="card stack"><span class="eyebrow">Rooms that need approval · ' +
-      pendingAll.length + '</span>' +
+    (pendingAll.length ? '<div class="card stack"><h2>Rooms that need approval · ' +
+      pendingAll.length + '</h2>' +
       pendingAll.map(b => '<div class="reqcard">' +
         '<div class="reqhead"><b>' + esc(roomName(b.room)) + '</b>' +
-          '<span class="chip">' + esc(b.dept) + '</span>' +
-          '<span class="chip">' + esc(b.when) + '</span>' +
-          '<span class="chip">' + hhmm(b.from) + '–' + hhmm(b.to) + '</span>' +
-          (bookingIso(b) === TODAY_ISO ? '<span class="pill held">today</span>' : '') +
-          '<span class="spacer"></span><span class="dim">asked by ' +
-          esc(b.by || 'somebody') + '</span></div>' +
+          '<span>' + esc(b.when) + ', ' + hhmm(b.from) + '–' + hhmm(b.to) + '</span>' +
+          (bookingIso(b) === TODAY_ISO ? '<span class="pill held">today</span>' : '') + '</div>' +
+        '<p class="muted">' + esc(b.dept) + ', asked by ' + esc(b.by || 'somebody') + '</p>' +
+        askLaneHTML(b, b.id) +
         (b.holder ? '<p class="dim">Running it: ' + esc(b.holder) + '</p>' : '') +
-        '<label class="field">A note back to them, if you want one' +
-          '<input class="reqnote" data-bookingnote="' + b.id + '" maxlength="200" ' +
-          'autocomplete="off"></label>' +
+        answerNoteHTML('data-bookingnote', b.id) +
         '<div class="row"><button class="btn" data-approvelater="' + b.id + '">Approve</button>' +
-          '<button class="btn danger sm" data-declinelater="' + b.id + '">Decline</button></div>' +
+          '<button class="btn danger" data-declinelater="' + b.id + '">Decline</button></div>' +
       '</div>').join('') + '</div>' : '') +
 
-    (waitlist.length ? '<div class="card stack"><div class="row"><span class="eyebrow">Waiting list</span>' +
+    (waitlist.length ? '<div class="card stack"><div class="row"><h2>Waiting list</h2>' +
       '<span class="spacer"></span><span class="pill held">' + waitlist.length + '</span></div>' +
       '<p class="dim">Not refused, not granted. Nothing is booked. If the room frees up, this is the queue.</p>' +
       '<div class="reg">' + waitlist.map((q, i) =>
@@ -700,13 +821,13 @@ function viewRequests(){
         '<button class="btn danger sm" data-rule="declined:' + q.id + '">Take them off</button></span></div>').join('') +
       '</div></div>' : '') +
 
-    (done.length ? '<div class="card plain stack"><span class="eyebrow">Already answered</span>' +
-      '<div class="scroller"><table><thead><tr><th>Room</th><th>When</th><th>Asked by</th><th>Answer</th>' +
+    (done.length ? '<div class="card plain stack"><h2>Already answered</h2>' +
+      '<div class="scroller"><table class="cardtable"><thead><tr><th>Room</th><th>When</th><th>Asked by</th><th>Answer</th>' +
       '<th>Note</th></tr></thead><tbody>' +
-      done.map(q => '<tr><td><b>' + esc(roomName(q.room)) + '</b><br><span class="dim">' + esc(q.dept) + '</span></td>' +
-        '<td class="tnum">' + esc(q.when) + '<br>' + hhmm(q.from) + '–' + hhmm(q.to) + '</td>' +
-        '<td class="muted">' + esc(q.by) + '</td><td>' + reqPill(q.status) + '</td>' +
-        '<td class="muted">' + (q.note ? esc(q.note) : '—') +
+      done.map(q => '<tr><td class="c-first"><b>' + esc(roomName(q.room)) + '</b><br><span class="dim">' + esc(q.dept) + '</span></td>' +
+        '<td class="tnum" data-label="When">' + esc(q.when) + '<br>' + hhmm(q.from) + '–' + hhmm(q.to) + '</td>' +
+        '<td class="muted" data-label="Asked by">' + esc(q.by) + '</td><td class="c-side">' + reqPill(q.status) + '</td>' +
+        '<td class="muted" data-label="Note">' + (q.note ? esc(q.note) : '—') +
         (q.ruledBy ? '<br><span class="dim">' + esc(q.ruledBy) + '</span>' : '') + '</td></tr>').join('') +
       '</tbody></table></div></div>' : '') +
 
@@ -719,11 +840,11 @@ function viewOneCode(){
   if (!r) return viewCodes();
   const st = roomState(r.id);
   return '<div class="stack">' +
-    '<div class="dashhead"><div class="band"><span class="eyebrow">Door code</span>' +
+    '<div class="dashhead"><div class="band">' +
     '<h1>' + esc(r.name) + '</h1><p class="muted">' +
     (st.kind === 'free'
-      ? (st.until ? 'Free until ' + hhmm(st.until) : 'Free all day')
-      : 'Booked till ' + hhmm(st.until)) + '</p></div>' +
+      ? freeWords(r.id, st.until)
+      : 'Booked until ' + hhmm(st.until)) + '</p></div>' +
     '<span class="spacer"></span>' +
     '<button class="btn" data-doorscreen="' + r.id + '">Door screen</button>' +
     '<button class="btn ghost" data-printone="' + r.id + '">Print this one</button>' +
@@ -732,7 +853,7 @@ function viewOneCode(){
     '<div class="card doorcard">' +
       '<div class="qrbox big" data-qrfor="' + r.id + '"></div>' +
       '<div class="doormeta">' +
-        '<span class="eyebrow">Scan this at the door</span>' +
+        '<h2>Scan this at the door</h2>' +
         '<div class="code big" data-codefor="' + r.id + '">' + codeFor(r.id) + '</div>' +
         '<div class="rotring"><span class="barwrap"><i data-rotbar style="width:100%"></i></span>' +
         '<span data-rotsec>' + codeSecondsLeft() + 's</span></div>' +
@@ -755,25 +876,22 @@ function viewCodes(){
     '<div class="codegrid">' + ROOMS.map(r =>
       /* The card opens the big version inside the Hub. Beside it, the door
          screen: the square and the code alone, for an iPad on the wall. */
-      '<div class="qrcell">' +
-      '<button class="card qrcard" data-opencode="' + r.id + '">' +
+      '<div class="qrcard">' +
       '<div class="qrbox" data-qrfor="' + r.id + '"></div>' +
       '<div class="qrmeta"><b>' + esc(r.name) + '</b>' +
       '<div class="code" data-codefor="' + r.id + '">' + codeFor(r.id) + '</div>' +
       '<div class="rotring"><span class="barwrap"><i data-rotbar style="width:100%"></i></span>' +
       '<span data-rotsec>' + codeSecondsLeft() + 's</span></div></div>' +
-      '<span class="qropen">Show this one &rsaquo;</span></button>' +
-      '<button class="btn ghost sm doorbtn" data-doorscreen="' + r.id + '">Door screen</button>' +
+      '<div class="row"><button class="btn ghost sm" data-opencode="' + r.id + '" aria-label="Open it here: ' +
+        esc(r.name) + '">Open it here</button>' +
+      '<button class="btn ghost sm" data-doorscreen="' + r.id + '" aria-label="Door screen for ' +
+        esc(r.name) + '" title="The square and the code alone, for a screen by the door">Door screen</button></div>' +
       '</div>').join('') +
     '</div>' +
-    '<div class="card stack"><span class="eyebrow">Grace period</span>' +
-      '<p class="muted">How long after the start a booking waits for a scan before it is released. ' +
-      'One setting for the whole building. How early a scan is accepted is set under Admin, Configurations.</p>' +
-      '<div class="row"><select id="f-grace" style="max-width:240px">' +
-        [5,10,15,20,30].map(m => '<option value="' + m + '"' + (m === S.graceMin ? ' selected' : '') + '>' +
-        m + ' minutes after the start</option>').join('') + '</select>' +
-      '<span class="dim">applies to every room, and to the countdowns running now</span></div></div>' +
-    keepHowLongHTML() +
+    /* Set in one place. It could be changed here as well, and this one saved
+       itself the moment it was touched. */
+    '<p class="dim">The door opens ' + openEarlyWords() + ', and a booking nobody has scanned is freed ' +
+      S.graceMin + ' minutes after. <button class="linkbtn" data-nav="config">Change that</button></p>' +
     '</div>';
 }
 
@@ -792,8 +910,16 @@ function viewCodes(){
  * the card. Anything that needs saying about what these numbers do belongs in
  * the are-you-sure box, which is where somebody is actually about to shorten
  * them, and it already says that what goes cannot be brought back. */
+/* How to reach the office, as links, or nothing until the office has said. */
+function officeWaysHTML(){
+  const ways = [
+    S.officeEmail ? '<a href="mailto:' + esc(S.officeEmail) + '">' + esc(S.officeEmail) + '</a>' : '',
+    S.officePhone ? '<a href="tel:' + esc(S.officePhone.replace(/[^+\d]/g, '')) + '">' + esc(S.officePhone) + '</a>' : '',
+  ].filter(Boolean);
+  return ways.length ? ' <span class="ways">' + ways.join(' ') + '</span>' : '';
+}
 function keepHowLongHTML(){
-  return '<div class="card stack"><span class="eyebrow">How long data is kept</span>' +
+  return '<div class="card stack"><h2>How long data is kept</h2>' +
     '<div class="row">' +
       '<label class="field">An answered request, in days' +
         '<input id="f-keep-request" type="number" min="1" max="365" step="1" ' +
@@ -802,7 +928,7 @@ function keepHowLongHTML(){
         '<input id="f-keep-register" type="number" min="30" max="3650" step="1" ' +
         'value="' + (S.registerKeepDays || 400) + '"></label>' +
     '</div>' +
-    '<button class="btn" id="btn-keep" style="align-self:flex-start">Save how long</button>' +
+    '<button class="btn" id="btn-keep" style="align-self:flex-start">Save days kept</button>' +
   '</div>';
 }
 
@@ -814,18 +940,25 @@ function viewConfig(){
   if (early.indexOf(S.openEarlyMin) < 0) early.push(S.openEarlyMin);
   const opt = (list, current, tail) => list.map(m =>
     '<option value="' + m + '"' + (m === current ? ' selected' : '') + '>' +
-    m + ' minutes' + tail + '</option>').join('');
-  return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Configurations</h1>' +
-    '<p class="sub">How checking in works for the whole building. One setting, every room.</p></div>' +
-    '<div class="card stack"><span class="eyebrow">When checking in opens</span>' +
+    (m ? m + ' minutes' + tail : 'When it starts') + '</option>').join('');
+  return '<div class="stack"><div class="band"><h1>Configurations</h1>' +
+    '<p class="sub">How checking in works for the whole building, and how to reach the office.</p></div>' +
+    '<div class="card stack"><h2>When checking in opens</h2>' +
       '<p class="muted">How long before a booking starts somebody can scan the door.</p>' +
       '<label class="field">Opens' +
         '<select id="f-early">' + opt(early, S.openEarlyMin, ' before the start') + '</select></label></div>' +
-    '<div class="card stack"><span class="eyebrow">Grace period</span>' +
+    '<div class="card stack"><h2>Grace period</h2>' +
       '<p class="muted">The latest a booking will wait for somebody to arrive.</p>' +
       '<label class="field">Freed after' +
         '<select id="f-grace">' + opt(grace, S.graceMin, ' after the start') + '</select></label></div>' +
-    '<button class="btn" id="btn-saveconfig" style="align-self:flex-start">Save</button></div>';
+    '<div class="card stack"><h2>How to reach the office</h2>' +
+      '<p class="muted">Shown to everybody who is signed in. Leave one empty to leave it out.</p>' +
+      '<div class="row"><label class="field">Email' +
+        '<input id="f-officeemail" type="email" autocomplete="off" maxlength="120" value="' + esc(S.officeEmail || '') + '"></label>' +
+      '<label class="field">Phone' +
+        '<input id="f-officephone" type="tel" autocomplete="off" maxlength="30" value="' + esc(S.officePhone || '') + '"></label></div></div>' +
+    '<button class="btn" id="btn-saveconfig" style="align-self:flex-start">Save settings</button>' +
+    keepHowLongHTML() + '</div>';
 }
 
 const LOG_WORDS = {
@@ -872,7 +1005,7 @@ function viewLogs(){
      the grey 'freed' pill: "green colour". */
   const pill = s => s === 'in use' ? 'inuse' : s === 'booked' ? 'booked' :
                     s === 'freed' ? 'free' : 'flat';
-  return '<div class="stack"><div class="band"><span class="eyebrow">Admin</span><h1>Logs</h1>' +
+  return '<div class="stack"><div class="band"><h1>Logs</h1>' +
     '<p class="sub">A record of who used each room and when, so you can look back if something goes wrong.</p></div>' +
     '<div class="logfilters">' +
       '<label class="field">Show<select id="f-logkind">' + kinds.map(([v, label]) =>
@@ -1041,9 +1174,7 @@ function calendarItemHTML(b, pub){
 function answerPanelHTML(b){
   return '<div class="cvanswer" data-keepopen="1">' +
     '<span class="dim">' + esc(b.by || 'Somebody') + ' asked for this.</span>' +
-    '<label class="field">A note back to them, if you want one' +
-      '<input class="reqnote" data-bookingnote="' + b.id + '" maxlength="200" ' +
-      'autocomplete="off"></label>' +
+    answerNoteHTML('data-bookingnote', b.id) +
     '<div class="row">' +
       '<button class="btn sm" data-approvelater="' + b.id + '">Approve</button>' +
       '<button class="btn danger sm" data-declinelater="' + b.id + '">Decline</button>' +
@@ -1070,14 +1201,14 @@ function quickAddHTML(iso){
      button is a box that can only fail. */
   if (!ROOMS.length) {
     return '<div class="cvquick" data-keepopen="1">' +
-      '<span class="eyebrow">' + esc(longDate(iso)) + '</span>' +
+      '<b class="boxname">' + esc(longDate(iso)) + '</b>' +
       '<p class="muted">There are no rooms to book. Add one on the Rooms screen ' +
       'and this works again.</p>' +
       '<div class="row"><button class="btn ghost sm" data-quickopen="">Close</button></div>' +
     '</div>';
   }
   return '<div class="cvquick" data-keepopen="1">' +
-    '<span class="eyebrow">' + esc(longDate(iso)) + '</span>' +
+    '<b class="boxname">' + esc(longDate(iso)) + '</b>' +
     (q.said ? '<div class="note bad">' + esc(q.said) + '</div>' : '') +
     '<label class="field">Room' +
       '<select id="q-room">' + ROOMS.map(r =>
@@ -1101,12 +1232,29 @@ function quickAddHTML(iso){
   '</div>';
 }
 
+function calendarPrayerHTML(p){
+  return '<div class="cev prayer"><span class="cvt tnum">' + hhmm(p.from) + '\u2013' + hhmm(p.to) +
+    (p.waiting ? '<i>waiting</i>' : '') + '</span>' +
+    '<span class="cvr"><b>' + esc(roomName(p.room)) + '</b><span class="cvw">Prayer</span></span></div>';
+}
+const calEarlierWords = n => S.calEarlier ? 'Hide the days that have gone'
+  : 'Show earlier this week' + (n ? ', ' + n + (n === 1 ? ' booking' : ' bookings') : '');
 function calendarGridHTML(scope, pub, iso){
   /* Only the office answers an ask or adds a booking from here, and never
      through a shared link, which has no reader to be anybody. */
   const office = !pub && isAdmin();
-  return '<div class="cal">' + calendarWeek(scope, pub, iso).map(d =>
-    '<div class="calday' + (d.day.iso === TODAY_ISO ? ' today' : '') + '">' +
+  const week = calendarWeek(scope, pub, iso);
+  /* On a phone the days are one under the other, so by Friday today was four
+     screens down. The days that have gone fold away there, and come back when
+     they are asked for. A computer shows all seven, as it did. */
+  const thisWeek = week.some(d => d.day.iso === TODAY_ISO);
+  const over = d => thisWeek && d.day.iso < TODAY_ISO;
+  const prayer = d => pub ? [] : calendarPrayer(d.day.iso, scope);
+  const earlier = week.filter(over).reduce((n, d) => n + d.items.length, 0);
+  return (week.some(over) ? '<button class="btn ghost calearlier" data-calearlier="' + earlier + '" aria-expanded="' +
+      (S.calEarlier ? 'true' : 'false') + '">' + calEarlierWords(earlier) + '</button>' : '') +
+    '<div class="cal' + (S.calEarlier ? '' : ' fromtoday') + '">' + week.map(d =>
+    '<div class="calday' + (d.day.iso === TODAY_ISO ? ' today' : over(d) ? ' dayover' : '') + '">' +
       '<div class="calhd"><b>' + d.day.key + '</b><span class="tnum">' + d.day.num + ' ' + d.day.mon + '</span>' +
       (d.day.iso === TODAY_ISO ? '<i>today</i>' : '') +
       (office ? '<span class="spacer"></span>' +
@@ -1114,7 +1262,8 @@ function calendarGridHTML(scope, pub, iso){
         'title="Add a booking on ' + esc(longDate(d.day.iso)) + '" ' +
         'aria-label="Add a booking on ' + esc(longDate(d.day.iso)) + '">+</button>' : '') +
       '</div>' +
-      (d.items.length ? d.items.map(b =>
+      (d.items.length || prayer(d).length ? d.items.concat(prayer(d)).sort((a, b) => a.from - b.from).map(b =>
+          b.prayer ? calendarPrayerHTML(b) :
           calendarItemHTML(b, pub) +
           (office && b.status === 'pending' && S.answerOpen === b.id
             ? answerPanelHTML(b) : '')).join('')
@@ -1134,11 +1283,12 @@ function shareCalendarHTML(){
   const scope = calendarScope();
   const mine = scope.kind === 'person';
   const url = calendarUrl(scope);
+  const days = weekOf(S.calDay || TODAY_ISO);
   const subject = mine ? 'My room bookings at Spurgeons Road' : 'Room calendar for Spurgeons Road';
   const body = (mine ? 'Here are the rooms I have booked this week.' :
-    'Here is the room calendar for Spurgeons Road, ' + calWeek()[0].num + '\u2013' + calWeek()[6].num +
-    ' March.') + '\n\n' + url + '\n\nIt needs no account and it is read only.\n';
-  return '<div class="card stack topline"><div class="row"><span class="eyebrow">Share this calendar</span>' +
+    'Here is the room calendar for Spurgeons Road, ' + shortDate(days[0]) + ' to ' +
+    shortDate(days[6]) + '.') + '\n\n' + url + '\n\nIt needs no account and it is read only.\n';
+  return '<div class="card stack topline"><div class="row"><h2>Share this calendar</h2>' +
     '<span class="spacer"></span><span class="pill flat">read only</span>' +
     '<button class="btn ghost sm" data-toggleshare="1">Hide</button></div>' +
     '<p class="muted">' + (mine
@@ -1167,17 +1317,17 @@ function viewCalendar(){
   const week = calendarWeek(scope, false, day);
   const total = week.reduce((n, d) => n + d.items.length, 0);
   const waiting = week.reduce((n, d) => n + d.items.filter(b => b.status === 'pending').length, 0);
+  const prayers = week.reduce((n, d) => n + calendarPrayer(d.day.iso, scope).length, 0);
   const span = shortDate(days[0]) + ' – ' + shortDate(days[6]) +
     (dateOf(days[0]).getFullYear() !== dateOf(TODAY_ISO).getFullYear()
       ? ' ' + dateOf(days[0]).getFullYear() : '');
   const prev = shiftIso(days[0], -7), next = shiftIso(days[0], 7);
 
   return '<div class="stack">' +
-    '<div class="dashhead"><div class="band"><span class="eyebrow">' + esc(longDate(TODAY_ISO)) +
-    ' · ' + hhmm(S.now) + '</span>' +
-    '<h1>' + (mine ? 'My calendar' : 'Calendar') + '</h1><p class="sub">' +
+    '<div class="dashhead"><div class="band"><h1>' + (mine ? 'My calendar' : 'Calendar') + '</h1><p class="sub">' +
     total + ' booking' + (total === 1 ? '' : 's') + (thisWeek ? ' this week' : ' that week') +
-    (waiting ? ', ' + waiting + ' waiting for the office' : '') + '.</p></div>' +
+    (waiting ? ', ' + waiting + ' waiting for the office' : '') +
+    (prayers ? ', and ' + prayers + (prayers === 1 ? ' time' : ' times') + ' of prayer' : '') + '.</p></div>' +
     '<span class="spacer"></span>' +
     '<button class="btn ' + (S.showShare ? '' : 'ghost ') + 'shareb" data-toggleshare="1" ' +
     'aria-expanded="' + (S.showShare ? 'true' : 'false') + '">' + SHARE_ICON +
@@ -1187,11 +1337,11 @@ function viewCalendar(){
        everybody, not only the office                                        */
     '<div class="card plain daypick">' +
       '<button class="btn ghost sm" data-calday="' + prev + '"' +
-        (prev < EARLIEST_ISO() ? ' disabled' : '') + '>‹ ' + esc(shortDate(prev)) + '</button>' +
+        (prev < EARLIEST_ISO() ? ' disabled' : '') + '>' + arrow('left') + esc(shortDate(prev)) + '</button>' +
       '<span class="dpnow"><b>' + esc(span) + '</b>' +
         '<span>' + (thisWeek ? 'this week' : longDate(days[0]).replace(/^\w+ /, 'week of ')) + '</span></span>' +
       '<button class="btn ghost sm" data-calday="' + next + '"' +
-        (next > shiftIso(LATEST_ISO(), 6) ? ' disabled' : '') + '>' + esc(shortDate(next)) + ' ›</button>' +
+        (next > shiftIso(LATEST_ISO(), 6) ? ' disabled' : '') + '>' + esc(shortDate(next)) + arrow('right') + '</button>' +
       '<span class="spacer"></span>' +
       (thisWeek ? '' : '<button class="btn ghost sm" data-calday="' + TODAY_ISO + '">This week</button>') +
       '<button class="btn' + (S.pickOpen ? '' : ' ghost') + ' sm" data-pickopen="1" aria-expanded="' +
@@ -1199,7 +1349,7 @@ function viewCalendar(){
     '</div>' +
     (S.pickOpen ? '<div class="card stack">' + datePickerHTML(day) + '</div>' : '') +
 
-    (total
+    (total || (prayers && !isAdmin())
       ? calendarGridHTML(scope, false, day) +
         '<div class="row" style="gap:16px">' +
           '<span class="row" style="gap:6px"><i class="dot booked"></i>' +
@@ -1220,7 +1370,8 @@ function viewCalendar(){
          ever have one. The office gets the seven days whether or not
          anything is in them. */
       : isAdmin()
-      ? '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
+      ? '<div class="card plain stack"><h2>Nothing ' + (prayers ? 'booked ' : '') + 'in ' +
+          (thisWeek ? 'your week' : 'that week') + '</h2>' +
         '<p class="muted">Add one with the + on any day below.</p></div>' +
         calendarGridHTML(scope, false, day)
       : '<div class="card plain stack"><h2>Nothing in ' + (thisWeek ? 'your week' : 'that week') + '</h2>' +
@@ -1249,14 +1400,14 @@ function publicCalendarHTML(out){
 
   return '<div class="row" style="margin-bottom:14px">' +
       '<img class="mark-block" src="kharis-logo.png" alt="">' +
-      '<div style="flex:1 1 auto;min-width:0"><h1 style="font-size:1.4rem">Room calendar</h1>' +
+      '<div style="flex:1 1 auto;min-width:0"><h1 style="font-size:var(--t-page)">Room calendar</h1>' +
       '<p class="muted">Spurgeons Road \u00b7 ' + days.length + ' booking' +
       (days.length === 1 ? '' : 's') + ' \u00b7 ' +
       esc((out && out.shows) || 'the whole building') + '</p></div></div>' +
     (dates.length
       ? '<div class="stack">' + dates.map(on =>
-          '<div class="card stack"><span class="eyebrow">' + esc(longDate(on)) +
-          (on === (out && out.today) ? ' \u00b7 today' : '') + '</span>' +
+          '<div class="card stack"><h2>' + esc(longDate(on)) +
+          (on === (out && out.today) ? ' \u00b7 today' : '') + '</h2>' +
           byDay[on].map(d =>
             '<div class="row"><b style="min-width:150px">' + esc(d.room) + '</b>' +
             '<span class="tnum">' + hhmm(d.from) + '\u2013' + hhmm(d.to) +
@@ -1274,11 +1425,11 @@ function publicCalendarHTML(out){
    room went unused.                                                          */
 function filterBarHTML(f, total, shown){
   return '<div class="filters">' +
-    '<input id="r-q" type="search" placeholder="Search room, group or person" value="' + esc(f.q) + '" autocomplete="off">' +
-    '<select id="r-mark"><option value="">Every mark</option>' +
+    '<input id="r-q" type="search" aria-label="Search the register" placeholder="Search room, group or person" value="' + esc(f.q) + '" autocomplete="off">' +
+    '<select id="r-mark" aria-label="Show bookings with this mark"><option value="">Every mark</option>' +
       Object.keys(MARKS).map(k => '<option value="' + k + '"' + (f.mark === k ? ' selected' : '') + '>' +
         esc(MARKS[k].aria) + '</option>').join('') + '</select>' +
-    '<select id="r-room"><option value="">Every room</option>' +
+    '<select id="r-room" aria-label="Show bookings in this room"><option value="">Every room</option>' +
       ROOMS.map(r => '<option value="' + r.id + '"' + (f.room === r.id ? ' selected' : '') + '>' +
         esc(r.name) + '</option>').join('') + '</select>' +
     (f.q || f.mark || f.room ? '<button class="btn ghost sm" id="btn-clearfilter">Clear</button>' : '') +
@@ -1329,7 +1480,7 @@ function bookingDetailHTML(b, isToday){
       (isToday && unlockedFor(b)
         ? '<button class="btn ghost sm" data-invite="' + b.id + '">Invite somebody</button>' : '') +
       (isToday ? '<button class="btn ghost sm" data-edit="' + b.id + '">Change</button>' : '') +
-      '<button class="btn danger sm" data-regdel="' + b.id + '">Delete this booking</button>' +
+      '<button class="btn danger sm" data-regdel="' + b.id + '">Cancel this booking</button>' +
     '</div>' +
     (S.openInvite === b.id && unlockedFor(b) ? inviteBlockHTML(b) : '') +
   '</div>';
@@ -1340,6 +1491,9 @@ function selectionBarHTML(shown){
   const ids = shown.map(b => b.id);
   const picked = ids.filter(id => S.regSel[id]);
   const all = ids.length > 0 && picked.length === ids.length;
+  /* Only today's can still be put right, which is the rule on the row too. */
+  const missed = (S.regDay || TODAY_ISO) === TODAY_ISO
+    ? shown.filter(b => S.regSel[b.id] && markFor(b) === 'absent').map(b => b.id) : [];
   return '<div class="selbar' + (picked.length ? ' on' : '') + '">' +
     '<label class="rpick"><input type="checkbox" id="r-all"' + (all ? ' checked' : '') +
       ' aria-label="Select every booking shown"></label>' +
@@ -1347,7 +1501,9 @@ function selectionBarHTML(shown){
       ? '<b>' + picked.length + ' selected</b>' +
         '<span class="spacer"></span>' +
         '<button class="btn ghost sm" id="btn-selnone">Clear</button>' +
-        '<button class="btn danger sm" id="btn-seldel">Delete ' + picked.length +
+        (missed.length ? '<button class="btn ghost sm" id="btn-selattend" data-ids="' + missed.join(',') +
+          '">Mark ' + missed.length + ' present</button>' : '') +
+        '<button class="btn danger sm" id="btn-seldel">Cancel ' + picked.length +
           ' booking' + (picked.length === 1 ? '' : 's') + '</button>'
       : '<span class="dim">Select all, or press a booking to open it</span>') +
   '</div>';
@@ -1385,10 +1541,10 @@ function datePickerHTML(selected){
   return '<div class="picker">' +
     '<div class="pickhead">' +
       '<button class="btn ghost sm" data-pickmonth="' + prev + '"' +
-        (isoOf(new Date(y, m, 0)) < earliest ? ' disabled' : '') + '>&lsaquo;</button>' +
+        (isoOf(new Date(y, m, 0)) < earliest ? ' disabled' : '') + ' aria-label="The month before">' + arrow('left') + '</button>' +
       '<b>' + MONTHS[m] + ' ' + y + '</b>' +
       '<button class="btn ghost sm" data-pickmonth="' + next + '"' +
-        (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + '>&rsaquo;</button>' +
+        (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + ' aria-label="The month after">' + arrow('right') + '</button>' +
       '<span class="spacer"></span>' +
       '<button class="btn ghost sm" data-pickday="' + TODAY_ISO + '">Today</button>' +
     '</div>' +
@@ -1424,9 +1580,9 @@ function viewRegister(){
       '<div class="regwho"><span class="avatar sm">' +
         esc(initialsOf(g.name)) + '</span>' +
         '<b>' + esc(g.name) + '</b><span class="spacer"></span>' +
-        (att  ? '<span class="chip ok">' + att  + ' attended</span>' : '') +
+        (att  ? '<span class="chip ok">' + att  + ' present</span>' : '') +
         (late ? '<span class="chip warn">' + late + ' late</span>' : '') +
-        (abs  ? '<span class="chip bad">' + abs  + ' absent</span>' : '') +
+        (abs  ? '<span class="chip away">' + abs  + ' absent</span>' : '') +
       '</div>' +
       '<div class="reg">' + g.rows.map(b => {
         const k = markFor(b), running = isToday && b.from <= S.now && b.to > S.now;
@@ -1445,7 +1601,8 @@ function viewRegister(){
             (picked ? ' checked' : '') + ' aria-label="Pick this booking"></label>' +
           /* the row itself opens it — any booking, whatever its mark */
           '<button class="rbody" data-regopen="' + b.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
-            '<span class="rt"><b>' + hhmm(b.from) + '</b>' + hhmm(b.to) + '</span>' +
+            '<span class="rt"><b>' + hhmm(b.from) + '</b>' + hhmm(b.to) +
+              (running && k !== 'absent' ? '<span class="rnow">now</span>' : '') + '</span>' +
             '<span class="rr"><b>' + esc(roomName(b.room)) + '</b>' +
             '<span>' + esc(b.dept) +
             (b.checkInAt != null && (k === 'attended' || k === 'late')
@@ -1455,17 +1612,17 @@ function viewRegister(){
           '<span class="ra">' +
           /* an unscanned room that is running now is the one thing that needs somebody */
           (k === 'scheduled' && running
-            ? '<span class="tnum" style="color:var(--held)" data-countdown="' + b.id + '">' +
+            ? '<span class="tnum" style="color:var(--held-ink)" data-countdown="' + b.id + '">' +
               graceLeftText(b) + '</span>' +
               '<button class="btn ghost sm" data-adminscan="' + b.id + '">Check in</button>' +
               '<button class="btn danger sm" data-release="' + b.id + '">Release</button>'
             : markPill(k)) +
           (k === 'absent' && isToday
-            ? '<button class="btn ghost sm" data-attend="' + b.id + '">Mark attended</button>' : '') +
+            ? '<button class="btn ghost sm" data-attend="' + b.id + '">Mark present</button>' : '') +
           '<button class="rchev" data-regopen="' + b.id + '" aria-expanded="' +
             (open ? 'true' : 'false') + '" aria-label="' +
             (open ? 'Hide the details' : 'See the details') + '">' +
-            (open ? '⌃' : '⌄') + '</button>' +
+            arrow('down') + '</button>' +
           '</span>' +
           (open ? bookingDetailHTML(b, isToday) : '') +
         '</div>';
@@ -1476,20 +1633,18 @@ function viewRegister(){
   const tallyAll = k => matched.filter(b => markFor(b) === k).length;
 
   return '<div class="stack">' +
-    '<div class="dashhead"><div class="band"><span class="eyebrow">' + esc(longDate(day)) +
-    (isToday ? ' \u00b7 today' : '') + '</span>' +
-    '<h1>Register</h1><p class="sub">Who booked what, and who turned up.</p></div>' +
+    '<div class="dashhead"><div class="band"><h1>Register</h1><p class="sub">Who booked what, and who turned up.</p></div>' +
     '<span class="spacer"></span><button class="btn ghost" id="btn-exportreg">Export</button></div>' +
 
     /* the day being looked at, and the way to any other one */
     '<div class="card plain daypick">' +
       '<button class="btn ghost sm" data-pickday="' + prevDay + '"' +
-        (prevDay < EARLIEST_ISO() ? ' disabled' : '') + '>&lsaquo; ' + esc(shortDate(prevDay)) + '</button>' +
+        (prevDay < EARLIEST_ISO() ? ' disabled' : '') + '>' + arrow('left') + esc(shortDate(prevDay)) + '</button>' +
       '<span class="dpnow"><b>' + esc(longDate(day)) + '</b>' +
         '<span>' + matched.length + ' booking' + (matched.length === 1 ? '' : 's') +
         (tallyAll('absent') ? ' \u00b7 ' + tallyAll('absent') + ' absent' : '') + '</span></span>' +
       '<button class="btn ghost sm" data-pickday="' + nextDay + '"' +
-        (nextDay > LATEST_ISO() ? ' disabled' : '') + '>' + esc(shortDate(nextDay)) + ' &rsaquo;</button>' +
+        (nextDay > LATEST_ISO() ? ' disabled' : '') + '>' + esc(shortDate(nextDay)) + arrow('right') + '</button>' +
       '<span class="spacer"></span>' +
       (isToday ? '' : '<button class="btn ghost sm" data-pickday="' + TODAY_ISO + '">Back to today</button>') +
       '<button class="btn' + (S.pickOpen ? '' : ' ghost') + ' sm" data-pickopen="1" aria-expanded="' +
@@ -1514,23 +1669,36 @@ function viewRegister(){
 /* ---- My day ---------------------------------------------------------------
    A week strip, then one card per booking: a coloured spine, what it is for,
    the room, the time, and the mark as a round symbol with its word under it. */
+function sessionPrayerHTML(p){
+  return '<li class="sess flat' + (p.to <= S.now ? ' dayover' : '') + '">' +
+    '<span class="stime"><b>' + hhmm(p.from) + '</b>' + hhmm(p.to) + '</span>' +
+    '<span class="sbody"><b>' + esc(roomName(p.room)) + '</b><span class="swhere">Prayer</span></span>' +
+    '<span class="smark"><span class="pill ' + (p.waiting ? 'held">Waiting for the office' : 'free">Confirmed') +
+    '</span></span></li>';
+}
 function sessionCardHTML(b){
   const k = markFor(b);
   const room = roomOf(b.room);
   // a room that has been retired cannot be checked into, so no button says it can
   const open = !room.gone && checkInOpen(b) && canCheckIn(b);
-  return '<div class="sess ' + (open ? 'flat' : MARKS[k].tone) + '">' +
-    '<span class="sbody"><span class="skind">' + esc(b.dept) + '</span>' +
-    '<b>' + esc(room.name) + (b.repeat ? ' · every week' : '') + '</b>' +
-    '<span class="swhere">' + (room.gone ? 'This room has been taken out of the portal'
-      : room.seats + ' seats') + '</span>' +
-    '<span class="stime">' + hhmm(b.from) + ' – ' + hhmm(b.to) +
-      (b.checkInAt != null ? ' · in at ' + hhmm(b.checkInAt) : '') + '</span></span>' +
+  const over = hasFinished(b);
+  const running = !over && b.from <= S.now && b.status === 'in-use';
+  const left = b.to - S.now;
+  return '<li class="sess ' + (open ? 'ready' : MARKS[k].tone) + (over ? ' dayover' : '') + '">' +
+    '<span class="stime"><b>' + hhmm(b.from) + '</b>' + hhmm(b.to) + '</span>' +
+    '<span class="sbody"><b>' + esc(room.name) + '</b>' +
+    '<span class="swhere">' + esc(b.dept) + (b.repeat ? ' · every week' : '') +
+      (room.gone ? '. This room has been taken out of the portal' : '') +
+      (b.checkInAt != null ? ' · in at ' + hhmm(b.checkInAt) : '') + '</span>' +
+    (running
+      ? '<span class="sleft"><i style="width:' +
+          Math.round((S.now - b.from) / (b.to - b.from) * 100) + '%"></i></span>' +
+        '<span class="swhere">' + esc(spanWords(left)) + ' left</span>' : '') +
+    '</span>' +
     /* it is either a mark or a check-in button, never both */
     (open
       ? '<span class="sact"><button class="btn" data-nav="scan">Check in</button></span>'
-      : '<span class="smark"><span class="sicon">' + drawMark(MARKS[k].icon) + '</span>' +
-        '<span class="slabel">' + MARKS[k].label + '</span></span>') +
+      : '<span class="smark">' + markPill(k) + '</span>') +
     /* a room nobody checked in to went back to free, so there is nothing left
        to invite anybody to — the mark says it, and no button argues with it */
     /* The lock is only worth saying when it has cost somebody something: before
@@ -1541,21 +1709,27 @@ function sessionCardHTML(b){
       if (unlockedFor(b)) return '<span class="sact"><button class="btn ghost sm" data-invite="' +
         b.id + '">Invite</button></span>';
       const st = checkInState(b);
-      if (st === 'early') return '<span class="sact"><span class="chip locked">opens ' +
-        hhmm(checkInOpensAt(b)) + '</span></span>';
-      if (st === 'over') return '<span class="sact"><span class="chip locked">closed</span></span>';
+      if (st === 'early') return '<span class="sact dim">opens ' + hhmm(checkInOpensAt(b)) + '</span>';
+      if (st === 'over') return '<span class="sact dim">closed</span>';
       return '';                       // checked in, or still waiting on the office
     })()) +
-    '</div>' +
-    (S.openInvite === b.id && unlockedFor(b) ? inviteBlockHTML(b) : '');
+    '</li>' +
+    (S.openInvite === b.id && unlockedFor(b) ? '<li class="sessmore">' + inviteBlockHTML(b) + '</li>' : '');
 }
 
+/* The day as it runs, with a line across it where the clock has got to. */
 function viewMyRegister(){
-  const list = mine().slice().sort((a, b) => a.from - b.from);
+  const list = mine().concat(calendarPrayer(TODAY_ISO, { kind:'person' })).sort((a, b) => a.from - b.from);
   const notice = checkInNotice();
+  const next = list.find(b => b.from > S.now && b.status !== 'released');
+  const nowAt = list.findIndex(b => b.from > S.now);
+  const here = '<li class="nowline"><b>' + hhmm(S.now) + '</b><span>now</span></li>';
   return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">' + esc(S.dayLabel) + '</span><h1>My day</h1>' +
-    '<p class="sub">Your bookings today.</p></div>' +
+    '<div class="band"><h1>My day</h1>' +
+    '<p class="sub">' + esc(S.dayLabel) + '. ' +
+      (next ? 'Next is ' + esc(roomName(next.room)) + ' at ' + hhmm(next.from) + ', in ' +
+              esc(spanWords(next.from - S.now)) + '.'
+            : list.length ? 'Nothing more to come.' : '') + '</p></div>' +
     (notice
       ? (notice.kind === 'open'
           ? '<div class="note good"><strong>' + esc(roomName(notice.b.room)) +
@@ -1565,7 +1739,8 @@ function viewMyRegister(){
             'Scan at the door and it is yours again, as long as nobody else has it.</div>')
       : '') +
     (list.length
-      ? '<div class="sesslist">' + list.map(sessionCardHTML).join('') + '</div>'
+      ? '<ol class="sesslist">' + list.map((b, i) =>
+          (i === nowAt ? here : '') + (b.prayer ? sessionPrayerHTML(b) : sessionCardHTML(b))).join('') + (nowAt < 0 ? here : '') + '</ol>'
       : '<div class="card plain stack"><p class="muted">Nothing booked today.' +
         (ROOMS.length ? '' : ' There are no rooms in the portal at the moment.') + '</p>' +
         (ROOMS.length
@@ -1585,7 +1760,7 @@ function viewMyRegister(){
  */
 function plansHTML(){
   const mineSeries = SERIES.filter(sr => isAdmin() || sr.by === S.user.name);
-  return '<div class="card stack"><span class="eyebrow">' + (isAdmin() ? 'Every plan in the building' : 'Your plans') + '</span>' +
+  return '<div class="card stack"><h2>' + (isAdmin() ? 'Every plan in the building' : 'Your plans') + '</h2>' +
       (mineSeries.length ? mineSeries.map(sr => {
         const occ = seriesOccurrences(sr);
         /* Named `where`, not `roomName`. `const roomName = roomName(...)` is
@@ -1609,7 +1784,7 @@ function plansHTML(){
             (o.missing ? 'not booked' : o.skipped ? 'skipped' : hhmm(sr.from) + '–' + hhmm(sr.to)) +
             '</span>' +
             (o.missing ? '' :
-            '<button class="linkbtn" style="font-size:.72rem;margin-top:4px" data-skipweek="' + sr.id + ':' + o.week + '">' +
+            '<button class="linkbtn" style="font-size:var(--t-note);margin-top:4px" data-skipweek="' + sr.id + ':' + o.week + '">' +
             (o.skipped ? 'put it back' : 'skip this week') + '</button>') +
             '</div>').join('') + '</div></div>';
       }).join('<hr style="border:0;border-top:1px solid var(--line-soft);margin:6px 0">')
@@ -1624,7 +1799,7 @@ function viewSchedule(){
   if (f.preview){
     const occ = f.preview;
     const clashes = occ.filter(o => o.clash).length;
-    preview = '<div class="card stack"><div class="serieshead"><span class="eyebrow">Preview</span>' +
+    preview = '<div class="card stack"><div class="serieshead"><h2>Preview</h2>' +
       '<span class="spacer"></span>' +
       (clashes ? '<span class="pill gone">' + clashes + ' week' + (clashes === 1 ? '' : 's') + ' clash</span>'
                : '<span class="pill roomfree">every week is free</span>') + '</div>' +
@@ -1643,14 +1818,13 @@ function viewSchedule(){
   }
 
   return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">Plan ahead</span><h1>Scheduled plan</h1>' +
+    '<div class="band"><h1>Scheduled plan</h1>' +
     '<p class="sub">A regular group, booked once for the term. <strong>Every</strong> week of it has ' +
     'to be free.</p></div>' +
 
-    '<div class="card stack"><span class="eyebrow">Set up a plan</span>' +
+    '<div class="card stack"><h2>Set up a plan</h2>' +
       '<div class="grid-form">' +
-        '<label class="field">Room<input id="p-room" list="roomlist" autocomplete="off" placeholder="Type or pick a room" value="' +
-          esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
+        '<label class="field">Room' + roomSelectHTML('p-room', f) + '</label>' +
         '<label class="field">Every<select id="p-weekday">' + WEEKDAYS.map(d =>
           '<option' + (d === f.weekday ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></label>' +
         '<label class="field">From' + timeOptionsHTML('p-from', f.from) + '</label>' +
@@ -1683,7 +1857,7 @@ function viewAsk(){
   let result = '';
   if (S.askResult === 'sent'){
     result = '<div class="note good"><strong>Sent.</strong> It is with the church office now, and shows as ' +
-      '<em>Processing</em> below. You will get an email either way.</div>';
+      '<em>Waiting for the office</em> below. You will get an email either way.</div>';
   } else if (S.askResult === 'nodetail'){
     result = '<div class="note bad"><strong>Tell them what it is for.</strong> The office is reading this, ' +
       'not a computer. A sentence or two is enough.</div>';
@@ -1696,7 +1870,7 @@ function viewAsk(){
   }
 
   return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">Members ask, the office answers</span><h1>Ask for a room</h1>' +
+    '<div class="band"><h1>Ask for a room</h1>' +
     '<p class="sub">You cannot book a room yourself, so this goes to the church office. Say what it is for ' +
     'in your own words. That is what they will read.</p></div>' + result +
 
@@ -1726,9 +1900,9 @@ function viewAsk(){
 
 /* ---------- a request, as the person who made it sees it ---------- */
 function requestListHTML(list, title){
-  if (!list.length) return '<div class="card plain stack"><span class="eyebrow">' + esc(title) + '</span>' +
+  if (!list.length) return '<div class="card plain stack"><h2>' + esc(title) + '</h2>' +
     '<p class="muted">Nothing asked for ' + (/today/i.test(title) ? 'today' : 'yet') + '.</p></div>';
-  return '<div class="card stack"><span class="eyebrow">' + esc(title) + '</span>' +
+  return '<div class="card stack"><h2>' + esc(title) + '</h2>' +
     '<div class="reqlist">' + list.map(q => {
       const r = REQ[q.status] || REQ.processing;
       return '<div class="reqrow ' + r.tone + '">' +
@@ -1755,7 +1929,7 @@ function inviteBlockHTML(b){
   const guests = b.guests || [];
   const words = inviteWords(b);
   const subject = 'You are invited: ' + roomName(b.room) + ', ' + hhmm(b.from) + '–' + hhmm(b.to);
-  return '<div class="card stack"><div class="row"><span class="eyebrow">Invite somebody</span>' +
+  return '<div class="card stack"><div class="row"><h2>Invite somebody</h2>' +
     '<span class="spacer"></span><span class="dim">' + guests.length + ' accepted</span></div>' +
     '<p class="muted">Anybody you send this to can see the booking and, once they accept, ' +
     '<strong>check the room in at the door</strong> like the holder of the meeting. Nobody else can, link or no link.</p>' +
@@ -1790,8 +1964,7 @@ function viewInvite(){
   const already = S.user && onBooking(b, S.user.name);
   const k = markFor(b);
   return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">You have been invited</span>' +
-    '<h1>' + esc(room.name) + '</h1>' +
+    '<div class="band"><h1>You are invited to ' + esc(room.name) + '</h1>' +
     '<p class="muted">' + esc(b.dept) + ' · ' + esc(b.when || S.dayLabel) + ', ' + hhmm(b.from) + '–' + hhmm(b.to) + '</p></div>' +
 
     '<div class="card stack"><div class="row">' +
@@ -1815,7 +1988,7 @@ function viewInvite(){
           : '<div class="row"><button class="btn" data-acceptinvite="' + b.id + '">Accept the invite</button>' +
             '<button class="btn ghost" data-nav="overview">No thanks</button></div>') +
     '</div>' +
-    (S.user && already ? '<div class="card plain stack"><span class="eyebrow">Right now</span>' +
+    (S.user && already ? '<div class="card plain stack"><h2>Right now</h2>' +
       '<div class="row">' + markPill(k) + '<span class="muted">' +
       (k === 'attended' || k === 'late' ? 'Somebody has already checked this room in.'
         : k === 'absent' ? 'Nobody checked in, so the room went back to free.'
@@ -1870,11 +2043,11 @@ function prayerWeekBarHTML(iso){
   const prev = shiftIso(days[0], -7), next = shiftIso(days[0], 7);
   const week = prayerTotals(prayerWeek(iso).reduce((all, d) => all.concat(d.items), []));
   return '<div class="card plain daypick">' +
-    '<button class="btn ghost sm" data-prayweek="' + prev + '">‹ ' + esc(shortDate(prev)) + '</button>' +
+    '<button class="btn ghost sm" data-prayweek="' + prev + '">' + arrow('left') + esc(shortDate(prev)) + '</button>' +
     '<span class="dpnow"><b>' + esc(span) + '</b>' +
       '<span>' + (thisWeek ? 'this week' : 'that week') + ' · ' +
       week.people + (week.people === 1 ? ' person' : ' people') + '</span></span>' +
-    '<button class="btn ghost sm" data-prayweek="' + next + '">' + esc(shortDate(next)) + ' ›</button>' +
+    '<button class="btn ghost sm" data-prayweek="' + next + '">' + esc(shortDate(next)) + arrow('right') + '</button>' +
     '<span class="spacer"></span>' +
     (thisWeek ? '' : '<button class="btn ghost sm" data-prayweek="' + TODAY_ISO + '">This week</button>') +
   '</div>';
@@ -1884,7 +2057,7 @@ function prayerWeekBarHTML(iso){
    run on it yet. Better than an empty week that looks like nobody came. */
 function prayerNotOnHTML(){
   return '<div class="stack">' +
-    '<div class="band"><span class="eyebrow">Prayer</span><h1>Not switched on yet</h1>' +
+    '<div class="band"><h1>Not switched on yet</h1>' +
     '<p class="sub">The Hub is working; this one part of it is not set up.</p></div>' +
     '<div class="note warn"><strong>The prayer part of the database is not up to date.</strong> ' +
     'Somebody needs to run the newest files in <code>supabase/migrations/</code> in Supabase. ' +
@@ -1933,10 +2106,10 @@ function prayDatePickerHTML(selected){
   return '<div class="picker">' +
     '<div class="pickhead">' +
       '<button class="btn ghost sm" data-praymonth="' + prev + '"' +
-        (isoOf(new Date(y, m, 0)) < TODAY_ISO ? ' disabled' : '') + '>&lsaquo;</button>' +
+        (isoOf(new Date(y, m, 0)) < TODAY_ISO ? ' disabled' : '') + ' aria-label="The month before">' + arrow('left') + '</button>' +
       '<b>' + MONTHS[m] + ' ' + y + '</b>' +
       '<button class="btn ghost sm" data-praymonth="' + next + '"' +
-        (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + '>&rsaquo;</button>' +
+        (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + ' aria-label="The month after">' + arrow('right') + '</button>' +
       '<span class="spacer"></span>' +
       '<button class="btn ghost sm" data-praydate="' + TODAY_ISO + '">Today</button>' +
     '</div>' +
@@ -2044,10 +2217,10 @@ function bookDatePickerHTML(selected){
   return '<div class="picker">' +
     '<div class="pickhead">' +
       '<button type="button" class="btn ghost sm" data-bookmonth="' + prev + '"' +
-        (isoOf(new Date(y, m, 0)) < TODAY_ISO ? ' disabled' : '') + '>&lsaquo;</button>' +
+        (isoOf(new Date(y, m, 0)) < TODAY_ISO ? ' disabled' : '') + ' aria-label="The month before">' + arrow('left') + '</button>' +
       '<b>' + MONTHS[m] + ' ' + y + '</b>' +
       '<button type="button" class="btn ghost sm" data-bookmonth="' + next + '"' +
-        (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + '>&rsaquo;</button>' +
+        (isoOf(new Date(y, m + 1, 1)) > latest ? ' disabled' : '') + ' aria-label="The month after">' + arrow('right') + '</button>' +
       '<span class="spacer"></span>' +
       '<button type="button" class="btn ghost sm" data-bookdate="' + TODAY_ISO + '">Today</button>' +
     '</div>' +
@@ -2131,6 +2304,7 @@ function viewPray(){
   const f = S.pray;
   const from = toMin(f.from), to = toMin(f.to);
   const load = prayerRoomLoad(f.room, f.day, from, Math.max(to, from + 1));
+  const instead = roomsToPrayIn(f.day, from, to);
   const mineAhead = myPrayer()
     .filter(s => s.on >= TODAY_ISO && s.status !== 'cancelled')
     .sort((a, b) => (a.on === b.on ? a.from - b.from : a.on < b.on ? -1 : 1));
@@ -2167,17 +2341,18 @@ function viewPray(){
       (S.prayPick ? '<div class="pickwrap">' + prayDatePickerHTML(f.day) + '</div>' : '') +
       /* What that day is like, said once they have chosen it. Green says
          nothing — a screen that comments on everything is a screen nobody
-         reads. */
-      (!S.prayPick && prayDayNote(load)
+         reads. A room nobody can have is said once, under the room, which is
+         the thing to change. */
+      (!S.prayPick && prayDayNote(load) && roomTakesPrayer(load)
         ? '<p class="daynote ' + roomSpaceTone(load) + '">' +
           esc(prayDayNote(load)) + '</p>' : '') +
 
       '<div class="prayrow2">' +
-        '<div class="prayfield"><span class="plabel">From</span>' +
+        '<div class="prayfield"><label class="plabel" for="pr-from">From</label>' +
           /* Not so late in the evening that no legal finish is left: a start
              of 23:45 has nowhere to finish before midnight. */
           timeOptionsHTML('pr-from', f.from, { high: 24 * 60 - 30 }) + '</div>' +
-        '<div class="prayfield"><span class="plabel">Until</span>' +
+        '<div class="prayfield"><label class="plabel" for="pr-to">Until</label>' +
           /* Only finishes that make a booking the office would accept: a
              quarter of an hour at the least, and no longer than the office
              allows. Ruth: the slots have to be managed. */
@@ -2190,10 +2365,12 @@ function viewPray(){
           lengthNote(f.from, f.to) +
           (S.prayMaxMin < 24 * 60
             ? '<span class="dim">Up to ' + esc(spanWords(S.prayMaxMin)) +
-              ' at a time. Ask the office for longer.</span>' : '') + '</div>' +
+              ' at a time. Ask the office for longer.' + officeWaysHTML() + '</span>' : '') + '</div>' +
       '</div>' +
 
-      '<div class="prayfield"><span class="plabel">Which room</span>' +
+      '<div class="prayfield">' + (ROOMS.length
+          ? '<label class="plabel" for="pr-room">Which room</label>'
+          : '<span class="plabel">Which room</span>') +
         /* Ruth, 22 December, at an empty box under Which room: "if theres no
            room say theres no room so the user knows". A sign-up has to name a
            room \u2014 the office counts the spaces \u2014 so with none there is nothing
@@ -2217,6 +2394,12 @@ function viewPray(){
         }).join('') + '</select>') +
         (load ? '<span class="pspace ' + roomSpaceTone(load) + '">' +
           esc(roomSpaceWords(load)) + '</span>' : '') +
+        /* Saying no is half an answer. The other half is which rooms say yes. */
+        (load && !roomTakesPrayer(load) && instead.length
+          ? '<div class="row prayfree"><span class="dim">Free then</span>' +
+            instead.map(l => '<button type="button" class="btn ghost sm" data-prayroom="' +
+              esc(l.room.id) + '">' + esc(l.room.name) + '</button>').join('') + '</div>'
+          : '') +
         /* Ruth, 11 December: the picture of the room somebody picks belongs on
            this page. Choosing a room is choosing a space, and a name and a
            number do not say whether it has windows. */
@@ -2251,7 +2434,7 @@ function viewPray(){
     '</div>' +
 
     (mineAhead.length
-      ? '<div class="card stack"><span class="eyebrow">Your prayer times</span>' +
+      ? '<div class="card stack"><h2>Your prayer times</h2>' +
         '<div class="reqlist">' + mineAhead.map(s => {
           const tone = s.status === 'coming' ? 'free' : s.status === 'declined' ? 'gone' : 'held';
           const word = s.status === 'coming' ? 'Confirmed'
@@ -2329,17 +2512,16 @@ function viewPrayer(){
         (s.roomInUse ? ' \u00b7 <b class="hot">room in use</b>' : '') + '</span></span>' +
       '<span class="pact">' +
         '<span class="pill ' + pill + '">' + word + '</span>' +
-        '<button class="btn faint sm" data-prayopen="' + s.id + '" aria-expanded="' +
-          (open ? 'true' : 'false') + '" title="' + (open ? 'Hide the details' : 'See the details') +
-          '">' + (open ? '\u2303' : '\u2304') + '</button>' +
+        '<button class="rchev" data-prayopen="' + s.id + '" aria-expanded="' +
+          (open ? 'true' : 'false') + '" aria-label="' + (open ? 'Hide the details' : 'See the details') +
+          '">' + arrow('down') + '</button>' +
       '</span>' +
       (open ? prayerDetailHTML(s) : '') +
     '</div>';
   };
 
   return '<div class="stack">' +
-    '<div class="dashhead"><div class="band"><span class="eyebrow">' + esc(longDate(TODAY_ISO)) +
-    ' \u00b7 ' + hhmm(S.now) + '</span><h1>Prayer</h1>' +
+    '<div class="dashhead"><div class="band"><h1>Prayer</h1>' +
     '<p class="sub">Who has asked to come in and pray, so the building is open and somebody ' +
     'is here.</p></div>' +
     '<span class="spacer"></span>' +
@@ -2347,25 +2529,19 @@ function viewPrayer(){
 
     /* the numbers, up top */
     '<div class="stats">' +
-      '<div class="stat"><b>' + week.people + '</b><span>people ' +
-        (thisWeek ? 'this week' : 'that week') + '</span>' +
-        '<em>' + week.times + ' time' + (week.times === 1 ? '' : 's') + ' confirmed</em></div>' +
-      '<div class="stat"><b>' + today.people + '</b><span>coming today</span>' +
-        '<em>' + today.times + ' time' + (today.times === 1 ? '' : 's') + '</em></div>' +
-      '<div class="stat"><b>' + week.hours + '</b><span>hours of prayer</span>' +
-        '<em>' + (thisWeek ? 'this week' : 'that week') + '</em></div>' +
-      '<div class="stat"><b>' + ahead.people + '</b><span>still to come</span>' +
-        '<em>today onwards</em></div>' +
-      (PRAYER_EVER
-        ? '<div class="stat"><b>' + PRAYER_EVER.people + '</b><span>people in all</span>' +
-          '<em>' + PRAYER_EVER.signups + ' bookings, ever</em></div>'
-        : '') +
+      '<p class="stat"><b>' + today.people + '</b> coming today, at ' + today.times +
+        (today.times === 1 ? ' time' : ' different times') + '</p>' +
+      '<p class="stat"><b>' + week.people + '</b> ' + (thisWeek ? 'this week' : 'that week') + ', and ' +
+        week.hours + ' hours of prayer</p>' +
+      '<p class="dim">' + ahead.people + ' still to come, today included.' +
+        (PRAYER_EVER ? ' ' + PRAYER_EVER.people + ' have signed up in all, over ' +
+          PRAYER_EVER.signups + ' bookings.' : '') + '</p>' +
     '</div>' +
 
     /* the room has been booked out from under somebody */
     (clashing.length
       ? '<div class="card stack hotcard"><div class="row">' +
-        '<span class="eyebrow">The diary has taken these rooms</span>' +
+        '<h2>The diary has taken these rooms</h2>' +
         '<span class="spacer"></span><span class="dim">' + clashing.length +
         ' to sort out</span></div>' +
         '<p class="muted">A meeting has been booked in the same room at the same time. ' +
@@ -2384,7 +2560,8 @@ function viewPrayer(){
               (m ? esc('meeting ' + hhmm(m.from) + '\u2013' + endText(m) +
                        (m.dept ? ', ' + m.dept : ''))
                  : 'room booked') + '</span>' +
-              '<button class="btn faint sm" data-prayopen="' + s.id + '">\u2304</button>' +
+              '<button class="rchev" data-prayopen="' + s.id + '" aria-expanded="' +
+                (S.prayOpen === s.id ? 'true' : 'false') + '" aria-label="See the details">' + arrow('down') + '</button>' +
             '</span>' +
             (S.prayOpen === s.id ? prayerDetailHTML(s) : '') +
           '</div>';
@@ -2393,7 +2570,7 @@ function viewPrayer(){
 
     /* what needs an answer, before anything else on the screen */
     (waiting.length
-      ? '<div class="card stack"><div class="row"><span class="eyebrow">Waiting for you</span>' +
+      ? '<div class="card stack"><div class="row"><h2>Waiting for you</h2>' +
         '<span class="spacer"></span><span class="dim">they have been emailed that it is not ' +
         'confirmed yet</span></div>' +
         '<div class="praylist">' + waiting.map(s =>
@@ -2475,7 +2652,7 @@ function prayerRoomsHTML(iso){
   const busy = rows.filter(x => x.worst && x.worst.load.taken > 0);
   if (!busy.length) return '';
 
-  return '<div class="card stack"><span class="eyebrow">How full the rooms get</span>' +
+  return '<div class="card stack"><h2>How full the rooms get</h2>' +
     '<div class="roomload">' + busy.map(x => {
       const l = x.worst.load;
       const pct = Math.min(100, Math.round((l.taken / l.spaces) * 100));
@@ -2485,7 +2662,7 @@ function prayerRoomsHTML(iso){
         '<span>' + esc(shortDate(x.worst.day)) + ' \u00b7 ' + hhmm(x.worst.at) + '</span></span>' +
         '<span class="rlbar"><i style="width:' + pct + '%"></i></span>' +
         '<span class="rlnum tnum">' + l.taken + ' / ' + l.spaces + '</span>' +
-        '<span class="rlsay">' + esc(roomSpaceWords(l)) + '</span>' +
+        '<span class="rlsay">' + esc(roomSpaceWords(l, true)) + '</span>' +
       '</div>';
     }).join('') + '</div>' +
     '<p class="dim">Counted at the busiest moment of the week for each room, and everybody ' +
@@ -2515,14 +2692,14 @@ function prayerDetailHTML(s){
       (s.ruledBy ? ', ' + esc(s.ruledBy) : '') + '</p>' : '') +
     (s.note ? '<p class="dim">Office note: \u201C' + esc(s.note) + '\u201D' +
       (s.notedBy ? ', ' + esc(s.notedBy) : '') + '</p>' : '') +
-    '<label class="field">A note from the office' +
+    '<label class="field">Office note<span class="dim">Only the office sees this.</span>' +
       '<textarea id="pr-note-' + s.id + '" rows="2" maxlength="600" placeholder="What you did ' +
       'about it: rang them, opened the hall, put the heating on.">' + esc(s.note || '') +
       '</textarea></label>' +
     '<div class="row">' +
       '<button class="btn sm" data-praynote="' + s.id + '">Save the note</button>' +
       (s.status === 'coming'
-        ? '<button class="btn ghost sm" data-unpray="' + s.id + '">Cancel their booking</button>'
+        ? '<button class="btn ghost sm" data-unpray="' + s.id + '">Cancel their time</button>'
         : '<span class="dim">' +
           (s.status === 'waiting' ? 'Still waiting for an answer.'
            : s.status === 'declined' ? 'You said no to this one.'

@@ -83,7 +83,22 @@ const API = (function () {
   }
 
   
+  /* What is on its way. `watch.sending` runs when something is being saved, and
+     `watch.quiet` once that and the reading that follows it have all come back,
+     so a screen can say so without every button having to. */
+  const watch = { sending() {}, quiet() {} };
+  let onTheWay = 0;
   async function call(method, path, body) {
+    onTheWay++;
+    if (method !== 'GET') watch.sending();
+    try { return await ask(method, path, body); }
+    finally {
+      onTheWay--;
+      setTimeout(() => { if (!onTheWay) watch.quiet(); }, 0);
+    }
+  }
+
+  async function ask(method, path, body) {
     const token = pass();
     let res;
     try {
@@ -121,6 +136,7 @@ const API = (function () {
     forgetKnown,
     signedIn: () => Boolean(pass()),
     call,
+    watch,
 
     get:   (p)    => call('GET', p),
     post:  (p, b) => call('POST', p, b || {}),
