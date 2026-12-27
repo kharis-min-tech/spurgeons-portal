@@ -59,12 +59,18 @@ const S = {
   logRoom: ''              // one room, or every room
 };
 const PAGE = 40;
+/* Times here are minutes since midnight. */
+const HOUR = 60, DAY_END = 24 * HOUR;
+const LANE_OPENS = 8 * HOUR, LANE_CLOSES = 22 * HOUR;  // what a day line shows when nothing is outside it
+const ROUND_TO = 15;           // a gap that starts now is offered from the next quarter
+const SHORTEST_GAP = 30;       // nobody asks for a room for less
+const USUAL_LENGTH = HOUR;     // how long an ask is until somebody says
 
 /* When a meeting actually finishes, counted from midnight on the day it
    started. 23:00 to 01:00 is 1380 to 1500, not 1380 to 60. Every sum about
    how long a room is held has to use this rather than the raw finish, or a
    watchnight service looks like a booking that ended before it began. */
-const endOf = b => (b ? b.to + (b.endsNextDay ? 1440 : 0) : 0);
+const endOf = b => (b ? b.to + (b.endsNextDay ? DAY_END : 0) : 0);
 
 /* Filter a list of bookings the way the register bar asks for. */
 function filterBookings(list, f){
@@ -679,7 +685,7 @@ function busiestTimes(){
    count is brought back into the day before it is written down. Nobody says
    twenty-five o'clock. */
 function hhmm(m){
-  const t = ((Math.round(m) % 1440) + 1440) % 1440;
+  const t = ((Math.round(m) % DAY_END) + DAY_END) % DAY_END;
   return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
 }
 /* A finish past midnight, written the way somebody would say it. */
@@ -694,7 +700,7 @@ const endText = b => hhmm(b.to) + (b.endsNextDay ? ' next morning' : '');
  * Noon and midnight get their names. '12 pm' is the one time of day people
  * reliably read as the wrong one. */
 function amPm(mins){
-  const m = ((mins % 1440) + 1440) % 1440;
+  const m = ((mins % DAY_END) + DAY_END) % DAY_END;
   if (m === 0) return 'midnight';
   if (m === 720) return 'noon';
   const h24 = Math.floor(m / 60), min = m % 60;
@@ -838,7 +844,7 @@ const askedFor = (roomId, from, to, ignoreId, iso) =>
 
 /* Whoever has that room then, booked or still asking, or null.
  *
- * `to` may run past midnight (more than 1440). A meeting from the evening
+ * `to` may run past midnight (more than DAY_END). A meeting from the evening
  * before that is still going in the morning counts, and so does one early
  * the next morning when this one runs into it. */
 function holdsRoom(roomId, iso, from, to){
@@ -847,7 +853,7 @@ function holdsRoom(roomId, iso, from, to){
   return on(iso, from, to) ||
     allKnownBookings().find(b => b.room === roomId && b.endsNextDay && b.to > from &&
       bookingIso(b) === eve && ['booked', 'in-use', 'pending'].includes(b.status)) ||
-    (to > 1440 ? on(shiftIso(iso, 1), 0, to - 1440) : null) || null;
+    (to > DAY_END ? on(shiftIso(iso, 1), 0, to - DAY_END) : null) || null;
 }
 
 /* What the booking form can say about its room before anybody presses the
@@ -864,7 +870,7 @@ function roomAnswer(f){
   if (!room || from == null || end == null || from === end || hourHasGone(f)) return null;
   if (f.repeat && end < from)
     return { tone:'warn', words:'A scheduled booking has to finish before midnight.', rooms:[], next:null };
-  const to = end > from ? end : end + 1440;
+  const to = end > from ? end : end + DAY_END;
   const iso = bookDay(f);
   const days = Array.from({ length: f.repeat ? (f.weeks || 4) : 1 }, (_, i) => shiftIso(iso, i * 7));
   if (!days.every(knowTheDiaryOn))
@@ -1063,7 +1069,7 @@ function upcomingForMe(){
 const inTheWay = b => b.status === 'booked' || b.status === 'in-use' || b.status === 'pending';
 function laneBlocks(roomId, iso){
   const today = bookingsOn(iso).filter(b => b.room === roomId && inTheWay(b))
-    .map(b => ({ id:b.id, from:b.from, to:Math.min(endOf(b), 1440), b }));
+    .map(b => ({ id:b.id, from:b.from, to:Math.min(endOf(b), DAY_END), b }));
   /* and one from the evening before that is still going past midnight */
   const eve = bookingsOn(shiftIso(iso, -1))
     .filter(b => b.room === roomId && inTheWay(b) && b.endsNextDay)
@@ -1073,20 +1079,20 @@ function laneBlocks(roomId, iso){
 /* The hours on show: eight till ten, and wider when something is. Every lane
    on a screen shares one span, or the blocks would not line up. */
 function laneSpan(iso, extra){
-  let a = 8 * 60, z = 22 * 60;
+  let a = LANE_OPENS, z = LANE_CLOSES;
   ROOMS.reduce((all, r) => all.concat(laneBlocks(r.id, iso)), []).concat(extra || [])
     .forEach(b => { a = Math.min(a, b.from); z = Math.max(z, b.to); });
-  return [Math.max(0, Math.floor(a / 60) * 60), Math.min(1440, Math.ceil(z / 60) * 60)];
+  return [Math.max(0, Math.floor(a / HOUR) * HOUR), Math.min(DAY_END, Math.ceil(z / HOUR) * HOUR)];
 }
 /* The parts of the day nobody has, from now on if it is today. */
 function laneGaps(roomId, iso, span){
-  let at = iso === TODAY_ISO ? Math.max(span[0], Math.ceil(S.now / 15) * 15) : span[0];
+  let at = iso === TODAY_ISO ? Math.max(span[0], Math.ceil(S.now / ROUND_TO) * ROUND_TO) : span[0];
   const out = [];
   laneBlocks(roomId, iso).forEach(b => {
-    if (b.from - at >= 30) out.push({ from:at, to:b.from });
+    if (b.from - at >= SHORTEST_GAP) out.push({ from:at, to:b.from });
     at = Math.max(at, b.to);
   });
-  if (span[1] - at >= 30) out.push({ from:at, to:span[1] });
+  if (span[1] - at >= SHORTEST_GAP) out.push({ from:at, to:span[1] });
   return out;
 }
 
@@ -1250,7 +1256,7 @@ function quickStartFor(iso){
  * the church's evening. Today opens on the next half hour there is. A today
  * with nothing left on it returns null, and the form starts tomorrow
  * instead of starting in the past. */
-const LAST_TIME = 24 * 60 - 15;
+const LAST_TIME = DAY_END - ROUND_TO;
 function openingTimes(iso){
   if (iso !== TODAY_ISO) return { from: '19:00', to: '21:00' };
   const from = Math.ceil((S.now + 10) / 30) * 30;

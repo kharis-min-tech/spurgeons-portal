@@ -77,6 +77,8 @@ function tick(){
 }
 
 /* ---------- toast ---------- */
+/* A message stays long enough to be read: longer ones for longer. */
+const TOAST_LEAST_MS = 4600, TOAST_START_MS = 2000, TOAST_LETTER_MS = 65;
 let toastTimer;
 function toast(msg, kind){
   document.querySelectorAll('.toast').forEach(t => t.remove());
@@ -89,7 +91,7 @@ function toast(msg, kind){
   clearTimeout(toastTimer);
   /* Long enough to read what it says, and gone at a press if it is in the way. */
   el.addEventListener('click', () => el.remove());
-  toastTimer = setTimeout(() => el.remove(), Math.max(4600, 2000 + String(msg).length * 65));
+  toastTimer = setTimeout(() => el.remove(), Math.max(TOAST_LEAST_MS, TOAST_START_MS + String(msg).length * TOAST_LETTER_MS));
 }
 
 /* ---------- grace period ---------- */
@@ -791,7 +793,7 @@ async function tryBook(){
   /* Said here so the answer is instant. It used to be asked only about today
      — `on === TODAY_ISO` — which meant two groups could fill in the same hour
      next Saturday and neither was told anything until long afterwards. */
-  const c = holdsRoom(room.id, on, from, overnight ? to + 1440 : to);
+  const c = holdsRoom(room.id, on, from, overnight ? to + DAY_END : to);
   if (c){
     /* The form has been saying so under the times, with what is free instead.
        A clash is refused, never flagged, so this takes them to it. */
@@ -1840,7 +1842,7 @@ function laneMinute(el, x){
   const from = +el.dataset.from, to = +el.dataset.to, box = el.getBoundingClientRect();
   if (!x || !box.width) return from;
   const at = from + (x - box.left) / box.width * (to - from);
-  return Math.min(Math.max(Math.floor(at / 30) * 30, from), to - 30);
+  return Math.min(Math.max(Math.floor(at / TIME_STEP) * TIME_STEP, from), to - SHORTEST_GAP);
 }
 function askFromLane(el, e){
   const [room, iso] = el.dataset.lanebook.split('|');
@@ -1854,9 +1856,9 @@ function askFromLane(el, e){
     : laneMinute(el, e && e.detail ? e.clientX : 0);
   /* On the form the length they chose is kept. From the rooms it is an hour. */
   const was = toMin(S.form.to) - toMin(S.form.from);
-  const long = onForm && was > 0 ? was : 60;
+  const long = onForm && was > 0 ? was : USUAL_LENGTH;
   S.form = Object.assign({}, S.form, { room:r.id, typedRoom:r.name, day:iso, overnight:false,
-    from: hhmm(from), to: hhmm(Math.min(from + long, +el.dataset.to, 23 * 60 + 45)) });
+    from: hhmm(from), to: hhmm(Math.min(from + long, +el.dataset.to, LAST_TIME)) });
   S.timesSet.f = true;
   S.bookResult = null; S.askResult = null;
   if (onForm){ render(); $('f-avail').focus({ preventScroll:true }); return; }
@@ -2166,7 +2168,7 @@ document.addEventListener('click', e => {
        think about. An hour, from the first hour of that day that has not
        already gone. */
     const from = quickStartFor(d.quickopen);
-    S.quick = { room: (ROOMS[0] || {}).id || '', from: hhmm(from), to: hhmm(Math.min(from + 60, 23 * 60 + 45)),
+    S.quick = { room: (ROOMS[0] || {}).id || '', from: hhmm(from), to: hhmm(Math.min(from + USUAL_LENGTH, LAST_TIME)),
                 dept: '', holder: '', said: '' };
     render(); return;
   }
@@ -2585,15 +2587,16 @@ function inTheMiddleOfSomething(){
   return Array.prototype.some.call(document.querySelectorAll('#view input, #view textarea, #view select'),
     x => x === document.activeElement || (x.defaultValue !== undefined && x.type !== 'checkbox' && x.value !== x.defaultValue));
 }
+const MINUTE_MS = 60 * 1000;
 let askedAt = Date.now(), minuteSeen = null;
 function minuteTurned(){
   if (!S.user || !S.nowAt) return;
-  const now = S.nowBase + Math.floor((Date.now() - S.nowAt) / 60000);
+  const now = S.nowBase + Math.floor((Date.now() - S.nowAt) / MINUTE_MS);
   const foyer = !$('screen-foyer').hidden;
   const board = foyer || (!$('screen-app').hidden && LIVE_PAGES.includes(S.page));
   if (now === minuteSeen || now === S.now) return;
   minuteSeen = now;                        // once a minute, whatever comes back
-  if (now < 1440) S.now = now;
+  if (now < DAY_END) S.now = now;
   $('daychip').textContent = S.dayLabel + ' · ' + hhmm(S.now);
   if (document.hidden || !board || (!foyer && inTheMiddleOfSomething())) return;
   askedAt = Date.now();
@@ -2607,7 +2610,7 @@ function minuteTurned(){
 }
 /* Back on the tab after a while: say what is true now, not in a minute. */
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Date.now() - askedAt > 60000){ minuteSeen = null; S.now = -1; minuteTurned(); }
+  if (!document.hidden && Date.now() - askedAt > MINUTE_MS){ minuteSeen = null; S.now = -1; minuteTurned(); }
 });
 
 /* ---------- tickers ---------- */

@@ -61,7 +61,14 @@ try {
 const run = src => vm.runInContext(src, ctx);
 
 
-const CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+/* The stylesheet says each colour, size and speed once, at the top. The checks
+   below care what is drawn, so the shared names are read as their values here. */
+const RAW_CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+const SHARED = {};
+(RAW_CSS.match(/--[a-z-]+:[^;]+;/g) || []).forEach(d => { const [k, v] = d.slice(0, -1).split(/:(.+)/); SHARED[k] = v; });
+const CSS = RAW_CSS
+  .replace(/rgb\(var\((--[a-z]+-rgb)\) \/ ([\d.]+)\)/g, (_, k, a) => 'rgba(' + SHARED[k].split(' ').join(',') + ',' + a + ')')
+  .replace(/var\((--(?:tap|flat|wall|taken|ask|quick|settle|slow)[a-z-]*)\)/g, (_, k) => SHARED[k]);
 const TYPE = Array.from(fs.readFileSync(path.join(__dirname, 'assets', 'app.css'), 'utf8')
   .matchAll(/--t-([a-z]+):([\d.]+)rem/g)).map(m => ({ name: m[1], rem: +m[2] }));
 const remOf = name => (TYPE.find(t => t.name === name) || { rem: 0 }).rem;
@@ -3601,6 +3608,21 @@ ok('the typeface is ours to serve, so nothing is fetched from anywhere else',
    fs.existsSync(path.join(dir, 'fonts', 'LICENSE.txt')));
 ok('and it reaches the built copy', fs.existsSync(path.join(__dirname, 'dist', 'assets', 'fonts', 'jakarta-latin.woff2')) ||
    !fs.existsSync(path.join(__dirname, 'dist')));
+
+section('Each thing is said once');
+ok('the typeface is named in one place, and is the one kharis.org uses',
+   (RAW_CSS.match(/'Plus Jakarta Sans',/g) || []).length === 1 &&
+   /--display:var\(--font\); --body:var\(--font\);/.test(RAW_CSS));
+ok('a colour and its numbers are the same colour',
+   ['brand','free','held','gone','dim'].every(k => {
+     const n = parseInt(SHARED['--' + k].slice(1), 16);
+     return SHARED['--' + k + '-rgb'] === [n >> 16, n >> 8 & 255, n & 255].join(' ');
+   }));
+ok('no meaning is written out as numbers further down',
+   !/rgba\((?:61, ?58, ?223|15, ?138, ?79|212, ?146, ?10|204, ?41, ?54)/.test(RAW_CSS));
+ok('the thumb size is said once', (RAW_CSS.match(/\b44px\b/g) || []).length === 1 && SHARED['--tap'] === '44px');
+ok('and so is the end of the day', !/\b1440\b/.test(['data.js','views.js','app.js']
+   .map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('')));
 
 /* ------------------------------------------------------- and the API's own */
 

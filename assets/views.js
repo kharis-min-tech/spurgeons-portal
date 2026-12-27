@@ -95,7 +95,7 @@ function laneHTML(r, iso, span, o){
 function askLaneHTML(q, skip){
   const iso = bookingIso(q), r = roomById(q.room);
   if (!r || !iso || !knowTheDiaryOn(iso)) return '';
-  const pick = { from:q.from, to:Math.min(endOf(q), 1440), say:'This one',
+  const pick = { from:q.from, to:Math.min(endOf(q), DAY_END), say:'This one',
                  bad: laneBlocks(r.id, iso).some(b => b.id !== skip && b.b.status !== 'pending' &&
                                                      b.from < q.to && b.to > q.from) };
   const span = laneSpan(iso, [pick]);
@@ -108,7 +108,7 @@ function bookLaneHTML(f){
   const r = f.typedRoom != null ? resolveRoom(f.typedRoom) : roomById(f.room);
   const iso = bookDay(f), from = toMin(f.from), end = toMin(f.to);
   if (!r || from == null || end == null || !knowTheDiaryOn(iso)) return '';
-  const to = end > from ? end : 1440;
+  const to = end > from ? end : DAY_END;
   const done = S.bookResult && S.bookResult.ok;
   const pick = done || hourHasGone(f) ? null
     : { from, to, say:'Yours', bad: !!holdsRoom(r.id, iso, from, to) };
@@ -211,7 +211,7 @@ function dayViewHTML(roomId){
     '<button class="btn" data-nav="rooms">Back to the rooms</button></div>';
   const r = roomById(roomId);
   const day = live().filter(b => b.room === roomId).sort((a,b) => a.from - b.from);
-  const slots = []; let cursor = 480; const END = 1320;
+  const slots = []; let cursor = LANE_OPENS; const END = LANE_CLOSES;
   day.forEach(b => {
     if (b.from > cursor) slots.push({ from:cursor, to:b.from, free:true });
     slots.push({ from:b.from, to:b.to, free:false, b });
