@@ -38,9 +38,9 @@ img{max-width:100%}
 /* For words a screen reader needs and the screen does not. */
 .vh{position:absolute!important; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 /* The first stop for a keyboard: straight past the menu to the page. */
-.skip{position:absolute; left:12px; top:-60px; z-index:100; background:linear-gradient(90deg,var(--wash),var(--wash-far)); color:var(--text);
+.skiplink{position:absolute; left:12px; top:-60px; z-index:100; background:linear-gradient(90deg,var(--wash),var(--wash-far)); color:var(--text);
   padding:10px 14px; border-radius:var(--r); font-weight:600; text-decoration:none}
-.skip:focus{top:12px}
+.skiplink:focus{top:12px}
 h1,h2,h3{font-family:var(--display); font-weight:600; text-wrap:balance; margin:0; letter-spacing:-.01em;
   line-height:1.25}
 h1{font-size:1.32rem} h2{font-size:1.05rem} h3{font-size:.95rem}
@@ -681,7 +681,8 @@ main{min-width:0}
 .occ .wk{font-family:var(--mono); font-size:.72rem; letter-spacing:0; color:var(--dim)}
 .occ.ok{border-color:rgba(15,138,79,.4)} .occ.ok b{color:var(--free-ink)}
 .occ.clash{border-color:rgba(204,41,54,.45); background:rgba(204,41,54,.08)} .occ.clash b{color:var(--gone-ink)}
-.occ.skip{border-style:dashed; opacity:.6}
+.occ.skip{border-style:dashed}
+.occ.skip,.occ.skip b,.occ.skip .wk{color:var(--dim); font-weight:500}
 .serieshead{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
 
 /* ================= email ================================================== */
@@ -750,6 +751,22 @@ main{min-width:0}
 .timesaid.end{text-align:right}
 .grid-form{--timegap:10px}
 .prayrow2{--timegap:14px}
+/* The booking form reads as two questions: where and when, then what for. The
+   two times always sit side by side, which is what lengthsaid counts on. */
+.grid-form.bookgrid{grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:14px}
+.bookgrid > .avail,.bookgrid > .note,.bookgrid > .dim{grid-column:1/-1}
+.bookgrid > .avail ~ .field{grid-column:span 2}
+@media (max-width:1000px){ .grid-form.bookgrid{grid-template-columns:1fr 1fr} .bookgrid > .avail ~ .field{grid-column:auto} }
+@media (max-width:700px){
+  .bookgrid > .field:first-child,.bookgrid > .dayfield,.bookgrid > .avail ~ .field{grid-column:1/-1}
+  .grid-form.bookgrid .lengthsaid{margin-left:calc(-100% - var(--timegap, 10px)); width:calc(200% + var(--timegap, 10px))}
+}
+.avail{display:flex; flex-direction:column; gap:8px}
+.avail:empty{display:none}
+.avail:focus{outline:none}
+.avail .row{gap:8px}
+input[aria-invalid="true"]{border-color:var(--gone)}
+.fieldmiss{color:var(--gone-ink); font-size:.8rem; font-weight:500}
 .lengthsaid{display:block; margin-top:3px; text-align:center;
   margin-left:calc(-100% - var(--timegap, 10px)); width:calc(200% + var(--timegap, 10px))}
 

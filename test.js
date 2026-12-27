@@ -1144,10 +1144,70 @@ ok('an ask is found as an ask, not as a booking',
    run('!!askedFor("r4", 700, 760, null, TODAY_ISO)') &&
    run('!clashFor("r4", 700, 760, null, TODAY_ISO)'));
 ok('the book form asks about both',
-   /clashFor\(room\.id, from, to, null, on\)/.test(APP_SRC) &&
-   /askedFor\(room\.id, from, to, null, on\)/.test(APP_SRC));
+   run('holdsRoom("hb", "' + day(3) + '", 1100, 1200).status') === 'booked' &&
+   run('holdsRoom("r4", TODAY_ISO, 700, 760).status') === 'pending' &&
+   /holdsRoom\(room\.id, on, from, overnight/.test(APP_SRC));
 ok('and points them at the waiting list',
    /waiting list/.test(APP_SRC));
+
+ok('the skip link has a name of its own',
+   /<a class="skiplink" href="#view">/.test(INDEX_HTML) && /closest\('a\.skiplink'\)/.test(APP_SRC) &&
+   !/(^|\n)\.skip\{/.test(CSS),
+   'called skip, it lifted the skipped weeks of a plan out of the page');
+
+section('The booking form answers before anybody presses the button');
+run('var __form = S.form, __res = S.bookResult; S.bookResult = null');
+const answer = (o) => JSON.parse(run('JSON.stringify(roomAnswer(Object.assign({}, __form, ' +
+  '{ repeat:false, typedRoom:null }, ' + JSON.stringify(o) + ')))'));
+const D3 = day(3);
+const no = answer({ room:'hb', day:D3, from:'18:30', to:'19:30' });
+ok('a room somebody has is said to be taken, and by whom and until when',
+   no.tone === 'bad' && /Hall B is taken then\. .+ has it from 18:00 to 20:00\./.test(no.words), no.words);
+ok('with the rooms that are free then',
+   no.rooms.length > 0 && no.rooms.every(r => r.id !== 'hb'));
+ok('and the next time that one is, for just as long',
+   !!no.next && no.next.from === '20:00' && no.next.to === '21:00');
+ok('a free one says so', answer({ room:'r2', day:D3, from:'18:30', to:'19:30' }).tone === 'good');
+ok('an ask the office has not answered is amber, not red',
+   answer({ room:'r4', day:TODAY, from:'11:40', to:'12:40' }).tone === 'warn');
+ok('a day the portal has not been told about is not called free',
+   /We will check the diary/.test(answer({ room:'r2', day:'2099-01-01', from:'10:00', to:'11:00' }).words));
+ok('a finish past midnight still sees the evening it starts in',
+   answer({ room:'hb', day:D3, from:'19:00', to:'01:00' }).tone === 'bad');
+ok('half a room name is enough, and no such room says nothing',
+   answer({ typedRoom:'hall b', day:D3, from:'18:30', to:'19:30' }).tone === 'bad' &&
+   answer({ typedRoom:'the crypt', day:D3, from:'18:30', to:'19:30' }) === null);
+const wk = answer({ room:'hb', day:D3, from:'18:30', to:'19:30', repeat:true, weeks:4 });
+ok('a weekly booking says which weeks are gone',
+   wk.words === 'We will check the diary for those days when you send this.' ||
+   /not free on 1 of the 4 weeks: .+ That week is left out/.test(wk.words), wk.words);
+run('KNOWN_TO = shiftIso(TODAY_ISO, 200)');
+const wk2 = answer({ room:'hb', day:D3, from:'18:30', to:'19:30', repeat:true, weeks:4 });
+ok('once the diary reaches that far',
+   wk2.tone === 'warn' && /not free on 1 of the 4 weeks: .+ That week is left out/.test(wk2.words), wk2.words);
+ok('and the rest are booked round it, only once the form has said so',
+   wk2.leavesOut === true && /said && said\.leavesOut \? \{ skipClashes: true \}/.test(APP_SRC),
+   'the API refuses the whole plan otherwise, so the form could never book round a taken week');
+ok('a weekly one past midnight is stopped on the form, as the API would',
+   /finish before midnight/.test(answer({ room:'r2', day:D3, from:'22:00', to:'01:00', repeat:true, weeks:4 }).words));
+run('S.page = "book"; S.form = Object.assign({}, __form, { room:"hb", typedRoom:"Hall B", day:"' + D3 +
+    '", from:"18:30", to:"19:30", repeat:false })');
+const takenForm = run('viewBook()');
+ok('it is on the form, with the other rooms to press',
+   /id="f-avail"[^>]*aria-live="polite"[^>]*><span class="pspace bad">/.test(takenForm) &&
+   /data-bookroom="/.test(takenForm) && /data-booktime="20:00-21:00"/.test(takenForm));
+ok('and quiet once the booking is made, or it would call their own room taken',
+   run('S.bookResult = { ok:true }; roomAnswerHTML(S.form)') === '');
+run('S.bookResult = { ok:true, weeks:"Hall B, 3 weeks sent to the office." }');
+ok('and a weekly one leaves what was sent on the form',
+   /Hall B, 3 weeks sent to the office\./.test(run('viewBook()')) && !/class="pspace/.test(run('viewBook()')));
+run('S.bookResult = null; S.bookMiss = true');
+ok('a missing purpose is said at its own box',
+   /id="f-dept"[^>]*aria-invalid="true"[^>]*aria-describedby="f-dept-miss"/.test(run('viewBook()')));
+run('S.bookMiss = false; S.form = Object.assign({}, __form, { room:"", day:"" }); takeBuilding(__fixture)');
+ok('and it opens on a room that can be had',
+   run('!holdsRoom(S.form.room, bookDay(S.form), toMin(S.form.from), toMin(S.form.to))'));
+run('S.form = __form; S.bookResult = __res; takeBuilding(__fixture)');
 
 /* And a scan does not make a booking. Ruth, 12 December, once she heard what
    the walk-up rule actually was: "they need to book it before they can, even

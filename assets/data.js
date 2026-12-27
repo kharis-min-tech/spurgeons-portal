@@ -831,6 +831,70 @@ const askedFor = (roomId, from, to, ignoreId, iso) =>
     bookingIso(b) === (iso || TODAY_ISO) &&
     from < endOf(b) && to > b.from);
 
+/* Whoever has that room then, booked or still asking, or null.
+ *
+ * `to` may run past midnight (more than 1440). A meeting from the evening
+ * before that is still going in the morning counts, and so does one early
+ * the next morning when this one runs into it. */
+function holdsRoom(roomId, iso, from, to){
+  const on = (d, a, z) => clashFor(roomId, a, z, null, d) || askedFor(roomId, a, z, null, d);
+  const eve = shiftIso(iso, -1);
+  return on(iso, from, to) ||
+    allKnownBookings().find(b => b.room === roomId && b.endsNextDay && b.to > from &&
+      bookingIso(b) === eve && ['booked', 'in-use', 'pending'].includes(b.status)) ||
+    (to > 1440 ? on(shiftIso(iso, 1), 0, to - 1440) : null) || null;
+}
+
+/* What the booking form can say about its room before anybody presses the
+ * button: can I have it, and if not, what can I have?
+ *
+ * The browser has the diary already. It kept the answer to itself until the
+ * form was sent, and then refused. Null means there is nothing to say yet.
+ *
+ * Somebody else's unanswered ask only reaches the office, so a member is told
+ * nothing is booked, which is true, rather than that the room is free. */
+function roomAnswer(f){
+  const room = f.typedRoom != null ? resolveRoom(f.typedRoom) : roomById(f.room);
+  const from = toMin(f.from), end = toMin(f.to);
+  if (!room || from == null || end == null || from === end || hourHasGone(f)) return null;
+  if (f.repeat && end < from)
+    return { tone:'warn', words:'A scheduled booking has to finish before midnight.', rooms:[], next:null };
+  const to = end > from ? end : end + 1440;
+  const iso = bookDay(f);
+  const days = Array.from({ length: f.repeat ? (f.weeks || 4) : 1 }, (_, i) => shiftIso(iso, i * 7));
+  if (!days.every(knowTheDiaryOn))
+    return { tone:'', words:'We will check the diary for ' + (f.repeat ? 'those days' : 'that day') +
+                            ' when you send this.', rooms:[], next:null };
+  const taken = days.filter(d => holdsRoom(room.id, d, from, to));
+  if (!taken.length)
+    return { tone:'good', rooms:[], next:null,
+             words: (isAdmin() ? room.name + ' is free then' : 'Nothing is booked in ' + room.name + ' then') +
+                    (f.repeat && days.length > 1 ? ', all ' + days.length + ' weeks.' : '.') };
+  const rooms = ROOMS.filter(r => r.id !== room.id && days.every(d => !holdsRoom(r.id, d, from, to)));
+  if (f.repeat && days.length > 1)
+    return { tone: taken.length === days.length ? 'bad' : 'warn', rooms, next:null,
+             leavesOut: taken.length < days.length,
+             words: taken.length === days.length
+               ? room.name + ' is not free then on any of those weeks.'
+               : room.name + ' is not free on ' + taken.length + ' of the ' + days.length + ' weeks: ' +
+                 taken.map(longDate).join(', ') + '. ' +
+                 (taken.length === 1 ? 'That week is' : 'Those weeks are') + ' left out.' };
+  const b = holdsRoom(room.id, iso, from, to);
+  const span = hhmm(b.from) + ' to ' + hhmm(b.to) + (b.endsNextDay ? ' the next morning' : '');
+  /* The same length of time, as soon as the room comes free that day. */
+  let at = from, by = b;
+  while (by && at + (to - from) <= LAST_TIME){
+    at = bookingIso(by) === iso ? endOf(by) : by.to;
+    by = holdsRoom(room.id, iso, at, at + (to - from));
+  }
+  return { tone: b.status === 'pending' ? 'warn' : 'bad', rooms,
+           next: !by && at + (to - from) <= LAST_TIME
+             ? { room: room.name, from: hhmm(at), to: hhmm(at + (to - from)) } : null,
+           words: b.status === 'pending'
+             ? room.name + ' has already been asked for, ' + span + ', and the office has not answered yet.'
+             : room.name + ' is taken then. ' + (b.dept ? b.dept + ' has it from ' : 'It is booked from ') + span + '.' };
+}
+
 /* Everything the office has not answered yet, bookings and requests alike,
    in one shape so they can be compared with each other. */
 function waitingAsks(){
@@ -1505,7 +1569,10 @@ function takeBuilding(state){
   const openOn = todayLeft ? S.dayLabel : longDate(shiftIso(TODAY_ISO, 1));
   const openAt = todayLeft || openingTimes(shiftIso(TODAY_ISO, 1));
   if (!S.form.room) {
-    S.form.room = firstRoom; S.form.day = openOn;
+    /* On a room that can be had then, for the same reason as the times. */
+    const openIso = todayLeft ? TODAY_ISO : shiftIso(TODAY_ISO, 1);
+    const open = ROOMS.find(r => !holdsRoom(r.id, openIso, toMin(openAt.from), toMin(openAt.to)));
+    S.form.room = open ? open.id : firstRoom; S.form.day = openOn;
     S.form.from = openAt.from; S.form.to = openAt.to;
   }
   if (!S.ask.room) {

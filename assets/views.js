@@ -359,6 +359,24 @@ function viewMine(){
   return html;
 }
 
+/* Under the times, because it is about all of them at once: that room, that
+   day, that hour. Quiet once the booking is made, or it would tell somebody
+   the room they have just booked is taken. */
+function roomAnswerHTML(f){
+  const a = S.bookResult && S.bookResult.ok ? null : roomAnswer(f);
+  if (!a) return '';
+  return '<span class="pspace ' + a.tone + '">' + esc(a.words) + '</span>' +
+    (a.rooms.length || a.next
+      ? '<div class="row">' +
+        (a.rooms.length ? '<span class="dim">' + (f.repeat ? 'Free every week' : 'Free then') + '</span>' +
+          a.rooms.map(r => '<button type="button" class="btn ghost sm" data-bookroom="' + esc(r.id) + '">' +
+            esc(r.name) + '</button>').join('') : '') +
+        (a.next ? '<span class="dim">' + (a.rooms.length ? 'or later' : 'Free later') + '</span>' +
+          '<button type="button" class="btn ghost sm" data-booktime="' + a.next.from + '-' + a.next.to + '">' +
+            esc(a.next.room) + ', ' + a.next.from + ' to ' + a.next.to + '</button>' : '') +
+        '</div>' : '');
+}
+
 function viewBook(){
   if (!ROOMS.length) return noRoomsHTML((needsApproval() ? 'Request a room' : 'Book a room'), 'book');
   const f = S.form;
@@ -374,6 +392,9 @@ function viewBook(){
         '<input type="checkbox" id="f-overnight"' + (f.overnight ? ' checked' : '') + '>' +
         '<span>It runs past midnight and finishes at ' + esc(f.to) + ' the next morning</span>' +
       '</label></div>';
+  } else if (S.bookResult && S.bookResult.weeks){
+    result = '<div class="card stack"><p>' + esc(S.bookResult.weeks) + '</p>' +
+      '<div class="row"><button class="btn ghost" data-nav="calendar">Open the calendar</button></div></div>';
   } else if (S.bookResult && S.bookResult.ok){
     const b = S.bookResult.b;
     const sent = !!S.bookResult.sent;          // sent to the office, not booked
@@ -395,11 +416,6 @@ function viewBook(){
           '<button class="btn ghost" data-invite="' + b.id + '">Invite somebody</button>' +
           '<button class="btn danger" data-cancel="' + b.id + '">Cancel</button></div>') +
       '</div>' + (S.openInvite === b.id ? inviteBlockHTML(b) : '');
-  } else if (S.bookResult && S.bookResult.clash){
-    const c = S.bookResult.clash;
-    result = '<div class="note bad"><strong>Refused. ' + esc(c.dept) + ' already has ' + esc(roomName(c.room)) +
-      ' from ' + hhmm(c.from) + ' to ' + hhmm(c.to) + '.</strong><br>Pick another time or room. ' +
-      'A clash is refused, never flagged. A warning somebody could ignore is not good enough.</div>';
   }
 
   return '<div class="stack">' +
@@ -420,7 +436,7 @@ function viewBook(){
       '<button type="button" data-bookmode="weekly"' +
         (f.repeat ? ' aria-pressed="true"' : '') + '>Scheduled booking</button>' +
     '</div>' + result +
-    '<div class="card stack"><div class="grid-form">' +
+    '<div class="card stack"><div class="grid-form bookgrid">' +
       '<label class="field">Room<input id="f-room" list="roomlist" autocomplete="off" placeholder="Type or pick a room" value="' +
         esc(roomById(f.room) ? roomName(f.room) : f.room) + '"></label>' +
       /* A calendar, not a box to type a date into. Ruth, 15 December: "put a
@@ -443,10 +459,15 @@ function viewBook(){
          times are the thing to change. */
       (hourHasGone(f) ? '<p class="note bad" style="grid-column:1/-1">' +
         'That hour has already gone today. Pick a later time, or another day.</p>' : '') +
+      '<div class="avail" id="f-avail" tabindex="-1" aria-live="polite">' + roomAnswerHTML(f) + '</div>' +
       '<label class="field">What it is for<input id="f-dept" list="deptlist" autocomplete="off" ' +
-        'placeholder="Youth, Alpha, a wedding rehearsal\u2026" maxlength="40" value="' + esc(f.dept) + '"></label>' +
+        (S.bookMiss ? 'aria-invalid="true" aria-describedby="f-dept-miss" ' : '') +
+        'placeholder="Youth, Alpha, a wedding rehearsal\u2026" maxlength="40" value="' + esc(f.dept) + '">' +
+        (S.bookMiss ? '<span class="fieldmiss" id="f-dept-miss">Say what the room is for. ' +
+          'It is what everybody else sees against it.</span>' : '') + '</label>' +
       '<label class="field">Holder of the meeting<input id="f-holder" list="peoplelist" autocomplete="off" ' +
         'placeholder="Write a name" maxlength="40" value="' + esc(f.holder || '') + '"></label>' +
+      '<p class="dim">Start typing in either box, or click it for the list.</p>' +
     '</div>' +
     /* The weekly part, opened by the pair of buttons at the top rather than
        by a tick saying the same thing twice. The weekday is not asked for,
@@ -480,8 +501,7 @@ function viewBook(){
       (f.repeat
         ? (needsApproval() ? 'Check every week and send the request' : 'Check every week and book')
         : (needsApproval() ? 'Check and send the request' : 'Check and book')) + '</button>' +
-    '<p class="dim">' +
-    'Start typing in either box, or click it for the list.</p></div>' +
+    '</div>' +
     /* The other half of a weekly booking: the ones already made. It used to
        be a screen of its own. Ruth, 15 December: "i dont need two
        seperate" — and then, seeing them under a one-off booking: "if its

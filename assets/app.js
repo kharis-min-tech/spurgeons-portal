@@ -86,7 +86,9 @@ function toast(msg, kind){
   el.textContent = msg;
   document.body.appendChild(el);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.remove(), 4600);
+  /* Long enough to read what it says, and gone at a press if it is in the way. */
+  el.addEventListener('click', () => el.remove());
+  toastTimer = setTimeout(() => el.remove(), Math.max(4600, 2000 + String(msg).length * 65));
 }
 
 /* ---------- grace period ---------- */
@@ -429,7 +431,8 @@ function apiProblem(e){
      network that blocks that port makes the portal look broken when it is
      only blocked. Said once, with the way round it. */
   const where = API.where ? API.where() : null;
-  if (where && where.local && !S.saidAboutApi){
+  // Not over an answer. A clash is the API working, and the reason is the thing to read.
+  if (where && where.local && !S.saidAboutApi && !(e.status && e.status < 500)){
     S.saidAboutApi = true;
     toast('That is the API running on this machine. If it cannot reach the ' +
           'database, open this page as ?api=live to use the real one instead. ' +
@@ -655,8 +658,11 @@ function looksOvernight(from, to){ return to <= from; }
 async function tryBook(){
   const f = readForm();
   const room = roomFromTyped(f.typedRoom);
-  if (!room) return;
-  if (!f.dept){ toast('Say what the room is for. That is what everybody else sees against it.', 'bad'); return; }
+  if (!room){ $('f-room').focus(); return; }
+  /* Said at the box and left there. A toast at the foot of the screen was
+     gone before somebody on a phone had found the box it meant. */
+  S.bookMiss = !f.dept;
+  if (!f.dept){ render(); $('f-dept').focus(); return; }
   const from = toMin(f.from), to = toMin(f.to);
   const overnight = looksOvernight(from, to) && S.form.overnight === true;
   if (looksOvernight(from, to) && !overnight){
@@ -669,18 +675,27 @@ async function tryBook(){
 
   if (f.repeat){
     const weeks = +(($('f-weeks') || {}).value || 4);
+    /* The API books round a taken week only when it is told to, so it is told
+       to only when the form has named the weeks that are left out. */
+    const said = roomAnswer(f);
+    S.bookResult = null;                     // not the last one's answer
     return thenRefresh(
       () => API.bookSeries({ room: room.id, startDate: on, from, to,
-                             dept: f.dept, holder: f.holder || '', weeks }),
+                             dept: f.dept, holder: f.holder || '', weeks,
+                             ...(said && said.leavesOut ? { skipClashes: true } : {}) }),
       out => {
-        S.bookResult = null;
         const n = out.booked;
         const weekWord = n + (n === 1 ? ' week' : ' weeks');
-        return (out.waiting
+        /* Left on the form as well. The toast goes, and without this the form
+           went on to say the weeks they have just taken are taken. */
+        const words = (out.waiting
           ? room.name + ', ' + weekWord + ' sent to the office. Nothing is booked until they answer.'
           : room.name + ' booked for ' + weekWord + '.') +
           (out.skipped && out.skipped.length
             ? ' ' + out.skipped.length + ' already taken, so skipped.' : '');
+        S.bookResult = { ok:true, weeks:words };
+        render();
+        return words;
       },
       'good');
   }
@@ -688,16 +703,15 @@ async function tryBook(){
   /* Said here so the answer is instant. It used to be asked only about today
      — `on === TODAY_ISO` — which meant two groups could fill in the same hour
      next Saturday and neither was told anything until long afterwards. */
-  const c = clashFor(room.id, from, to, null, on);
+  const c = holdsRoom(room.id, on, from, overnight ? to + 1440 : to);
   if (c){
-    S.bookResult = { clash:c }; render();
-    toast('Refused. ' + c.dept + ' already has ' + room.name + '.', 'bad'); return;
-  }
-  const q = askedFor(room.id, from, to, null, on);
-  if (q){
-    S.bookResult = { clash:q }; render();
-    toast('Somebody has already asked for ' + room.name + ' at that time, and the office ' +
-          'has not answered them yet. Ask the office about the waiting list.', 'bad'); return;
+    /* The form has been saying so under the times, with what is free instead.
+       A clash is refused, never flagged, so this takes them to it. */
+    S.bookResult = null; render(); $('f-avail').focus();
+    toast(c.status === 'pending'
+      ? 'Somebody has already asked for ' + room.name + ' at that time, and the office ' +
+        'has not answered them yet. Ask the office about the waiting list.'
+      : 'Refused. ' + (c.dept || 'Somebody') + ' already has ' + room.name + '.', 'bad'); return;
   }
 
   noteHolder(S.user.name, f.holder);
@@ -727,8 +741,9 @@ async function tryBook(){
        they still have to be told. */
     if (out.prayerWarning) toast(out.prayerWarning, 'bad');
   } catch (e) {
-    S.bookResult = e.body && /already taken/.test(e.message) ? { clash: true } : null;
+    S.bookResult = null;                     // the form says what is free instead
     await refreshBuilding().catch(() => {});
+    render();
     apiProblem(e);
   }
 
@@ -1918,6 +1933,17 @@ document.addEventListener('click', e => {
     S.bookResult = null;
     render(); return;
   }
+  /* Another room at the same time, or the same room later on. */
+  if (d.bookroom || d.booktime){
+    readForm();
+    const r = d.bookroom && roomById(d.bookroom);
+    const [from, to] = (d.booktime || '').split('-');
+    S.form = Object.assign({}, S.form, r ? { room:r.id, typedRoom:r.name } : { from, to, overnight:false });
+    if (!r) S.timesSet.f = true;
+    document.querySelectorAll('.toast').forEach(t => t.remove());   // answered, so not still refusing
+    S.bookResult = null;
+    render(); $('f-avail').focus({ preventScroll:true }); return;
+  }
   if (d.praymonth){ S.prayMonth = d.praymonth; render(); return; }
   if (d.prayroom){
     S.pray = Object.assign({}, S.pray, { room:d.prayroom });
@@ -2244,9 +2270,10 @@ document.addEventListener('change', e => {
   /* Picking from the list fires this and never a blur, so the mark that
      says 'this time is theirs now' has to be set here as well. */
   if (TIME_BOXES.includes(e.target.id)) S.timesSet[e.target.id.split('-')[0]] = true;
-  if (['f-room','f-dept','f-day','f-from','f-to','f-holder'].includes(e.target.id)){
+  if (['f-room','f-dept','f-day','f-from','f-to','f-holder','f-weeks'].includes(e.target.id)){
     const keep = S.form.overnight;
     readForm(); S.form.overnight = keep; S.bookResult = null;
+    if (e.target.id === 'f-room') $('f-avail').innerHTML = roomAnswerHTML(S.form);
     if (['f-room','f-dept','f-holder'].includes(e.target.id)) return;   // keep the caret where it is
     render(); return;
   }
@@ -2318,6 +2345,10 @@ function typeCode(){
 
 document.addEventListener('input', e => {
   if (e.target.id === 'f-scancode'){ S.scanCode = e.target.value; return; }
+  if (e.target.id === 'f-dept' && S.bookMiss){
+    S.bookMiss = false; e.target.removeAttribute('aria-invalid');
+    if ($('f-dept-miss')) $('f-dept-miss').remove();
+  }
   if (e.target.id === 'r-q'){ S.reg.q = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'pr-q'){ S.prayQ = e.target.value; S.prayLimit = PAGE; render(); return; }
   if (/^c[0-5]$/.test(e.target.id || '')){
@@ -2591,7 +2622,7 @@ window.addEventListener('hashchange', route);
 /* Skip to content moves focus, and leaves the address alone: the part after
    the # is how a scan, a shared calendar and Kharis sign-in arrive. */
 document.addEventListener('click', e => {
-  const skip = e.target.closest && e.target.closest('a.skip');
+  const skip = e.target.closest && e.target.closest('a.skiplink');
   if (!skip) return;
   e.preventDefault();
   $('view').focus();
