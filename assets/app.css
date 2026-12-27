@@ -1,13 +1,12 @@
-/* Atkinson Hyperlegible, drawn by the Braille Institute so that letters and
-   figures are hard to mistake for one another. The people reading this are
-   every age, some of them across a hall. It is kept here with the Hub, so
-   nothing is fetched from anywhere else and it works off a laptop. */
-@font-face{font-family:'Atkinson Next'; font-weight:200 800; font-display:swap;
-  src:url(fonts/atkinson-latin-ext.woff2) format('woff2');
-  unicode-range:U+20,U+A0,U+100-107,U+10A-113,U+116-11B,U+11E-123,U+126-127,U+12A-12B,U+12E-130,U+132-133,U+136-137,U+139-13E,U+141-148,U+150-151,U+154-155,U+158-15B,U+15E-165,U+16A-16B,U+16E-17E,U+192,U+218-21B,U+237,U+2C7,U+2C9,U+2DD,U+300-301,U+303-304,U+308,U+1E80-1E85,U+1E9E,U+1EF2-1EF3,U+2020,U+20B9,U+2113}
-@font-face{font-family:'Atkinson Next'; font-weight:200 800; font-display:swap;
-  src:url(fonts/atkinson-latin.woff2) format('woff2');
-  unicode-range:U+20-7E,U+A0-AC,U+AE-B4,U+B6-FF,U+131,U+152-153,U+2C6,U+2DA,U+2DC,U+300-301,U+303-304,U+308,U+2009,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2039-203A,U+2044,U+20AC,U+2122,U+2212,U+2215}
+/* Plus Jakarta Sans, the same as kharis.org and KP2, so the Hub reads as one
+   of the family. It is kept here with the Hub, so nothing is fetched from
+   anywhere else and it works off a laptop. */
+@font-face{font-family:'Plus Jakarta Sans'; font-weight:200 800; font-display:swap;
+  src:url(fonts/jakarta-latin-ext.woff2) format('woff2');
+  unicode-range:U+D,U+20,U+A0,U+100-130,U+132-148,U+14A-151,U+154-17E,U+18F,U+192,U+1A0-1A1,U+1AF-1B0,U+1C4-1CC,U+1E6-1E7,U+1EA-1EB,U+1FA-21B,U+22A-22D,U+230-233,U+237,U+259,U+2C7,U+2DD,U+300-301,U+303-304,U+308-309,U+323,U+1E08-1E09,U+1E0C-1E0F,U+1E14-1E17,U+1E1C-1E1D,U+1E20-1E21,U+1E24-1E25,U+1E2A-1E2B,U+1E2E-1E2F,U+1E36-1E37,U+1E3A-1E3B,U+1E42-1E49,U+1E4C-1E53,U+1E5A-1E5B,U+1E5E-1E69,U+1E6C-1E6F,U+1E78-1E7B,U+1E80-1E85,U+1E8E-1E8F,U+1E92-1E93,U+1E97,U+1E9E,U+1EF2-1EF9,U+2020,U+20A1,U+20A3-20A4,U+20A6-20AB,U+20AD-20AE,U+20B1-20B5,U+20B8-20BA,U+20BC-20BF,U+2113}
+@font-face{font-family:'Plus Jakarta Sans'; font-weight:200 800; font-display:swap;
+  src:url(fonts/jakarta-latin.woff2) format('woff2');
+  unicode-range:U+D,U+20-7E,U+A0-AC,U+AE-FF,U+131,U+152-153,U+1FA-1FB,U+22A-22D,U+2C6,U+2DA,U+2DC,U+300-304,U+308-30A,U+323,U+327,U+1E08-1E09,U+1E2E-1E2F,U+1E4C-1E4F,U+1EA0-1EA1,U+1EA4-1EAD,U+1EB8-1EB9,U+1EBE-1EC7,U+1ECC-1ECD,U+1ED0-1ED9,U+2002,U+2009,U+200B,U+2013-2014,U+2018-201A,U+201C-201E,U+2022,U+2026,U+2032-2033,U+2039-203A,U+2044,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
 :root{
   color-scheme: light;
   --brand:#3D3ADF; --brand-lift:#524FE8; --brand-deep:#2E2BB8; --lilac:#B9A6E6;
@@ -46,8 +45,8 @@
   --lh:1.5; --gap:12px; --cardpad:14px; --rowpad:9px; --cellpad:7px 10px;
   --shellpad:18px; --railgap:22px;
   --field:#8D89A8;    /* the edge of a box to type in: 3 to 1 against the page */
-  --display:'Atkinson Next',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
-  --body:'Atkinson Next',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --display:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --body:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
@@ -55,9 +54,11 @@
 html,body{min-height:100%}
 body{
   margin:0; background:var(--paper); color:var(--text);
-  font-family:var(--body); font-size:var(--t-body); line-height:var(--lh); -webkit-font-smoothing:antialiased;
+  font-family:var(--body); font-size:var(--t-body); font-weight:500; line-height:var(--lh); -webkit-font-smoothing:antialiased;
   background-image:none;
 }
+/* The space in this typeface is narrow, and "Hall B" read as one word. */
+:is(body,h1,h2,h3,button,input,select,textarea){word-spacing:.06em}
 img{max-width:100%}
 [hidden]{display:none!important}
 /* For words a screen reader needs and the screen does not. */
@@ -728,7 +729,7 @@ main{min-width:0}
 .mailtop .subj{display:block; font-weight:600; font-size:var(--t-body); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .mailtop .to{display:block; font-size:var(--t-small); color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .mailbody{padding:0 16px 16px; display:flex; flex-direction:column; gap:12px}
-.mailbody pre{margin:0; white-space:pre-wrap; font-family:var(--body); font-size:var(--t-body); color:var(--muted);
+.mailbody pre{margin:0; white-space:pre-wrap; font-family:var(--body); font-size:var(--t-body); font-weight:500; color:var(--muted);
   background:var(--surface-2); border:1px solid var(--line-soft); padding:14px 16px}
 .prefgrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px}
 .prefgrid label{display:flex; align-items:center; gap:9px; font-size:var(--t-body); background:var(--surface-2);

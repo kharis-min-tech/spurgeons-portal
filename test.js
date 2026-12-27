@@ -3597,9 +3597,9 @@ ok('a session that has not run is no colour, because purple is waiting for the o
    run("MARKS['scheduled'].tone") === 'flat' && /\.mark\.flat\{[^}]*#F5F5F7/.test(CSS));
 ok('every movement stops for somebody who asks for less of it', /prefers-reduced-motion/.test(CSS));
 ok('the typeface is ours to serve, so nothing is fetched from anywhere else',
-   !/url\((['"]?)https?:/.test(CSS) && fs.existsSync(path.join(dir, 'fonts', 'atkinson-latin.woff2')) &&
+   !/url\((['"]?)https?:/.test(CSS) && fs.existsSync(path.join(dir, 'fonts', 'jakarta-latin.woff2')) &&
    fs.existsSync(path.join(dir, 'fonts', 'LICENSE.txt')));
-ok('and it reaches the built copy', fs.existsSync(path.join(__dirname, 'dist', 'assets', 'fonts', 'atkinson-latin.woff2')) ||
+ok('and it reaches the built copy', fs.existsSync(path.join(__dirname, 'dist', 'assets', 'fonts', 'jakarta-latin.woff2')) ||
    !fs.existsSync(path.join(__dirname, 'dist')));
 
 /* ------------------------------------------------------- and the API's own */
