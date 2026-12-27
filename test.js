@@ -3560,6 +3560,14 @@ ok('the files the church is served are the ones in assets/',
      fs.readFileSync(path.join(distDir, 'assets', f), 'utf8') ===
      fs.readFileSync(path.join(dir, f), 'utf8')));
 
+section('Everything is big enough for a thumb');
+ok('every button and box is 44px on a touch screen',
+   /@media \(pointer: coarse\)\{\s*\.btn,\.btn\.sm,\.burger,\.iconbtn,[^{]*select\{min-height:44px\}/.test(CSS));
+ok('the top bar tightens on the narrowest phone, so it stays one row',
+   /max-width:380px\)\{\s*\.topbar\{gap:6px; padding:10px 12px\}\s*\.topbar \.brand\{gap:6px\}\s*\.who\{padding:0; border:0\}/.test(CSS));
+ok('and the two small ones take a press from round about them',
+   /\.dayadd::after,input\[type=checkbox\]::after\{content:''; position:absolute; inset:-14px\}/.test(CSS));
+
 section('Asked before anything is given up');
 as('Ama Owusu', 'user', 11);
 const gaveUp = run("(() => { const om = openModal; let said = ''; openModal = h => { said = h; }; " +

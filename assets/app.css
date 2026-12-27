@@ -1222,3 +1222,23 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
   .calday:has(.calnone):not(:has(.cvquick)) .calnone{display:none}
   .daypick .dpnow{order:-1; flex:1 0 100%}
 }
+
+/* ---- under a finger -----------------------------------------------------
+   44px is the smallest a thumb hits without looking. It is only for a touch
+   screen: a mouse is finer, and the rows stay close together there. */
+@media (pointer: coarse){
+  .btn,.btn.sm,.burger,.iconbtn,.rchev,.daybtn,.nav button,
+  input:not([type=checkbox]),select{min-height:44px}
+  .burger,.iconbtn,.rchev{min-width:44px}
+  .linkbtn{min-height:44px; display:inline-flex; align-items:center}
+  /* These two stay small to look at, and take a press from the space round
+     them. */
+  .calhd .dayadd,input[type=checkbox]{position:relative}
+  .calhd .dayadd::after,input[type=checkbox]::after{content:''; position:absolute; inset:-14px}
+}
+/* The bar along the top stays one row on the narrowest phone. */
+@media (pointer: coarse) and (max-width:380px){
+  .topbar{gap:6px; padding:10px 12px}
+  .topbar .brand{gap:6px}
+  .who{padding:0; border:0}
+}
