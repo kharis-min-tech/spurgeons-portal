@@ -1643,7 +1643,7 @@ async function printCodes(only){
     '<div class="qrbox" data-printqr="' + r.id + '"></div>' +
     '<p>Scan this when you arrive, to confirm you are using ' + esc(r.name) + '.<br>' +
     'If nobody scans within ' + S.graceMin + ' minutes, the room goes back to free.</p>' +
-    '<p style="font-size:.8rem">Spurgeons Hub \u00b7 Spurgeons Road</p></div>').join('');
+    '<p style="font-size:var(--t-small)">Spurgeons Hub \u00b7 Spurgeons Road</p></div>').join('');
   $('printsheet').querySelectorAll('[data-printqr]').forEach(el =>
     makeQR(el, cardPayloadFor(el.dataset.printqr, made[el.dataset.printqr]), 190,
       'Door card for ' + roomName(el.dataset.printqr)));

@@ -62,6 +62,10 @@ const run = src => vm.runInContext(src, ctx);
 
 
 const CSS = fs.readFileSync(path.join(dir, 'app.css'), 'utf8');
+const TYPE = Array.from(fs.readFileSync(path.join(__dirname, 'assets', 'app.css'), 'utf8')
+  .matchAll(/--t-([a-z]+):([\d.]+)rem/g)).map(m => ({ name: m[1], rem: +m[2] }));
+const remOf = name => (TYPE.find(t => t.name === name) || { rem: 0 }).rem;
+const VIEWS_SRC_ALL = fs.readFileSync(path.join(__dirname, 'assets', 'views.js'), 'utf8');
 const INDEX_HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const API_SRC = fs.readFileSync(path.join(dir, 'api.js'), 'utf8');
 
@@ -3046,7 +3050,21 @@ ok('and it is said small, in the corner, out of the room name\u2019s way',
 ok('the corner line is smaller than the meeting beside it',
    /\.cev \.cvby\{[^}]*font-size:\.62rem/.test(CSS) &&
    /\.cev \.cvby\{[^}]*text-align:right/.test(CSS) &&
-   /\.cev \.cvw\{font-size:\.8rem/.test(CSS));
+   /\.cev \.cvw\{font-size:var\(--t-small\)/.test(CSS) && remOf('small') > .62);
+
+section('Eight sizes of writing, each with a job');
+ok('there are eight, and each is a step up from the last',
+   TYPE.length === 8 && TYPE.every((t, i) => !i || t.rem > TYPE[i - 1].rem),
+   TYPE.map(t => t.name + ' ' + t.rem).join(', '));
+/* The wall screens are read from across a room, and the corner line is Ruth's. */
+ok('and nothing writes in a size of its own',
+   (CSS.match(/[^{}]*\{[^{}]*font-size:(?!var\(--t-)[^{}]*\}/g) || [])
+     .filter(r => !/\.doorscreen|\.foyer|\.cev \.cvby/.test(r)).length === 0 &&
+   !/font-size:(?!var\(--t-)/.test(VIEWS_SRC_ALL + APP_SRC),
+   'use one of the --t- sizes at the top of app.css');
+ok('a box is big enough on a phone that it does not zoom the page',
+   /@media \(pointer: coarse\)\{[^@]*input,select,textarea[^{]*\{font-size:var\(--t-lead\)\}/.test(CSS) &&
+   remOf('lead') * 16 >= 16);
 
 as('Esther Nwosu', 'member', 8);
 ok('somebody else is told nothing about who made it',

@@ -1269,7 +1269,7 @@ function publicCalendarHTML(out){
 
   return '<div class="row" style="margin-bottom:14px">' +
       '<img class="mark-block" src="kharis-logo.png" alt="">' +
-      '<div style="flex:1 1 auto;min-width:0"><h1 style="font-size:1.4rem">Room calendar</h1>' +
+      '<div style="flex:1 1 auto;min-width:0"><h1 style="font-size:var(--t-page)">Room calendar</h1>' +
       '<p class="muted">Spurgeons Road \u00b7 ' + days.length + ' booking' +
       (days.length === 1 ? '' : 's') + ' \u00b7 ' +
       esc((out && out.shows) || 'the whole building') + '</p></div></div>' +
@@ -1630,7 +1630,7 @@ function plansHTML(){
             (o.missing ? 'not booked' : o.skipped ? 'skipped' : hhmm(sr.from) + '–' + hhmm(sr.to)) +
             '</span>' +
             (o.missing ? '' :
-            '<button class="linkbtn" style="font-size:.72rem;margin-top:4px" data-skipweek="' + sr.id + ':' + o.week + '">' +
+            '<button class="linkbtn" style="font-size:var(--t-note);margin-top:4px" data-skipweek="' + sr.id + ':' + o.week + '">' +
             (o.skipped ? 'put it back' : 'skip this week') + '</button>') +
             '</div>').join('') + '</div></div>';
       }).join('<hr style="border:0;border-top:1px solid var(--line-soft);margin:6px 0">')
