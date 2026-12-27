@@ -1940,6 +1940,25 @@ ok('and both forms strip it, not only the booking one',
  * comment in auth.test.js, and that whole suite stopped running — 29 checks
  * that said nothing while appearing to pass. */
 
+section('A table on a phone is a stack of cards');
+/* Change, Cancel and Invite were off the right-hand edge of My bookings on a
+   phone, and Remove off the edge of the room list. Every table with buttons
+   in a row turns into cards when its box is narrow, whatever the screen. */
+ok('the box a table sits in is measured',         /\.scroller\{container-type:inline-size\}/.test(CSS));
+ok('and a narrow box makes cards of it',          /@container \(max-width:640px\)\{[^]*?\.cardtable tr\{display:grid/.test(CSS));
+ok('with the buttons wrapping, not running off',  /\.cardtable td\.c-acts\{display:flex; flex-wrap:wrap/.test(CSS));
+const roomsT = run("S.openRoom=null; S.page='adminrooms'; viewAdminRooms()");
+ok('the room list is one of them',                /<table class="cardtable">/.test(roomsT));
+ok('and every room keeps its buttons together',
+   (roomsT.match(/<tr><td class="c-first">/g) || []).length === (roomsT.match(/class="c-acts"/g) || []).length &&
+   /class="c-acts"/.test(roomsT));
+as('Joy Mensah', 'leader', 2);
+/* Early in the morning, so all of her day is still to come. */
+const mineT = run("(() => { const k = S.now; S.now = 0; S.page = 'mine'; const h = viewMine(); S.now = k; return h; })()");
+ok('so is my bookings’ coming up',               /<table class="cardtable">/.test(mineT) && /class="c-acts"/.test(mineT));
+ok('a table with buttons in a row is never left out',
+   !/<div class="scroller"><table>/.test(fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
+
 section('The Worker configs still parse');
 for (const cfg of ['wrangler.jsonc', 'api/wrangler.jsonc']){
   const text = fs.readFileSync(path.join(dir, '..', cfg), 'utf8');

@@ -332,13 +332,13 @@ function viewMine(){
   }
 
   html += '<div class="card stack"><span class="eyebrow">Coming up</span>' +
-    (later.length ? '<div class="scroller"><table><tbody>' + later.map(b =>
-      '<tr><td class="tnum" style="white-space:nowrap">' + esc(b.when) + '<br>' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</td>' +
+    (later.length ? '<div class="scroller"><table class="cardtable"><tbody>' + later.map(b =>
+      '<tr><td class="tnum c-first" style="white-space:nowrap">' + esc(b.when) + '<br>' + hhmm(b.from) + ' – ' + hhmm(b.to) + '</td>' +
       '<td><b>' + esc(roomName(b.room)) + '</b><br><span class="dim">' + esc(b.dept) +
         (b.holder ? ' · held by ' + esc(b.holder) : '') + '</span></td>' +
-      '<td>' + markPill(markFor(b)) +
+      '<td class="c-side">' + markPill(markFor(b)) +
         (b.repeat ? ' <span class="pill info">weekly</span>' : '') + '</td>' +
-      '<td style="text-align:right;white-space:nowrap">' +
+      '<td class="c-acts" style="text-align:right;white-space:nowrap">' +
         (unlockedFor(b)
           ? '<button class="btn ghost sm" data-invite="' + b.id + '">Invite</button> '
           : checkInState(b) === 'early'
@@ -349,7 +349,7 @@ function viewMine(){
         (b.repeat ? '<button class="btn ghost sm" data-skip="' + b.id + '">Skip this week</button> ' : '') +
         '<button class="btn danger sm" data-cancel="' + b.id + '">Cancel</button></td></tr>' +
         (S.openInvite === b.id
-          ? '<tr><td colspan="4" style="padding:0 0 10px">' + inviteBlockHTML(b) + '</td></tr>' : '')).join('') +
+          ? '<tr class="c-extra"><td colspan="4" style="padding:0 0 10px">' + inviteBlockHTML(b) + '</td></tr>' : '')).join('') +
       '</tbody></table></div>' : '<p class="muted">Nothing else booked.</p>') + '</div>';
 
   const asked = myRequests().filter(q => q.status === 'processing' || q.status === 'waiting');
@@ -547,7 +547,7 @@ function viewAdminRooms(){
   return '<div class="stack"><div class="dashhead"><div class="band"><h1>Rooms</h1>' +
     '<p class="muted">The room list, and who is allowed to ask for each one.</p></div>' +
     '<span class="spacer"></span><button class="btn" id="btn-addroom">Add a room</button></div>' +
-    '<div class="card stack"><div class="scroller"><table>' +
+    '<div class="card stack"><div class="scroller"><table class="cardtable">' +
     '<thead><tr><th>Room</th><th style="text-align:right">Seats</th>' +
     '<th style="text-align:right">Now</th><th><span class="vh">Actions</span></th></tr></thead><tbody>' +
     /* Ruth, 21 December: every room can be retired, so the table can be empty.
@@ -556,17 +556,17 @@ function viewAdminRooms(){
       'Add one and it is bookable straight away.</td></tr>') +
     ROOMS.map(r => {
       const st = roomState(r.id);
-      return '<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">' +
+      return '<tr><td class="c-first"><span class="row" style="gap:8px;flex-wrap:nowrap">' +
           roomShotHTML(r, 'tiny') +
           '<button class="linkbtn name" data-open="' + r.id + '">' + esc(r.name) + '</button>' +
           (r.bookableBy === 'admins'
             ? '<span class="pill held" title="Only the church office may book it">office</span>'
             : '') + '</span></td>' +
-        '<td class="tnum" style="text-align:right">' + r.seats + '</td>' +
-        '<td style="text-align:right">' + (st.kind === 'free' ? '<span class="pill roomfree">free</span>'
+        '<td class="tnum c-seats" style="text-align:right">' + r.seats + '</td>' +
+        '<td class="c-side" style="text-align:right">' + (st.kind === 'free' ? '<span class="pill roomfree">free</span>'
           : st.kind === 'inuse' ? '<span class="pill inuse">in use</span>' : '<span class="pill booked">booked</span>') +
         '</td>' +
-        '<td style="text-align:right;white-space:nowrap">' +
+        '<td class="c-acts" style="text-align:right;white-space:nowrap">' +
         '<button class="btn ghost sm" data-photos="' + r.id + '">' +
         (hasPhotos(r) ? roomPhotos(r).length + ' photo' + (roomPhotos(r).length === 1 ? '' : 's') : 'Photographs') +
         '</button> ' +
@@ -701,12 +701,12 @@ function viewRequests(){
       '</div></div>' : '') +
 
     (done.length ? '<div class="card plain stack"><span class="eyebrow">Already answered</span>' +
-      '<div class="scroller"><table><thead><tr><th>Room</th><th>When</th><th>Asked by</th><th>Answer</th>' +
+      '<div class="scroller"><table class="cardtable"><thead><tr><th>Room</th><th>When</th><th>Asked by</th><th>Answer</th>' +
       '<th>Note</th></tr></thead><tbody>' +
-      done.map(q => '<tr><td><b>' + esc(roomName(q.room)) + '</b><br><span class="dim">' + esc(q.dept) + '</span></td>' +
-        '<td class="tnum">' + esc(q.when) + '<br>' + hhmm(q.from) + '–' + hhmm(q.to) + '</td>' +
-        '<td class="muted">' + esc(q.by) + '</td><td>' + reqPill(q.status) + '</td>' +
-        '<td class="muted">' + (q.note ? esc(q.note) : '—') +
+      done.map(q => '<tr><td class="c-first"><b>' + esc(roomName(q.room)) + '</b><br><span class="dim">' + esc(q.dept) + '</span></td>' +
+        '<td class="tnum" data-label="When">' + esc(q.when) + '<br>' + hhmm(q.from) + '–' + hhmm(q.to) + '</td>' +
+        '<td class="muted" data-label="Asked by">' + esc(q.by) + '</td><td class="c-side">' + reqPill(q.status) + '</td>' +
+        '<td class="muted" data-label="Note">' + (q.note ? esc(q.note) : '—') +
         (q.ruledBy ? '<br><span class="dim">' + esc(q.ruledBy) + '</span>' : '') + '</td></tr>').join('') +
       '</tbody></table></div></div>' : '') +
 

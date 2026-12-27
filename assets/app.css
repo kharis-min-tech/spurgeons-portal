@@ -171,6 +171,25 @@ table{width:100%; border-collapse:collapse; font-size:.92rem}
 th{text-align:left; font-size:.78rem; letter-spacing:0; color:var(--muted);
   font-weight:500; padding:0 10px 7px; position:sticky; top:0; background:var(--surface); z-index:1}
 td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align:middle}
+/* A table too wide for its box becomes a stack of cards, one per row, so
+   nothing (Change, Cancel, Invite, Remove) sits off to the right where a
+   phone never shows it. It goes by the box, not the screen: a tablet with
+   the menu open is as narrow as a phone. */
+.scroller{container-type:inline-size}
+@container (max-width:640px){
+  table.cardtable, .cardtable tbody, .cardtable td{display:block}
+  .cardtable thead{display:none}
+  .cardtable tr{display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:12px; row-gap:4px;
+    padding:12px 0; border-top:1px solid var(--line-soft)}
+  .cardtable tbody tr:first-child{border-top:0; padding-top:4px}
+  .cardtable td{grid-column:1 / -1; border:0; padding:0; text-align:left!important; white-space:normal!important}
+  .cardtable td.c-first{grid-column:1; grid-row:1}
+  .cardtable td.c-side{grid-column:2; grid-row:1; justify-self:end; align-self:start; text-align:right!important}
+  .cardtable td.c-acts{display:flex; flex-wrap:wrap; gap:6px; padding-top:6px}
+  .cardtable td.c-seats::after{content:" seats"}
+  .cardtable td[data-label]::before{content:attr(data-label); color:var(--dim); font-size:.78rem; margin-right:6px}
+  .cardtable tr.c-extra{display:block; padding:0 0 10px; border-top:0}
+}
 .note{border-left:4px solid var(--brand);
   background:linear-gradient(90deg,var(--wash),var(--wash-far)); padding:12px 16px;
   border-radius:6px; font-size:.88rem; color:var(--text-soft)}
