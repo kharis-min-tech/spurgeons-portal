@@ -3699,7 +3699,10 @@ section('The Hub API');
 let ranApi = false;
 try {
   cp.execFileSync('psql', ['-lqt', 'postgres'], { stdio: 'ignore' });
-  const out = cp.execFileSync('node', ['--test', 'test/'],
+  // each file by name: newer versions of Node will not take a folder here
+  const apiTests = fs.readdirSync(path.join(__dirname, 'api', 'test'))
+    .filter(f => f.endsWith('.test.js')).map(f => 'test/' + f);
+  const out = cp.execFileSync('node', ['--test', ...apiTests],
     { cwd: path.join(__dirname, 'api'), encoding: 'utf8', stdio: ['ignore','pipe','pipe'] });
   const pass = /^. pass (\d+)/m.exec(out), fail = /^. fail (\d+)/m.exec(out);
   ok('every API check passes', fail && fail[1] === '0', (pass ? pass[1] : '?') + ' checks');
@@ -3709,7 +3712,7 @@ try {
     console.log('  --  skipped: no Postgres on this machine, so the API checks could not run.');
     console.log('      brew install postgresql@15 && brew services start postgresql@15');
   } else {
-    ok('every API check passes', false, 'see: cd api && node --test test/');
+    ok('every API check passes', false, 'see: cd api && npm test');
   }
 }
 
