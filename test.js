@@ -3582,6 +3582,10 @@ const gaveUp = run("(() => { const om = openModal; let said = ''; openModal = h 
   "openModal = om; return { said, same: b.status === was, waits: typeof S.sure === 'function' }; })()");
 ok('cancelling asks first', /id="btn-sure"/.test(gaveUp.said) && /data-closemodal/.test(gaveUp.said));
 ok('and nothing is given up until it is answered', gaveUp.same && gaveUp.waits);
+const takenOff = run("(() => { const om = openModal; let said = ''; openModal = h => { said = h; }; " +
+  "askWhyOff({ id:77, by:'Esther Nwosu', room:'main', when:'Friday', from:840, to:960 }); openModal = om; return said; })()");
+ok('taking somebody off the waiting list opens a box for the reason',
+   /data-note="77"/.test(takenOff) && /data-rule="declined:77"/.test(takenOff) && /Keep them on it/.test(takenOff));
 ok('the sign-in code is one box a phone can fill',
    /id="in-code"[^>]*autocomplete="one-time-code"/.test(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')));
 ok('the note says when it is needed', !/if you want one/.test(VIEWS_SRC) &&

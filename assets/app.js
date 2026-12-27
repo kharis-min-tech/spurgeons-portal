@@ -1041,6 +1041,17 @@ function exportPrayer(){
   toast(rows.length + ' sign-up' + (rows.length === 1 ? '' : 's') + ' exported to ' + name + '.', 'good');
 }
 
+/* Somebody on the waiting list has no note box beside them, so taking them off
+   opens one. What was typed stays if the answer cannot be saved. */
+function askWhyOff(q){
+  openModal('<h2>Take ' + esc(q.by) + ' off the waiting list?</h2>' +
+    '<p class="dim">' + esc(roomName(q.room)) + ', ' + esc(q.when) + ', ' + hhmm(q.from) + '\u2013' + hhmm(q.to) + '</p>' +
+    '<label class="field">Why<span class="dim">They are sent it.</span>' +
+    '<input class="reqnote" data-note="' + q.id + '" maxlength="200" autocomplete="off"></label>' +
+    '<div class="row"><button class="btn danger" data-rule="declined:' + q.id + '">Take them off</button>' +
+    '<button class="btn ghost" data-closemodal="1">Keep them on it</button></div>');
+}
+
 async function ruleRequest(id, status){
   const q = REQUESTS.find(x => x.id === id);
   if (!q || !isAdmin()) return;
@@ -1050,7 +1061,7 @@ async function ruleRequest(id, status){
   // Saying no, or putting somebody on the waiting list, without a word of
   // explanation is the thing people complain about. The API insists, and the
   // screen says so before the round trip rather than after it.
-  if (status !== 'approved' && !note) return sayWhyFirst(field);
+  if (status !== 'approved' && !note) return field ? sayWhyFirst(field) : askWhyOff(q);
   if (status === 'approved' && !q.room){
     toast('They typed a room rather than picking one. Say which room they are getting.', 'bad');
     return;
@@ -1062,6 +1073,7 @@ async function ruleRequest(id, status){
       : status === 'waiting' ? 'On the waiting list. ' + q.by + ' has been told.'
       : 'Declined, with your note.',
     status === 'declined' ? 'bad' : 'good');
+  if (out && $('modal-root').innerHTML) closeModal();
   /* The room they have just been given may be one somebody is already down to
      pray in. The meeting wins; the office still has to tell them. */
   if (out && out.prayerWarning) toast(out.prayerWarning, 'bad');
