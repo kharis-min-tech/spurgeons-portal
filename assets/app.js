@@ -82,9 +82,10 @@ function toast(msg, kind){
   document.querySelectorAll('.toast').forEach(t => t.remove());
   const el = document.createElement('div');
   el.className = 'toast ' + (kind || '');
-  el.setAttribute('role','status');
   el.textContent = msg;
-  document.body.appendChild(el);
+  /* The box it goes in is always on the page and is what a screen reader
+     listens to. One that arrives already full of words is often not read. */
+  $('toasts').appendChild(el);
   clearTimeout(toastTimer);
   /* Long enough to read what it says, and gone at a press if it is in the way. */
   el.addEventListener('click', () => el.remove());
@@ -157,8 +158,10 @@ function render(){
       '" style="align-self:flex-start">Go back</button>' +
       '</div></div>';
   }
+  const was = lanesNow();
   $('view').innerHTML = html;
   paintQRs();
+  lanesMove(was);
 
   saveState();                     // so a refresh does not throw the day away
 
@@ -169,6 +172,31 @@ function render(){
       try { if (keep.start != null) el.setSelectionRange(keep.start, keep.end); } catch (e){}
     }
   }
+}
+
+/* A block on a day slides to where it now is, and a new one grows into place,
+ * so a changed time or somebody else's booking is seen to happen. Nothing
+ * moves when nothing changed, and nothing moves for anybody who has asked
+ * for less movement. */
+function lanesNow(){
+  const out = { lanes:{}, blocks:{} };
+  document.querySelectorAll('[data-lane]').forEach(el => { out.lanes[el.dataset.lane] = true; });
+  document.querySelectorAll('[data-block]').forEach(el => {
+    out.blocks[el.dataset.block] = { left: el.style.left, width: el.style.width };
+  });
+  return out;
+}
+function lanesMove(was){
+  if (stillPictures()) return;
+  document.querySelectorAll('[data-block]').forEach(el => {
+    const old = was.blocks[el.dataset.block];
+    const now = { left: el.style.left, width: el.style.width };
+    const from = old || { left: now.left, width: '0%' };
+    const lane = el.closest('[data-lane]');
+    if (old ? (old.left === now.left && old.width === now.width)
+            : !(lane && was.lanes[lane.dataset.lane])) return;
+    el.animate([from, now], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
 }
 
 /* The menu, in its groups.
@@ -526,7 +554,10 @@ async function sendCheckIn(b, room, code, byAdmin, wasLate, arrivedAs){
     tick();
     await refreshBuilding();
     render();
-    toast(said, wasLate && !arrivedAs ? '' : 'good');
+    /* Whoever is standing at the door is told properly, not in a line at the
+       foot of the screen that has gone before they look down. */
+    if (byAdmin) toast(said, 'good');
+    else openModal(youAreInHTML(BOOKINGS.find(x => x.id === b.id) || b, room, said), 'inmodal');
     return out !== false;
   } catch (e) {
     if (e.body && e.body.ask === 'who-arrived'){
@@ -570,9 +601,10 @@ function answerBooking(id, decision){
   const b = allKnownBookings().find(x => x.id === id);
   if (!b) return;
   const where = roomName(b.room);
-  const note = (typeof document !== 'undefined' && document.querySelector)
-    ? (document.querySelector('[data-bookingnote="' + id + '"]') || {}).value || ''
-    : '';
+  const box = (typeof document !== 'undefined' && document.querySelector)
+    ? document.querySelector('[data-bookingnote="' + id + '"]') : null;
+  const note = ((box || {}).value || '').trim();
+  if (decision !== 'approve' && !note) return sayWhyFirst(box);
   return thenRefresh(
     () => decision === 'approve' ? API.approve(id, { note }) : API.decline(id, { note }),
     decision === 'approve'
@@ -587,13 +619,54 @@ function answerBooking(id, decision){
 
 
 
+/* A no with nothing after it is the thing people complain about, so it is
+   asked for at the box it goes in, and stays there until it is filled. */
+function sayWhyFirst(box){
+  if (!box || !box.insertAdjacentHTML) return;
+  if (box.getAttribute('aria-invalid') !== 'true'){
+    const id = 'miss-' + (box.dataset.note || box.dataset.bookingnote || box.id);
+    box.setAttribute('aria-invalid', 'true');
+    box.setAttribute('aria-describedby', id);
+    box.insertAdjacentHTML('afterend', '<span class="fieldmiss" id="' + id +
+      '">Say why first. They are sent it.</span>');
+  }
+  box.focus();
+}
+
+/* Are you sure. For the things that go the moment they are pressed and that
+   the person cannot take back themselves: the room is somebody else's by the
+   time they see their mistake. */
+function areYouSure(o){
+  S.sure = o.go;
+  openModal('<h2>' + esc(o.ask) + '</h2><p class="muted">' + esc(o.why) + '</p>' +
+    '<div class="row"><button class="btn danger" id="btn-sure">' + esc(o.yes) + '</button>' +
+    '<button class="btn ghost" data-closemodal="1">' + esc(o.no) + '</button></div>');
+}
+const whenWords = b => (b.when && b.when !== 'Today' && bookingIso(b) !== TODAY_ISO
+  ? 'on ' + longDate(bookingIso(b)) : 'today') + ', ' + hhmm(b.from) + ' to ' + hhmm(b.to);
+
 function releaseNow(id){
+  const b = BOOKINGS.find(x => x.id === id); if (!b) return;
+  return areYouSure({ ask: 'Release ' + roomName(b.room) + '?',
+    why: b.dept + ' has it ' + whenWords(b) + '. It shows as free to everybody at once.',
+    yes: 'Release it', no: 'Keep it booked', go: () => doReleaseNow(id) });
+}
+function doReleaseNow(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
   return thenRefresh(() => API.release(id),
     roomName(b.room) + ' released. It shows as free to everybody.', 'bad');
 }
 
 function cancelBooking(id){
+  const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
+  if (!b) return;
+  return areYouSure({ ask: 'Cancel ' + roomName(b.room) + '?',
+    why: b.dept + ', ' + whenWords(b) + '. The room goes back to free straight away. ' +
+         (needsApproval() ? 'To get it back you would have to ask the office again.'
+                          : 'To get it back you would have to book it again.'),
+    yes: 'Cancel the booking', no: 'Keep it', go: () => doCancelBooking(id) });
+}
+function doCancelBooking(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b) return;
   if (S.bookResult && S.bookResult.b && S.bookResult.b.id === id) S.bookResult = null;
@@ -608,11 +681,26 @@ function cancelBooking(id){
    and matters when somebody looks at the figures later. */
 function handBack(id){
   const b = BOOKINGS.find(x => x.id === id); if (!b) return;
+  return areYouSure({ ask: 'Hand ' + roomName(b.room) + ' back?',
+    why: 'It is yours until ' + hhmm(b.to) + '. Once it is handed back anybody can have it, ' +
+         'so make sure everybody is out.',
+    yes: 'Hand it back', no: 'We are still in it', go: () => doHandBack(id) });
+}
+function doHandBack(id){
+  const b = BOOKINGS.find(x => x.id === id); if (!b) return;
   return thenRefresh(() => API.release(id, { note: 'Finished early and handed the room back.' }),
     'Handed back. ' + roomName(b.room) + ' shows as free straight away.', 'good');
 }
 
 function skipWeek(id){
+  const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
+  if (!b) return;
+  return areYouSure({ ask: 'Skip this week?',
+    why: roomName(b.room) + ' ' + whenWords(b) + ' goes back to free. ' +
+         'The other weeks carry on as they are.',
+    yes: 'Skip this week', no: 'Keep it', go: () => doSkipWeek(id) });
+}
+function doSkipWeek(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
   if (!b) return;
   return thenRefresh(() => API.cancelBooking(id, { reason: 'This week dropped.' }),
@@ -868,12 +956,7 @@ async function sendPray(){
 async function rulePrayer(id, decision){
   const box = $('pr-say-' + id);
   const note = box ? (box.value || '').trim() : '';
-  if (decision === 'decline' && !note){
-    toast('Say why first. They get sent it, and being told no with nothing after it ' +
-          'is the thing people complain about.', 'bad');
-    if (box && box.focus) box.focus();
-    return;
-  }
+  if (decision === 'decline' && !note) return sayWhyFirst(box);
   const s = PRAYER.find(x => x.id === id);
   await thenRefresh(
     () => decision === 'approve' ? API.approvePrayer(id, { note })
@@ -918,8 +1001,12 @@ async function stopPraying(id){
     return;
   }
 
-  await thenRefresh(() => API.stopPraying(id),
-    'Your name is off the list. Come another time.', 'good');
+  return areYouSure({ ask: 'Take your name off the prayer list?',
+    why: s ? prayerRoomName(s) + ', ' + prayerDayLabel(s.on) + ', ' + hhmm(s.from) + ' to ' + hhmm(s.to) +
+             '. Your space goes to somebody else.' : 'Your space goes to somebody else.',
+    yes: 'Take my name off', no: 'I am still coming',
+    go: () => thenRefresh(() => API.stopPraying(id),
+      'Your name is off the list. Come another time.', 'good') });
 }
 
 async function savePrayerNote(id){
@@ -961,11 +1048,7 @@ async function ruleRequest(id, status){
   // Saying no, or putting somebody on the waiting list, without a word of
   // explanation is the thing people complain about. The API insists, and the
   // screen says so before the round trip rather than after it.
-  if (status !== 'approved' && !note){
-    toast('Say why, so they know where they stand.', 'bad');
-    if (field) field.focus();
-    return;
-  }
+  if (status !== 'approved' && !note) return sayWhyFirst(field);
   if (status === 'approved' && !q.room){
     toast('They typed a room rather than picking one. Say which room they are getting.', 'bad');
     return;
@@ -1141,6 +1224,12 @@ function endSeries(id){
   if (!isAdmin() && sr.by !== S.user.name){
     toast('Only an admin can end somebody else\u2019s plan.', 'bad'); return;
   }
+  return areYouSure({ ask: 'End this plan?',
+    why: roomName(sr.room) + ', every ' + sr.weekday + ' for ' + sr.dept +
+         '. Every week still to come goes back to free. The weeks that have happened stay on the record.',
+    yes: 'End the plan', no: 'Keep it', go: () => doEndSeries(id) });
+}
+function doEndSeries(id){
   return thenRefresh(() => API.endSeries(id),
     out => 'Plan ended. ' + (out.cancelled || 0) + ' week' +
            (out.cancelled === 1 ? '' : 's') + ' still to come ' +
@@ -1162,13 +1251,31 @@ function toggleWeek(id, week){
     toast('A week that was skipped is put back by booking it again under Book a room.', '');
     return;
   }
-  return thenRefresh(() => API.cancelBooking(it.booking.id, { reason: 'One week of a term dropped.' }),
-    'That week is dropped. The rest of the plan carries on.', 'good');
+  return areYouSure({ ask: 'Skip week ' + week + '?',
+    why: roomName(sr.room) + ' on ' + it.date + ' goes back to free. The other weeks carry on as they are.',
+    yes: 'Skip that week', no: 'Keep it',
+    go: () => thenRefresh(() => API.cancelBooking(it.booking.id, { reason: 'One week of a term dropped.' }),
+      'That week is dropped. The rest of the plan carries on.', 'good') });
 }
 
 /* ---------- an admin can put a mark right ----------
    A room the group was in, where the code would not scan, is marked attended
    by an admin. The record says who decided it.                              */
+/* The same, for everybody ticked on the register at once. */
+async function markSelected(ids){
+  if (!isAdmin() || !ids.length) return;
+  let n = 0, why = '';
+  for (const id of ids){
+    try { await API.checkIn(id, { byHand: true, note: 'The code would not scan.' }); n++; }
+    catch (e){ why = e.message; }
+  }
+  S.regSel = {};
+  await refreshBuilding().catch(() => {});
+  armDeadlines(); render();
+  toast(n + ' marked attended.' + (n < ids.length ? ' ' + (ids.length - n) + ' could not be: ' + why : ''),
+    n === ids.length ? 'good' : 'bad');
+}
+
 function markAttended(id){
   const b = BOOKINGS.find(x => x.id === id);
   if (!b || !isAdmin()) return;
@@ -1178,15 +1285,35 @@ function markAttended(id){
 }
 
 /* ---------- modals ---------- */
+let modalFrom = null;                    // what was pressed to open it
 function closeModal(){
   const had = !!$('modal-root').innerHTML;
   $('modal-root').innerHTML = '';
+  S.sure = null;
   // a cancelled picker leaves a select showing something the room does not say
   if (had && S.user && S.page === 'rooms' && isAdmin()) render();
+  /* The keyboard goes back where it was. The screen may have been drawn again
+     underneath, so the button is looked for by what it does. */
+  if (had && modalFrom){
+    const back = modalFrom.isConnected ? modalFrom : document.querySelector(modalFrom.sel);
+    if (back && back.focus) back.focus({ preventScroll:true });
+  }
+  modalFrom = null;
 }
-function openModal(html){
-  $('modal-root').innerHTML = '<div class="backdrop" data-backdrop="1"><div class="modal" role="dialog" aria-modal="true">' +
-    html + '</div></div>';
+function openModal(html, cls){
+  const again = !!$('modal-root').innerHTML, a = document.activeElement;
+  if (!again) modalFrom = null;
+  if (!again && a && a.attributes && a !== document.body){
+    const mark = a.id ? { name:'id', value:a.id }
+      : Array.prototype.find.call(a.attributes, x => x.name.startsWith('data-') && x.value);
+    if (mark){ modalFrom = a; a.sel = '[' + mark.name + '="' + mark.value + '"]'; }
+  }
+  $('modal-root').innerHTML = '<div class="backdrop" data-backdrop="1"><div class="modal' +
+    (cls ? ' ' + cls : '') + (again ? ' again' : '') +
+    '" role="dialog" aria-modal="true" aria-labelledby="modal-name" tabindex="-1">' +
+    html.replace('<h2', '<h2 id="modal-name"') + '</div></div>';
+  const box = document.querySelector('.modal');
+  if (box && box.focus) box.focus({ preventScroll:true });
 }
 function editBooking(id){
   const b = BOOKINGS.find(x => x.id === id) || LATER.find(x => x.id === id);
@@ -1706,23 +1833,69 @@ function stopCamera(){
   const st = $('scanstate'); if (st && st.textContent.startsWith('Point')) st.textContent = 'The camera is off.';
 }
 
+/* ---------- asking from a gap in the day ---------- */
+/* Where along the gap they pressed, to the half hour. A keyboard has no
+   where, so it takes the start of the gap. */
+function laneMinute(el, x){
+  const from = +el.dataset.from, to = +el.dataset.to, box = el.getBoundingClientRect();
+  if (!x || !box.width) return from;
+  const at = from + (x - box.left) / box.width * (to - from);
+  return Math.min(Math.max(Math.floor(at / 30) * 30, from), to - 30);
+}
+function askFromLane(el, e){
+  const [room, iso] = el.dataset.lanebook.split('|');
+  const r = roomById(room);
+  if (!r) return;
+  const onForm = S.page === 'book';
+  if (onForm) readForm();
+  /* With a mouse it is the time the label was showing. Working it out a second
+     time could land on the other side of the half hour. */
+  const from = e && e.detail && e.pointerType === 'mouse' && el.dataset.at ? toMin(el.dataset.at)
+    : laneMinute(el, e && e.detail ? e.clientX : 0);
+  /* On the form the length they chose is kept. From the rooms it is an hour. */
+  const was = toMin(S.form.to) - toMin(S.form.from);
+  const long = onForm && was > 0 ? was : 60;
+  S.form = Object.assign({}, S.form, { room:r.id, typedRoom:r.name, day:iso, overnight:false,
+    from: hhmm(from), to: hhmm(Math.min(from + long, +el.dataset.to, 23 * 60 + 45)) });
+  S.timesSet.f = true;
+  S.bookResult = null; S.askResult = null;
+  if (onForm){ render(); $('f-avail').focus({ preventScroll:true }); return; }
+  S.openRoom = null;
+  go('book');
+}
+/* The time under the pointer, so nobody presses blind. */
+document.addEventListener('pointermove', e => {
+  const el = e.target.closest && e.target.closest('.lanegap');
+  if (!el || e.pointerType === 'touch') return;
+  const at = laneMinute(el, e.clientX), from = +el.dataset.from, to = +el.dataset.to;
+  el.style.setProperty('--at', ((at - from) / (to - from) * 100) + '%');
+  el.dataset.at = hhmm(at);
+}, { passive:true });
+
 /* ---------- foyer ---------- */
 function showFoyer(){
   /* It is its own screen, not a page render() guards, so it checks for itself. */
   if (!ROOMS.length){ toast('There are no rooms to put on the board.', 'bad'); return; }
-  $('foyer-day').textContent = S.dayLabel + ' · ' + hhmm(S.now);
-  $('foyer-list').innerHTML = ROOMS.map(r => {
+  drawFoyer();
+  show('screen-foyer');
+}
+function drawFoyer(){
+  const was = lanesNow(), span = laneSpan(TODAY_ISO);
+  $('foyer-day').textContent = S.dayLabel;
+  $('foyer-clock').textContent = hhmm(S.now);
+  $('foyer-list').innerHTML = laneHoursHTML(span) + ROOMS.map(r => {
     const st = roomState(r.id);
     // a board in the foyer says booked or free and nothing else — no group, no name
-    const txt = st.kind === 'free' ? (st.until ? 'Free until ' + hhmm(st.until) : 'Free all day')
+    const txt = st.kind === 'free' ? freeWords(r.id, st.until)
                                    : 'Booked until ' + hhmm(st.until);
     /* two states and no more. An amber dot would tell the whole foyer that a
        room was booked and nobody turned up, which is nobody's business there. */
     return '<div class="frow ' + (st.kind === 'free' ? 'isfree' : 'isheld') + '">' +
       '<span class="dot ' + (st.kind === 'free' ? 'free' : 'booked') + '"></span>' +
-      '<span class="fn">' + esc(r.name) + '</span><span class="fs">' + esc(txt) + '</span></div>';
+      '<span class="fn">' + esc(r.name) + '</span><span class="fs">' + esc(txt) + '</span>' +
+      laneHTML(r, TODAY_ISO, span) + '</div>';
   }).join('');
-  show('screen-foyer');
+  lanesMove(was);
 }
 
 /* One door's screen: the square, the code, and nothing else.
@@ -1765,7 +1938,7 @@ function resetSignin(){
   $('step-email').hidden = false; $('step-code').hidden = true; $('step-pass').hidden = true;
   offerKharis();
   $('in-pass').value = '';
-  [0,1,2,3,4,5].forEach(i => { $('c' + i).value = ''; });
+  $('in-code').value = '';
   signinMsg(''); S.pendingEmail = null;
 }
 /* Changing the code clears whatever the last try said.
@@ -1788,8 +1961,8 @@ function askForCode(second){
   $('code-sub').textContent = second
     ? 'Second step. We have emailed a 6-digit code to the address on your account'
     : 'If that address has an account, a 6-digit code is on its way to it.';
-  [0,1,2,3,4,5].forEach(i => { $('c' + i).value = ''; });
-  $('c0').focus();
+  $('in-code').value = '';
+  $('in-code').focus();
 }
 
 /* While the portal has no email provider of its own, the API can be told to
@@ -1798,7 +1971,7 @@ function askForCode(second){
    for normal. */
 function showCodeForTesting(code){
   if (!code) return;
-  [0,1,2,3,4,5].forEach(i => { $('c' + i).value = code[i]; });
+  $('in-code').value = code;
   signinMsg('<div class="note">Code <b>' + esc(code) + '</b>, filled in for you. ' +
     'The portal is set to show codes instead of emailing them. For building it, ' +
     'not for the church.</div>');
@@ -1844,8 +2017,7 @@ async function doSignIn(person){
   S.page = S.inviteBooking ? 'invite' : homePage();
   armDeadlines();
   show('screen-app');
-  render();
-  toast('Signed in as ' + person.name + ' \u00b7 ' + ROLE_LABEL[person.role], 'good');
+  render();                     // their name is in the corner; nothing needs announcing
 }
 
 /* ---------- events ---------- */
@@ -1885,6 +2057,7 @@ document.addEventListener('click', e => {
   if (d.sharecal){ shareCalendar(); return; }
   if (d.copycal){ copyCalendar(); return; }
   if (d.opencal){ showPublicCalendar(calendarScope()); return; }
+  if (d.lanebook){ askFromLane(t, e); return; }
   if (d.nav){ go(d.nav); return; }
   if (d.locked){ pressLocked(d.locked); return; }
   // the whole day of a room is an admin's view of the building, nobody else's
@@ -2054,7 +2227,7 @@ document.addEventListener('click', e => {
           ? 'Nobody checked in, so ' + roomName(b.room) + ' went back to free. There is nothing to ' +
             'invite anybody to. Scan at the door to take it back, if it is still free.'
         : checkInState(b) === 'early'
-          ? 'Inviting opens at ' + hhmm(checkInOpensAt(b)) + ', five minutes before it starts, the same ' +
+          ? 'Inviting opens at ' + hhmm(checkInOpensAt(b)) + ', ' + openEarlyWords() + ', the same ' +
             'moment checking in does.'
           : 'That meeting is over, so the room is no longer yours.', 'bad');
       return;
@@ -2167,10 +2340,15 @@ document.addEventListener('click', e => {
       break;
     }
     case 'btn-verify': {
-      const code = [0,1,2,3,4,5].map(i => $('c' + i).value).join('');
+      const code = $('in-code').value;
       if (code.length < 6){ signinMsg('<div class="note bad">Type all six digits.</div>'); return; }
       if (!S.pendingEmail){ resetSignin(); return; }
-      API.giveCode(S.pendingEmail, code).then(doSignIn).catch(signinProblem);
+      if (S.checkingCode) return;            // Enter and the sixth digit are one try
+      S.checkingCode = true;
+      signinBusy(true);
+      API.giveCode(S.pendingEmail, code).then(doSignIn).catch(e => {
+        signinProblem(e); $('in-code').select();
+      }).finally(() => { S.checkingCode = false; });
       break;
     }
     case 'btn-burger': toggleDrawer(); break;
@@ -2181,6 +2359,8 @@ document.addEventListener('click', e => {
     case 'btn-morereg': S.reg.limit += PAGE; render(); break;
     case 'btn-clearfilter': S.reg = { q:'', mark:'', room:'', limit:PAGE }; render(); break;
     case 'btn-selnone': S.regSel = {}; render(); break;
+    case 'btn-selattend': markSelected(t.dataset.ids.split(',').map(Number)); break;
+    case 'btn-sure': { const go = S.sure; closeModal(); if (go) go(); break; }
     case 'btn-seldel': confirmDelete(Object.keys(S.regSel).filter(k => S.regSel[k]).map(Number)); break;
     case 'btn-signout':
       stopCamera(); closeDrawer();
@@ -2273,7 +2453,12 @@ document.addEventListener('change', e => {
   if (['f-room','f-dept','f-day','f-from','f-to','f-holder','f-weeks'].includes(e.target.id)){
     const keep = S.form.overnight;
     readForm(); S.form.overnight = keep; S.bookResult = null;
-    if (e.target.id === 'f-room') $('f-avail').innerHTML = roomAnswerHTML(S.form);
+    if (e.target.id === 'f-room'){
+      const was = lanesNow();
+      $('f-avail').innerHTML = roomAnswerHTML(S.form);
+      $('f-lane').innerHTML = bookLaneHTML(S.form);
+      lanesMove(was);
+    }
     if (['f-room','f-dept','f-holder'].includes(e.target.id)) return;   // keep the caret where it is
     render(); return;
   }
@@ -2311,12 +2496,6 @@ document.addEventListener('change', e => {
     Promise.all([refreshLogs(), also]).then(render);
     return;
   }
-  if (e.target.id === 'f-grace'){
-    // The church's settings live in the church's database, not this browser.
-    saveKeeping({ grace_minutes: +e.target.value },
-      'Grace period set to ' + (+e.target.value) + ' minutes for the whole building.');
-    return;
-  }
 });
 
 function saveConfig(){
@@ -2351,21 +2530,40 @@ document.addEventListener('input', e => {
   }
   if (e.target.id === 'r-q'){ S.reg.q = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'pr-q'){ S.prayQ = e.target.value; S.prayLimit = PAGE; render(); return; }
-  if (/^c[0-5]$/.test(e.target.id || '')){
+  if (e.target.id === 'in-code'){
     // Any change to the code, including rubbing a digit out, ends the last
     // attempt — so the complaint about it goes too.
     codeChanged();
-    if (e.target.value){
-      const next = $('c' + (+e.target.id[1] + 1)); if (next) next.focus();
-    }
+    /* Typed, pasted with a space in the middle, or filled in by the phone. The
+       sixth digit is the answer, so there is no button to go and find. */
+    const code = e.target.value.replace(/\D/g, '').slice(0, 6);
+    if (code !== e.target.value) e.target.value = code;
+    if (code.length === 6) $('btn-verify').click();
+  }
+  if (e.target.getAttribute && e.target.getAttribute('aria-invalid') === 'true' && e.target.value.trim() &&
+      e.target.id !== 'f-dept'){
+    const miss = $(e.target.getAttribute('aria-describedby'));
+    e.target.removeAttribute('aria-invalid'); e.target.removeAttribute('aria-describedby');
+    if (miss) miss.remove();
   }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape'){ closeModal(); closeDrawer(); }
+  /* Tab goes round the open box and does not wander off behind it. */
+  const box = e.key === 'Tab' && document.querySelector('.modal');
+  if (box){
+    const stops = Array.prototype.filter.call(
+      box.querySelectorAll('a[href],button,input,select,textarea'), x => !x.disabled && x.offsetParent);
+    const first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+    if (!first) e.preventDefault();
+    else if (e.shiftKey ? (at === first || at === box) : at === last){
+      e.preventDefault(); (e.shiftKey ? last : first).focus();
+    }
+  }
   if (e.key === 'Enter' && !e.target.closest('textarea')){
     if (e.target.id === 'in-email') $('btn-send').click();
     if (e.target.id === 'in-pass') $('btn-pass').click();
-    if (/^c[0-5]$/.test(e.target.id || '')) $('btn-verify').click();
+    if (e.target.id === 'in-code') $('btn-verify').click();
     if (['f-room','f-dept','f-day'].includes(e.target.id)){ e.preventDefault(); $('btn-check').click(); }
     if (['p-room','p-dept'].includes(e.target.id)){ e.preventDefault(); $('btn-checkplan').click(); }
     if (e.target.id === 'f-scancode'){ e.preventDefault(); typeCode(); }
@@ -2373,8 +2571,48 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('submit', e => e.preventDefault());
 
+/* ---------- the clock, and what everybody else is doing ----------
+   The screen used to keep the time it was opened at, so a board left in the
+   foyer was wrong by lunch. The clock runs on by itself, and once a minute
+   the portal asks what has changed.
+
+   It never draws over somebody. A box with something typed in it, an open
+   question or a tab nobody is looking at is left alone. */
+const LIVE_PAGES = ['rooms','myday','mine','calendar','register','requests','prayer'];
+function inTheMiddleOfSomething(){
+  if (S.loading || $('modal-root').innerHTML || S.quickDay || S.pickOpen) return true;
+  if (S.calDay || S.regDay || S.prayDay) return true;      // looking at another day
+  return Array.prototype.some.call(document.querySelectorAll('#view input, #view textarea, #view select'),
+    x => x === document.activeElement || (x.defaultValue !== undefined && x.type !== 'checkbox' && x.value !== x.defaultValue));
+}
+let askedAt = Date.now(), minuteSeen = null;
+function minuteTurned(){
+  if (!S.user || !S.nowAt) return;
+  const now = S.nowBase + Math.floor((Date.now() - S.nowAt) / 60000);
+  const foyer = !$('screen-foyer').hidden;
+  const board = foyer || (!$('screen-app').hidden && LIVE_PAGES.includes(S.page));
+  if (now === minuteSeen || now === S.now) return;
+  minuteSeen = now;                        // once a minute, whatever comes back
+  if (now < 1440) S.now = now;
+  $('daychip').textContent = S.dayLabel + ' · ' + hhmm(S.now);
+  if (document.hidden || !board || (!foyer && inTheMiddleOfSomething())) return;
+  askedAt = Date.now();
+  refreshBuilding().then(ok => {
+    if (!S.user){ resetSignin(); show('screen-signin'); return; }
+    if (!ok) return;                       // it will be asked again in a minute
+    armDeadlines();
+    if (foyer) drawFoyer();
+    else if (!inTheMiddleOfSomething()) render();
+  });
+}
+/* Back on the tab after a while: say what is true now, not in a minute. */
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - askedAt > 60000){ minuteSeen = null; S.now = -1; minuteTurned(); }
+});
+
 /* ---------- tickers ---------- */
 setInterval(() => {
+  minuteTurned();
   /* The countdown on screen. The grace period itself is run by the Hub API,
      once a minute, whether or not anybody has the portal open — see
      api/src/sweep.js. A browser deciding when a room frees would mean the

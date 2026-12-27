@@ -786,6 +786,10 @@ function roomState(roomId){
     .sort((a,c) => a.from - c.from)[0];
   return { kind:'free', until: soon ? soon.from : null, next: soon };
 }
+/* "All day" beside a morning that is plainly drawn as taken is not true, so a
+   room that has been used already is free from now on. */
+const freeWords = (roomId, until) => until ? 'Free until ' + hhmm(until)
+  : laneBlocks(roomId, TODAY_ISO).some(b => b.from < S.now) ? 'Free from now on' : 'Free all day';
 function stateLine(st){
   if (st.kind === 'free')  return st.until ? 'Free until ' + hhmm(st.until) : 'Free all day';
   if (st.kind === 'inuse') return 'In use until ' + hhmm(st.until) + ' · ' + st.booking.dept;
@@ -1021,11 +1025,11 @@ function roomThumb(r){
   if (shots.length) return shots[0];
   let h = 0;
   for (let i = 0; i < r.id.length; i++) h = (h * 131 + r.id.charCodeAt(i) * 17) >>> 0;
-  /* A plan of the room, drawn in the church's violet on a pale tint of it, like
+  /* A plan of the room, drawn in ink on a pale tint, like
      the floor plans by the doors. Each room gets its own layout and its own
      shade, so they are still told apart at a glance.                          */
   const paper = ['#F4F1F8', '#EFEBF6', '#F6F3FA', '#EBE6F2', '#F2EEF8'][h % 5];
-  const ink = '#630ED4';
+  const ink = '#282676';
   const variant = h % 3;
   const inner = variant === 0
       ? '<rect x="40" y="62" width="80" height="22" rx="3"/><circle cx="34" cy="73" r="7"/><circle cx="126" cy="73" r="7"/>'
@@ -1049,6 +1053,43 @@ function upcomingForMe(){
   const later = mine().filter(b => b.from > S.now && b.status !== 'released');
   return later.concat(LATER.filter(b => b.by === (S.user && S.user.name)));
 }
+/* ---- a day, drawn as a line ----------------------------------------------
+   A room is a row, the hours run across it, and whatever has the room is a
+   block where it falls. The gaps are the answer to the question people come
+   here with, so a gap can be pressed to ask for it.
+
+   What it tells a member is when a room is taken and nothing more: no
+   department, no name. The office is told what each one is for. */
+const inTheWay = b => b.status === 'booked' || b.status === 'in-use' || b.status === 'pending';
+function laneBlocks(roomId, iso){
+  const today = bookingsOn(iso).filter(b => b.room === roomId && inTheWay(b))
+    .map(b => ({ id:b.id, from:b.from, to:Math.min(endOf(b), 1440), b }));
+  /* and one from the evening before that is still going past midnight */
+  const eve = bookingsOn(shiftIso(iso, -1))
+    .filter(b => b.room === roomId && inTheWay(b) && b.endsNextDay)
+    .map(b => ({ id:b.id, from:0, to:b.to, b }));
+  return eve.concat(today).sort((a, b) => a.from - b.from);
+}
+/* The hours on show: eight till ten, and wider when something is. Every lane
+   on a screen shares one span, or the blocks would not line up. */
+function laneSpan(iso, extra){
+  let a = 8 * 60, z = 22 * 60;
+  ROOMS.reduce((all, r) => all.concat(laneBlocks(r.id, iso)), []).concat(extra || [])
+    .forEach(b => { a = Math.min(a, b.from); z = Math.max(z, b.to); });
+  return [Math.max(0, Math.floor(a / 60) * 60), Math.min(1440, Math.ceil(z / 60) * 60)];
+}
+/* The parts of the day nobody has, from now on if it is today. */
+function laneGaps(roomId, iso, span){
+  let at = iso === TODAY_ISO ? Math.max(span[0], Math.ceil(S.now / 15) * 15) : span[0];
+  const out = [];
+  laneBlocks(roomId, iso).forEach(b => {
+    if (b.from - at >= 30) out.push({ from:at, to:b.from });
+    at = Math.max(at, b.to);
+  });
+  if (span[1] - at >= 30) out.push({ from:at, to:span[1] });
+  return out;
+}
+
 const freeRoomsNow = () => ROOMS.filter(r => visibleState(r.id).kind === 'free');
 /* What this viewer should be told about a room, right now. */
 function visibleState(roomId){
@@ -1090,7 +1131,10 @@ const ICON_PATHS = {
   cross: 'M7 7l10 10M17 7L7 17',
   ring:  'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7.5v5l3.5 2',
-  dots:  'M7 12h.01M12 12h.01M17 12h.01'
+  dots:  'M7 12h.01M12 12h.01M17 12h.01',
+  left:  'M14.5 6l-6 6 6 6',
+  right: 'M9.5 6l6 6-6 6',
+  down:  'M6 9.5l6 6 6-6'
 };
 function drawMark(name){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
@@ -1101,6 +1145,8 @@ function drawMark(name){
 const MARKS = {
   'attended':  { label:'Attended',  aria:'Attended',  tone:'free', icon:'tick'  },
   'late':      { label:'Late',      aria:'Late',      tone:'held', icon:'clock' },
+  /* Nobody has had to do anything yet, so it wears no colour. Indigo is the
+     colour of waiting for the office on the calendar, and only that. */
   'scheduled': { label:'Scheduled', aria:'Scheduled', tone:'flat', icon:'ring'  },
   'absent':    { label:'Absent',    aria:'Absent',    tone:'away', icon:'cross' },
   'pending':   { label:'Waiting for approval', aria:'Waiting for approval', tone:'held', icon:'dots' }
@@ -1118,6 +1164,9 @@ function markFor(b){
    Check-in opens five minutes before the start, never earlier — so nobody can
    mark a room in use from their sofa the night before. It stays open until the
    booking ends; a scan after the grace period has run out counts as late.    */
+/* The church sets how early the door opens, so no sentence may say a number
+   of its own. */
+const openEarlyWords = () => S.openEarlyMin ? S.openEarlyMin + ' minutes before it starts' : 'when it starts';
 function checkInOpensAt(b){ return b ? b.from - S.openEarlyMin : 0; }
 /* Which day a booking is on. Today's carry no date of their own. */
 const bookingIso = b => (b && (b.on || (b.when ? isoFromLabel(b.when) : null))) || TODAY_ISO;
@@ -1514,6 +1563,7 @@ function takeBuilding(state){
   THIS_YEAR  = Number(String(state.today).slice(0, 4)) || THIS_YEAR;
   const clockWasUnknown = !S.now;
   S.now      = state.now;
+  S.nowBase  = state.now; S.nowAt = Date.now();   // so the clock runs on between answers
   S.todayNum = dateOf(state.today).getDate();
   S.dayLabel = longDate(state.today);
   /* The clock has arrived, so any form still sitting on a fixed hour can

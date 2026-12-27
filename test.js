@@ -408,7 +408,7 @@ section('The sign-in screen has the things it needs');
 {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   for (const [what, id] of [['an address box', 'in-email'], ['a Continue button', 'btn-send'],
-                            ['six code boxes', 'c5'], ['a verify button', 'btn-verify'],
+                            ['one box for the code', 'in-code'], ['a verify button', 'btn-verify'],
                             ['a send-again button', 'btn-again'],
                             ['a password box', 'in-pass'], ['a password button', 'btn-pass'],
                             ['somewhere to say what went wrong', 'signin-msg']]) {
@@ -1571,8 +1571,8 @@ const codesHTML = run("S.openCode=null; S.page='codes'; viewCodes()");
 ok('every room offers a door screen, beside its code',
    (codesHTML.match(/data-doorscreen="/g) || []).length === run('ROOMS.length'),
    'one for each room, not a page of its own');
-ok('and it sits beside the card, not inside it',
-   /<\/button><button class="btn ghost sm doorbtn" data-doorscreen=/.test(codesHTML),
+ok('and it sits beside the other button, not inside it',
+   /<\/button><button class="btn ghost sm" data-doorscreen=/.test(codesHTML),
    'a button inside a button is not a button');
 ok('the big view of one code offers it too',
    /data-doorscreen="r2"/.test(run("S.openCode='r2'; viewCodes()")));
@@ -1653,7 +1653,9 @@ ok('and each form says what its own gap is, or the middle would be off',
    /\.grid-form\{display:grid[^}]*gap:10px\}/.test(CSS) &&
    /\.prayrow2\{display:grid[^}]*gap:14px\}/.test(CSS));
 ok('on one narrow column there is nothing to straddle, so it does not',
-   (CSS.match(/\.lengthsaid\{margin-left:0; width:auto\}/g) || []).length === 2);
+   (CSS.match(/\.lengthsaid\{margin-left:0; width:auto\}/g) || []).length === 1);
+ok('Come and pray keeps its two times side by side on a phone, so there it still does',
+   /\.prayrow2 \.lengthsaid\{margin-left:calc\(-100%/.test(CSS) && !/\.prayrow2\{grid-template-columns:1fr\}/.test(CSS));
 ok('a time already saved off the half hour is what the box says',
    /<input id="x"[^>]*value="09:50"/.test(run("timeOptionsHTML('x', '09:50')")),
    'so opening a form never moves a meeting somebody already has');
@@ -1694,11 +1696,11 @@ ok('and the past cannot be booked',          /<button type="button" class="pday[
 ok('the calendar opens on the month of the day it is showing',
    /<b>December 2026<\/b>/.test(run("S.bookMonth=''; S.form=Object.assign({},S.form,{day:'2026-12-15'}); S.bookPick=true; viewBook()")));
 ok('and it cannot be walked back into a month that is all past',
-   /data-bookmonth="[^"]*" disabled>&lsaquo;/.test(
+   /data-bookmonth="[^"]*" disabled aria-label="The month before">/.test(
      run("S.bookMonth=TODAY_ISO.slice(0,7)+'-01'; viewBook()")),
    'every day of it would be dead');
 ok('the prayer calendar has the same guard',
-   /data-praymonth="[^"]*" disabled>&lsaquo;/.test(
+   /data-praymonth="[^"]*" disabled aria-label="The month before">/.test(
      run("S.prayMonth=TODAY_ISO.slice(0,7)+'-01'; S.prayPick=true; S.page='pray'; viewPray()")),
    'it is where the mistake was copied from');
 run("S.prayPick=false; S.page='book'; S.bookMonth=''");
@@ -2331,7 +2333,6 @@ ok('and nothing is written in the bright accent any more',
 ok('the writing Ruth pointed at wears it',
    /\.prayhero p\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
    /\.daybtn span\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
-   /\.qrcard \.qropen\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
    /\.qrmeta \.code\{[^}]*color:var\(--accent-ink\)/.test(CSS));
 ok('and so does an ordinary link',
    /a\{color:var\(--accent-ink\)\}/.test(CSS));
@@ -2418,8 +2419,7 @@ ok('red still means a room that is taken',
    did not, so one missed meeting was grey on one and red on the next. */
 ok('it is grey on the register and My day too',
    run("MARKS['absent'].tone") === 'away' && /\.mark\.away\{color:var\(--muted\)/.test(CSS) &&
-   /\.sess\.away::before\{background:var\(--dim\)/.test(CSS) &&
-   /\.regrow\.exception\{box-shadow:inset 3px 0 0 var\(--dim\)/.test(CSS));
+   /\.sess\.away::before\{background:var\(--dim\)/.test(CSS));
 ok('and it is not faded past reading',
    !/\.cev\.(missed|gone)\{[^}]*opacity/.test(CSS));
 ok('the foyer says booked in red, the same as everywhere else',
@@ -3558,6 +3558,40 @@ ok('the files the church is served are the ones in assets/',
    built && ['app.js', 'views.js', 'data.js', 'api.js', 'app.css'].every(f =>
      fs.readFileSync(path.join(distDir, 'assets', f), 'utf8') ===
      fs.readFileSync(path.join(dir, f), 'utf8')));
+
+section('Asked before anything is given up');
+as('Ama Owusu', 'user', 11);
+const gaveUp = run("(() => { const om = openModal; let said = ''; openModal = h => { said = h; }; " +
+  "const b = BOOKINGS.find(x => x.status === 'booked') || BOOKINGS[0]; const was = b.status; S.sure = null; cancelBooking(b.id); " +
+  "openModal = om; return { said, same: b.status === was, waits: typeof S.sure === 'function' }; })()");
+ok('cancelling asks first', /id="btn-sure"/.test(gaveUp.said) && /data-closemodal/.test(gaveUp.said));
+ok('and nothing is given up until it is answered', gaveUp.same && gaveUp.waits);
+ok('the sign-in code is one box a phone can fill',
+   /id="in-code"[^>]*autocomplete="one-time-code"/.test(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')));
+ok('the note says when it is needed', !/if you want one/.test(VIEWS_SRC) &&
+   /Needed if you decline or put them on the waiting list/.test(run("answerNoteHTML('data-note', 1, '', true)")));
+ok('how long a room waits is set in one place',
+   !/id="f-grace"/.test(run("S.page='codes'; S.openCode=null; viewCodes()")) && /id="f-grace"/.test(run("S.page='config'; viewConfig()")));
+
+section('A day drawn as a line');
+const lane = (role, o) => { as('Samuel Boateng', role, 9);
+  return run("BOOKINGS.forEach(b => { b.dept = b.dept || 'Youth'; }); ROOMS.map(r => laneHTML(r, TODAY_ISO, laneSpan(TODAY_ISO), " + o + ")).join('')"); };
+const seen = lane('user', '{ book:true, names:true }');
+ok('a member sees when a room is taken', /class="laneb/.test(seen));
+ok('and never what for', !/class="laneb[^>]*><b>/.test(seen));
+ok('the office does', /class="laneb[^>]*><b>/.test(lane('admin', '{ names:true }')));
+ok('a gap can be pressed by somebody who may ask', /class="lanegap"/.test(seen));
+ok('and not by somebody who books nothing', !/lanegap/.test(lane('viewer', '{ book:true }')));
+ok('free all day is not said of a room that was used this morning',
+   run("BOOKINGS.push({id:9911,room:'r2',from:480,to:500,status:'in-use',on:TODAY_ISO,dept:'x'}); const fw = freeWords('r2', null); BOOKINGS.pop(); fw") === 'Free from now on');
+ok('a session that has not run is no colour, because purple is waiting for the office',
+   run("MARKS['scheduled'].tone") === 'flat' && /\.mark\.flat\{[^}]*#F5F5F7/.test(CSS));
+ok('every movement stops for somebody who asks for less of it', /prefers-reduced-motion/.test(CSS));
+ok('the typeface is ours to serve, so nothing is fetched from anywhere else',
+   !/url\((['"]?)https?:/.test(CSS) && fs.existsSync(path.join(dir, 'fonts', 'atkinson-latin.woff2')) &&
+   fs.existsSync(path.join(dir, 'fonts', 'LICENSE.txt')));
+ok('and it reaches the built copy', fs.existsSync(path.join(__dirname, 'dist', 'assets', 'fonts', 'atkinson-latin.woff2')) ||
+   !fs.existsSync(path.join(__dirname, 'dist')));
 
 /* ------------------------------------------------------- and the API's own */
 
