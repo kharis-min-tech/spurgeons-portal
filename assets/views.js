@@ -322,7 +322,7 @@ function viewMine(){
   });
 
   if (nowB && nowB.status === 'in-use'){
-    html += '<div class="card stack" style="border-color:rgba(52,211,153,.45)">' +
+    html += '<div class="card stack" style="border-color:rgba(204,41,54,.35)">' +
       '<div class="row"><span class="pill inuse">in use</span><span class="spacer"></span>' +
       '<span class="dim">everybody can see this</span></div>' +
       '<h2>' + esc(roomName(nowB.room)) + ' is in use</h2>' +
@@ -1426,7 +1426,7 @@ function viewRegister(){
         '<b>' + esc(g.name) + '</b><span class="spacer"></span>' +
         (att  ? '<span class="chip ok">' + att  + ' attended</span>' : '') +
         (late ? '<span class="chip warn">' + late + ' late</span>' : '') +
-        (abs  ? '<span class="chip bad">' + abs  + ' absent</span>' : '') +
+        (abs  ? '<span class="chip away">' + abs  + ' absent</span>' : '') +
       '</div>' +
       '<div class="reg">' + g.rows.map(b => {
         const k = markFor(b), running = isToday && b.from <= S.now && b.to > S.now;
@@ -1445,7 +1445,8 @@ function viewRegister(){
             (picked ? ' checked' : '') + ' aria-label="Pick this booking"></label>' +
           /* the row itself opens it — any booking, whatever its mark */
           '<button class="rbody" data-regopen="' + b.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
-            '<span class="rt"><b>' + hhmm(b.from) + '</b>' + hhmm(b.to) + '</span>' +
+            '<span class="rt"><b>' + hhmm(b.from) + '</b>' + hhmm(b.to) +
+              (running && k !== 'absent' ? '<span class="rnow">now</span>' : '') + '</span>' +
             '<span class="rr"><b>' + esc(roomName(b.room)) + '</b>' +
             '<span>' + esc(b.dept) +
             (b.checkInAt != null && (k === 'attended' || k === 'late')

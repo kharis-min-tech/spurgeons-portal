@@ -408,9 +408,9 @@ main{min-width:0}
 .foyer .frow .fn{font-family:var(--display); font-size:clamp(1.3rem,3.2vw,2rem); font-weight:600; flex:1 1 auto; min-width:0}
 .foyer .frow .fs{font-size:clamp(.95rem,2vw,1.3rem); font-weight:600; text-align:right}
 .foyer .frow.isfree{border-color:#2F8F60} .foyer .frow.isfree .fs{color:#6FD39F}
-.foyer .frow.isheld .fs{color:#F0B64B}
+.foyer .frow.isheld .fs{color:#FF9AA2}
 .foyer .dot.free{background:#6FD39F; box-shadow:0 0 0 4px rgba(111,211,159,.18)}
-.foyer .dot.booked{background:#7C858C; box-shadow:0 0 0 4px rgba(124,133,140,.16)}
+.foyer .dot.booked{background:#F25C69; box-shadow:0 0 0 4px rgba(242,92,105,.18)}
 
 /* ---------- modal + toast ---------- */
 .backdrop{position:fixed; inset:0; background:rgba(16,14,22,.45); backdrop-filter:blur(3px); z-index:50;
@@ -541,9 +541,12 @@ main{min-width:0}
 .cev.lately .cvt i{color:var(--held-ink)}
 .cev.inuse{box-shadow:inset 2px 0 0 var(--gone); background:rgba(204,41,54,.07)}
 .cev.held{box-shadow:inset 2px 0 0 var(--gone)}
-.cev.gone{box-shadow:inset 2px 0 0 var(--dim); opacity:.72}
+/* Quiet by colour, not by fading: a faded card takes its small writing below
+   what can be read. */
+.cev.gone{box-shadow:inset 2px 0 0 var(--dim)}
+.cev.gone b,.cev.missed b{color:var(--muted); font-weight:500}
 .cev.came{box-shadow:inset 2px 0 0 var(--free); background:rgba(15,138,79,.07)}
-.cev.missed{box-shadow:inset 2px 0 0 var(--dim); background:rgba(115,115,126,.07); opacity:.78}
+.cev.missed{box-shadow:inset 2px 0 0 var(--dim); background:rgba(115,115,126,.07)}
 .cev .cvt{display:flex; align-items:baseline; gap:7px; flex-wrap:wrap; white-space:nowrap;
   font-family:var(--mono); font-size:.72rem; font-weight:400; color:var(--dim)}
 .cev .cvt i{font-style:normal; font-size:.68rem; font-weight:500; letter-spacing:0; color:var(--held-ink);
@@ -630,6 +633,9 @@ main{min-width:0}
 .mark.held i{background:rgba(212,146,10,.22)}
 .mark.gone{color:var(--gone-ink); border-color:rgba(204,41,54,.4); background:rgba(204,41,54,.09)}
 .mark.gone i{background:rgba(204,41,54,.22)}
+/* absent. Ruth, 20 December: grey, so red means one thing, a room that is taken. */
+.mark.away{color:var(--muted); border-color:rgba(115,115,126,.4); background:rgba(115,115,126,.08)}
+.mark.away i{background:rgba(115,115,126,.2)}
 .mark.info{color:var(--accent-ink); border-color:rgba(61,58,223,.32); background:rgba(61,58,223,.07)}
 .mark.info i{background:rgba(61,58,223,.16)}
 .mark.flat{color:var(--muted); border-color:var(--line); background:var(--surface-2)}
@@ -652,8 +658,10 @@ main{min-width:0}
 .regrow .rr b{font-size:.91rem; font-weight:600}
 .regrow .rr span{display:block; font-size:.8rem; color:var(--muted)}
 .regrow .ra{display:flex; align-items:center; gap:9px; flex-wrap:wrap; justify-content:flex-end; flex:none}
-.regrow.exception{box-shadow:inset 3px 0 0 var(--gone)}
-.regrow.now{box-shadow:inset 3px 0 0 var(--brand)}
+.regrow.exception{box-shadow:inset 3px 0 0 var(--dim)}
+/* on now: said in a word, because a stripe in the waiting colour said something else */
+.regrow.now{background:#F6F6F8}
+.regrow .rnow{display:block; font-family:var(--body); font-size:.7rem; font-weight:600; color:var(--text)}
 
 /* a percentage read-out that is not a chart */
 .rate{display:flex; align-items:center; gap:14px; flex-wrap:wrap}
@@ -834,6 +842,7 @@ main{min-width:0}
 .sess.free::before{background:var(--free)}
 .sess.held::before{background:var(--held)}
 .sess.gone::before{background:var(--gone)}
+.sess.away::before{background:var(--dim)}
 .sess.flat::before{background:var(--brand)}
 .sess .sbody{min-width:0; display:flex; flex-direction:column; gap:1px; padding-left:6px}
 .sess .skind{font-size:.82rem; font-weight:400; color:var(--muted)}
@@ -848,6 +857,7 @@ main{min-width:0}
 .sess.free .sicon{background:rgba(15,138,79,.18); border-color:rgba(15,138,79,.5); color:var(--free-ink)}
 .sess.held .sicon{background:rgba(212,146,10,.18); border-color:rgba(212,146,10,.5); color:var(--held-ink)}
 .sess.gone .sicon{background:rgba(204,41,54,.18); border-color:rgba(204,41,54,.5); color:var(--gone-ink)}
+.sess.away .sicon{background:rgba(115,115,126,.14); border-color:rgba(115,115,126,.5); color:var(--muted)}
 .sess.flat .sicon{background:rgba(61,58,223,.2); border-color:var(--brand); color:var(--accent-ink)}
 .sess .slabel{font-size:.7rem; font-weight:600; color:var(--muted); white-space:nowrap}
 .sess .sact{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
@@ -944,6 +954,7 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 .avatar.sm{width:22px; height:22px; font-size:.64rem}
 .chip.ok{color:var(--free-ink); border-color:rgba(15,138,79,.3); background:rgba(15,138,79,.08)}
 .chip.warn{color:var(--held-ink); border-color:rgba(212,146,10,.3); background:rgba(212,146,10,.08)}
+.chip.away{color:var(--muted); border-color:rgba(115,115,126,.35); background:rgba(115,115,126,.08)}
 .chip.bad{color:var(--gone-ink); border-color:rgba(204,41,54,.32); background:rgba(204,41,54,.08)}
 
 /* a member's room is theirs for the length of the meeting, and no longer */

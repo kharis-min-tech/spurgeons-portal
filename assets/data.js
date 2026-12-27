@@ -1033,7 +1033,7 @@ const MARKS = {
   'attended':  { label:'Attended',  aria:'Attended',  tone:'free', icon:'tick'  },
   'late':      { label:'Late',      aria:'Late',      tone:'held', icon:'clock' },
   'scheduled': { label:'Scheduled', aria:'Scheduled', tone:'flat', icon:'ring'  },
-  'absent':    { label:'Absent',    aria:'Absent',    tone:'gone', icon:'cross' },
+  'absent':    { label:'Absent',    aria:'Absent',    tone:'away', icon:'cross' },
   'pending':   { label:'Waiting for approval', aria:'Waiting for approval', tone:'held', icon:'dots' }
 };
 function markFor(b){

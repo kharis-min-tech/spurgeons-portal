@@ -2335,6 +2335,19 @@ ok('nothing about absent is red any more',
    !/\.(dot\.away|cev\.missed)\{[^}]*(var\(--gone\)|204,41,54)/.test(CSS));
 ok('red still means a room that is taken',
    /\.cev\.inuse\{box-shadow:inset 2px 0 0 var\(--gone\)/.test(CSS));
+/* The calendar went grey on 20 December and the other screens that say absent
+   did not, so one missed meeting was grey on one and red on the next. */
+ok('it is grey on the register and My day too',
+   run("MARKS['absent'].tone") === 'away' && /\.mark\.away\{color:var\(--muted\)/.test(CSS) &&
+   /\.sess\.away::before\{background:var\(--dim\)/.test(CSS) &&
+   /\.regrow\.exception\{box-shadow:inset 3px 0 0 var\(--dim\)/.test(CSS));
+ok('and it is not faded past reading',
+   !/\.cev\.(missed|gone)\{[^}]*opacity/.test(CSS));
+ok('the foyer says booked in red, the same as everywhere else',
+   /\.foyer \.dot\.booked\{background:#F25C69/.test(CSS) && /\.foyer \.frow\.isheld \.fs\{color:#FF9AA2/.test(CSS));
+ok('a booking on now says so in a word, not in the waiting colour',
+   !/\.regrow\.now\{[^}]*var\(--brand\)/.test(CSS) &&
+   /class="rnow">now</.test(fs.readFileSync(path.join(dir, 'views.js'), 'utf8')));
 
 /* ------------------------------------- a building with no rooms left in it
    Ruth, 21 December, pointing at "That is the last room. The portal needs
