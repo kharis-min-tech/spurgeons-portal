@@ -1715,14 +1715,34 @@ async function doDelete(ids){
  * about retiring it, and the calendar then marked those meetings "retired".
  * Ruth, 21 December: "what does that even mean". One word, the plain one, all
  * the way through.                                                        */
-function confirmRoomDelete(id){
-  const r = roomById(id);
+/* Closing a room, and opening it again.
+ *
+ * Ruth, 28 December 2026: "add a toogle instead of giving admin to remove it
+ * and create another one."
+ *
+ * Remove was a one-way door. The room left every screen the office has, and
+ * the only way back was to make it again under its old short name and hope
+ * the portal joined the two up. The switch is the same act with a way back:
+ * off is closed, on is open, and the room never leaves the Rooms screen.
+ *
+ * Closing still asks first, because closing is what sends the letters.
+ * Opening does not, because nothing is lost by it.
+ */
+function toggleRoomOpen(id){
+  if (!isAdmin()){ toast('Only an admin can open or close a room.', 'bad'); return; }
+  const r = roomOf(id);
   if (!r) return;
-  if (!isAdmin()){ toast('Only an admin can remove a room.', 'bad'); return; }
- 
+  if (r.open === false) return openRoomAgain(id);
+  return confirmRoomClose(id);
+}
+
+function confirmRoomClose(id){
+  const r = roomOf(id);
+  if (!r) return;
+
   /* Two different things, and the office needs them apart before it presses
      anything. What is still waiting for an answer will be answered by this,
-     because a removed room can never give anybody one. What has already been
+     because a closed room can never give anybody one. What has already been
      said yes to stands, and is the office's to call off. */
   const inRoom = BOOKINGS.concat(LATER).filter(b => b.room === id);
   const waiting = inRoom.filter(b => b.status === 'pending').length +
@@ -1731,15 +1751,15 @@ function confirmRoomDelete(id){
   const standing = inRoom.filter(b =>
     b.status !== 'pending' && b.status !== 'cancelled' && b.status !== 'released').length;
 
-  openModal('<h2>Remove ' + esc(r.name) + '?</h2>' +
-    '<p class="muted">The room comes off every list and off the door codes, and nobody can book it ' +
-    'again. The room is not deleted, because deleting it would take the building\u2019s ' +
-    'record with it.</p>' +
+  openModal('<h2>Close ' + esc(r.name) + '?</h2>' +
+    '<p class="muted">Nobody can book it, and it comes off the door codes and off the foyer ' +
+    'screen. It stays on this screen, and the switch turns it back on whenever you ' +
+    'want it.</p>' +
     (waiting
       ? '<div class="note bad"><strong>' + waiting + ' still waiting for an answer.</strong> ' +
-        (waiting === 1 ? 'It will be' : 'They will be') + ' turned down when the room goes, ' +
-        'and whoever asked will be emailed to say the room has gone. Nobody is left waiting ' +
-        'for a letter that cannot come.</div>'
+        (waiting === 1 ? 'It will be' : 'They will be') + ' turned down, and whoever asked ' +
+        'will be emailed to say the room is closed and which rooms were free at their ' +
+        'hour. Nobody is left waiting for a letter that cannot come.</div>'
       : '') +
     (standing
       ? '<div class="note"><strong>' + standing + ' already booked in.</strong> ' +
@@ -1748,23 +1768,32 @@ function confirmRoomDelete(id){
         (standing === 1 ? 'it should' : 'they should') + ' not.</div>'
       : '') +
     (waiting + standing ? '' : '<div class="note good">Nothing is booked into it.</div>') +
-    '<div class="row"><button class="btn danger" data-dodelroom="' + r.id + '">Remove ' + esc(r.name) + '</button>' +
-    '<button class="btn ghost" data-closemodal="1">Keep it</button></div>');
+    '<div class="row"><button class="btn danger" data-doroomclose="' + esc(r.id) + '">Close ' +
+      esc(r.name) + '</button>' +
+    '<button class="btn ghost" data-closemodal="1">Leave it open</button></div>');
 }
 
-function doRoomDelete(id){
-  const r = roomById(id);
+function doRoomClose(id){
+  const r = roomOf(id);
   if (!r || !isAdmin()) return;
   if (S.openRoom === id) S.openRoom = null;
   if (S.openCode === id) S.openCode = null;
   closeModal();
   return thenRefresh(() => API.editRoom(id, { active: false }),
-    out => r.name + ' removed. It is off every list, and nothing booked into it has been lost.' +
+    out => r.name + ' is closed. Nothing booked into it has been lost, and the switch ' +
+      'opens it again.' +
       (out && out.told
         ? ' ' + out.told + (out.told === 1 ? ' ask was' : ' asks were') +
           ' turned down, and emailed.'
         : ''),
     'good');
+}
+
+function openRoomAgain(id){
+  const r = roomOf(id);
+  if (!r || !isAdmin()) return;
+  return thenRefresh(() => API.editRoom(id, { active: true }),
+    r.name + ' is open. It can be booked again and it is back on the foyer screen.', 'good');
 }
 
 /* ---------- export ----------
@@ -2320,8 +2349,8 @@ document.addEventListener('click', e => {
   if (d.editroom){ editRoomModal(d.editroom); return; }
   if (d.saveroom){ saveRoomRules(d.saveroom); return; }
   if (d.regdel){ confirmDelete([+d.regdel]); return; }
-  if (d.delroom){ confirmRoomDelete(d.delroom); return; }
-  if (d.dodelroom){ doRoomDelete(d.dodelroom); return; }
+  if (d.roomopen){ toggleRoomOpen(d.roomopen); return; }
+  if (d.doroomclose){ doRoomClose(d.doroomclose); return; }
   if (d.calday){
     S.calDay = (d.calday === TODAY_ISO) ? null : d.calday;
     reachDay(d.calday);

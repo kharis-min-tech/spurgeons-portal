@@ -129,6 +129,10 @@ export function roomFor(row) {
        them. Neither is a secret. */
     bookableBy: row.bookable_by || 'anyone',
     usedFor: row.used_for || '',
+    /* Open to the building, or closed. The Rooms screen draws this as a
+       switch, so it has to come back as a plain yes or no rather than being
+       guessed at from which list the room arrived in. */
+    open: row.active !== false,
   };
 }
 

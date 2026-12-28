@@ -181,6 +181,14 @@ function numberId(row){
    which is the room's short name for door codes and links, and no sort of
    answer to somebody reading their calendar. */
 let RETIRED_ROOMS = [];
+/* Rooms the office has closed, in full, so the Rooms screen can list one and
+   switch it back on. The office only, and deliberately not in ROOMS: every
+   screen that offers a room to book reads that list. */
+let CLOSED_ROOMS = [];
+const allRoomsForOffice = () =>
+  ROOMS.map(r => ({ ...r, open: true }))
+    .concat(CLOSED_ROOMS.map(r => ({ ...r, open: false })))
+    .sort((a, b) => a.name.localeCompare(b.name));
 const retiredRoomById = id => RETIRED_ROOMS.find(r => r.id === id);
 
 function roomName(id){
@@ -197,7 +205,9 @@ function roomName(id){
    gets a stand-in it can read a name off instead of throwing on one.
    Ruth, 21 December, having retired every room in the portal. */
 function roomOf(id){
-  return roomById(id) ||
+  /* A closed room is a whole room still, so the office finds it here and the
+     switch on the Rooms screen knows which way it is set. */
+  return roomById(id) || CLOSED_ROOMS.find(r => r.id === id) ||
     { id, name: roomName(id), seats: 0, bookableBy: 'anyone', gone: true };
 }
 /* Whether a booking is in a room the building no longer has. */
@@ -1630,6 +1640,7 @@ function takeBuilding(state){
 
   ROOMS       = state.rooms || [];
   RETIRED_ROOMS = state.retiredRooms || [];
+  CLOSED_ROOMS = (state.closedRooms || []);
   DEPARTMENTS = state.departments || [];
   BRANCHES    = state.branches || [];
   PEOPLE      = (state.people || []).map(numberId);

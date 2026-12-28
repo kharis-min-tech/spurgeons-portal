@@ -180,7 +180,7 @@ export async function addRoom(sql, request, who, body, env) {
  * Sunday is its decision to make, not this function's.
  */
 const roomIsGone = name =>
-  `${name} has been taken out of the portal, so this cannot go ahead.`;
+  `${name} has been closed, so this cannot go ahead.`;
 
 async function answerWhatIsLeft(sql, room, who) {
   const said = roomIsGone(room.name);

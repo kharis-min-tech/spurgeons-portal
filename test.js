@@ -2444,7 +2444,7 @@ ok('a booking on now says so in a word, not in the waiting colour',
    stand up with an empty building rather than break on it. These checks
    empty ROOMS and put it straight back, so nothing after them is affected. */
 
-section('An admin may retire every room, down to the last one');
+section('An admin may close every room, down to the last one');
 /* The refusal itself, not the words "last room" — they turn up in comments
    about why there is no longer a rule. */
 ok('nothing in the portal refuses the last room any more',
@@ -2455,25 +2455,96 @@ const lastOne = run(
   'var __m = "", __t = "", __wm = openModal, __wt = toast;' +
   'openModal = h => { __m = h; }; toast = m => { __t = m; };' +
   'var __keep = ROOMS; ROOMS = [roomById("main")]; S.openRoom = null;' +
-  'confirmRoomDelete("main");' +
+  'toggleRoomOpen("main");' +
   'ROOMS = __keep; openModal = __wm; toast = __wt;' +
   'JSON.stringify({ modal: __m, said: __t })');
 const last = JSON.parse(lastOne);
-ok('with one room left, taking it out asks rather than refusing',
-   /Remove Main Hall\?/.test(last.modal), last.said ? 'said: ' + last.said : '');
-/* The button on the Rooms screen says Remove, and used to open a box about
-   retiring it. Ruth, 21 December: "what does that even mean". */
-ok('and it is asked in the word the button used',
-   !/retire/i.test(last.modal) &&
-   /data-delroom="main"[^<]*>Remove</.test(
-     run("S.openRoom = null; S.page = 'adminrooms'; viewAdminRooms()")));
+ok('with one room left, closing it asks rather than refusing',
+   /Close Main Hall\?/.test(last.modal), last.said ? 'said: ' + last.said : '');
+ok('and it is asked in the word the switch uses',
+   !/retire/i.test(last.modal) && !/Remove Main Hall/.test(last.modal));
 ok('and nothing is said about the portal needing a room',
    !/needs one/.test(last.modal) && !/needs one/.test(last.said));
 /* Ruth, 21 December: "remove dashes", quoting this paragraph back. The dash
    stood where a full stop belonged. */
 ok('and what it says has no dash standing in for a full stop',
-   !/\u2014/.test(last.modal) &&
-   /nobody can book it again\. The room is not deleted/.test(last.modal));
+   !/\u2014/.test(last.modal));
+
+/* ------------------------------------------------ open, or closed, by a switch
+
+   Ruth, 28 December 2026: "add a toogle instead of giving admin to remove it
+   and create another one, when the toogle is off room is closed and auto
+   email is sent, when toogle is on its on the foyer screen and shotwn, make
+   sure ui is the same."
+
+   Remove was a one-way door. The room left every screen the office has, and
+   the only way back was to make it again under its old short name and hope
+   the portal joined the two up. The switch is the same act with a way back.
+*/
+
+section('A room is opened and closed by a switch');
+as('Samuel Boateng', 'admin', 9);
+
+const roomsScreen = () => run("S.openRoom = null; S.page = 'adminrooms'; viewAdminRooms()");
+const withClosed = expr => run(
+  'var __c = CLOSED_ROOMS;' +
+  'CLOSED_ROOMS = [{ id: "r9", name: "The Old Vestry", seats: 12,' +
+  '                  bookableBy: "anyone", usedFor: "", photos: [], open: false }];' +
+  'var __out = (' + expr + '); CLOSED_ROOMS = __c; __out');
+
+const openRow = roomsScreen();
+ok('the Remove button is gone from the Rooms screen',
+   !/data-delroom/.test(openRow) && !/>Remove</.test(openRow));
+ok('and a switch stands where it did',
+   /data-roomopen="main"/.test(openRow));
+ok('an open room reads as open, and says so to a screen reader',
+   /data-roomopen="main"[^>]*role="switch"/.test(openRow.replace(/(<button[^>]*)/g, '$1')) ||
+   /role="switch"[^>]*data-roomopen="main"/.test(openRow));
+ok('every room has one, not just the first',
+   (openRow.match(/data-roomopen="/g) || []).length === run('ROOMS.length'),
+   (openRow.match(/data-roomopen="/g) || []).length + ' of ' + run('ROOMS.length'));
+
+const bothRows = withClosed("(S.openRoom = null, S.page = 'adminrooms', viewAdminRooms())");
+ok('a closed room is still on the Rooms screen, which is the whole point',
+   /The Old Vestry/.test(bothRows),
+   'THE OLD REMOVE TOOK IT OFF EVERY SCREEN THE OFFICE HAS');
+ok('with its switch off',
+   /data-roomopen="r9"/.test(bothRows) && /aria-checked="false"/.test(bothRows));
+ok('and it says what being closed means',
+   /Closed\. Nobody can book it and it is off the foyer screen\./.test(bothRows));
+ok('but it is not offered anywhere a room can be booked',
+   run('ROOMS.filter(function(r){ return r.id === "r9"; }).length') === 0);
+
+/* Off sends letters, so off asks first. On does not, because nothing is
+   lost by opening a room. */
+const closing = run(
+  'var __m = "", __w = openModal; openModal = function(h){ __m = h; };' +
+  'toggleRoomOpen("main"); openModal = __w; __m');
+ok('turning the switch off asks first, because it is what sends the letters',
+   /Close Main Hall\?/.test(closing));
+ok('and warns that the room comes off the foyer screen',
+   /off the foyer\s+screen/.test(closing));
+ok('and promises the way back, which Remove never did',
+   /switch turns it back on/.test(closing));
+
+const opening = withClosed(
+  '(function(){ var sent = null, w = thenRefresh, m = "", wm = openModal;' +
+  ' openModal = function(h){ m = h; };' +
+  ' thenRefresh = function(work, said){ sent = said; return null; };' +
+  ' openRoomAgain("r9"); thenRefresh = w; openModal = wm;' +
+  ' return JSON.stringify({ said: sent, asked: m }); })()');
+const back = JSON.parse(opening);
+ok('turning it on asks nothing, because nothing is lost by it',
+   back.asked === '');
+ok('and says the room is back on the foyer screen',
+   /is open\./.test(back.said) && /foyer screen/.test(back.said), back.said);
+
+ok('the switch is built from the same tokens as everything beside it',
+   /\.swtch\{[^}]*border:1px solid var\(--line\)/.test(CSS) &&
+   /\.swtch\{[^}]*background:var\(--surface\)/.test(CSS));
+ok('and keeps the squared corners the rest of the portal has',
+   (CSS.match(/\.swtch[^{]*\{[^}]*border-radius:[^;}]+/g) || [])
+     .every(x => /border-radius:0/.test(x)));
 
 /* ------------------------------- what is still waiting on a room that goes
 
@@ -2490,7 +2561,7 @@ const removeBox = (fix) => run(
   'var __m = "", __wm = openModal; openModal = h => { __m = h; };' +
   'var __b = BOOKINGS, __l = LATER, __q = REQUESTS;' +
   fix +
-  'S.openRoom = null; confirmRoomDelete("main");' +
+  'S.openRoom = null; confirmRoomClose("main");' +
   'BOOKINGS = __b; LATER = __l; REQUESTS = __q; openModal = __wm; __m');
 
 const nothingLeft = removeBox('BOOKINGS = []; LATER = []; REQUESTS = [];');
@@ -2503,8 +2574,8 @@ const oneAsk = removeBox(
 ok('one thing waiting is counted, and said as one',
    /1 still waiting for an answer/.test(oneAsk) && /It will be/.test(oneAsk), oneAsk);
 ok('and the office is told they will be turned down and emailed',
-   /turned down when the room goes/.test(oneAsk) &&
-   /emailed to say the room has gone/.test(oneAsk));
+   /It will be turned down/.test(oneAsk) &&
+   /emailed to say the room is closed/.test(oneAsk), oneAsk);
 
 const both = removeBox(
   'BOOKINGS = [{ id: 7, room: "main", status: "pending" }];' +
@@ -2526,7 +2597,7 @@ const removeSaid = out => run(
   ' thenRefresh = function(work, msg){ said = typeof msg === "function" ? msg(' + out + ') : msg;' +
   '   return null; };' +
   ' var wc = closeModal; closeModal = function(){};' +
-  ' doRoomDelete("main"); closeModal = wc; thenRefresh = w; return said; })()');
+  ' doRoomClose("main"); closeModal = wc; thenRefresh = w; return said; })()');
 ok('afterwards the office is told how many were turned down',
    /2 asks were turned down, and emailed/.test(removeSaid('{ told: 2 }')),
    removeSaid('{ told: 2 }'));
@@ -3200,12 +3271,14 @@ ok('the calendar names it properly',
 /* It said "retired" first. Ruth, 21 December: "what does that even mean".
    That is the word the code uses for taking a room out, and nobody reading a
    calendar has any reason to know it. */
+/* It said "removed" until 28 December, when Remove became a switch. The
+   calendar now says the same word the switch says. */
 ok('and says what happened, in words anybody reads',
-   /This room has been removed\./.test(weekWithGone));
+   /This room is closed\./.test(weekWithGone));
 ok('without using the word the code uses for it',
-   !/retired/i.test(weekWithGone));
+   !/retired/i.test(weekWithGone) && !/inactive/i.test(weekWithGone));
 ok('a room that is still there says no such thing',
-   !/This room has been removed/.test(run("calendarItemHTML(BOOKINGS[0], false)")));
+   !/This room is closed/.test(run("calendarItemHTML(BOOKINGS[0], false)")));
 run("RETIRED_ROOMS = []; true");
 ok('and with nothing retired, the slug is still the last resort, not a crash',
    run("roomName('r9')") === 'r9');

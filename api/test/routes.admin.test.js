@@ -160,12 +160,12 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
 
       const [a] = await sql`select status, note, ruled_at from public.requests where id = ${ask.id}`;
       assert.equal(a.status, 'declined', 'NOBODY MAY BE LEFT WAITING ON A ROOM THAT HAS GONE');
-      assert.match(a.note, /Room 4 has been taken out of the portal/);
+      assert.match(a.note, /Room 4 has been closed/);
       assert.ok(a.ruled_at, 'and it counts as answered, so the sweep can clear it');
 
       const [h] = await sql`select status, cancel_reason from public.bookings where id = ${held.id}`;
       assert.equal(h.status, 'cancelled');
-      assert.match(h.cancel_reason, /taken out of the portal/);
+      assert.match(h.cancel_reason, /has been closed/);
 
       const [kept] = await sql`select status from public.bookings where id = ${standing.id}`;
       assert.equal(kept.status, 'booked',
@@ -179,8 +179,8 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       assert.equal(gone.length, 2,
         'THE WHOLE POINT: AN EMAIL ON REJECTION, BECAUSE THE ROOM WAS REMOVED');
       for (const e of gone) {
-        assert.match(e.subject, /Room 4 is no longer bookable/);
-        assert.match(e.body, /taken out of the portal/);
+        assert.match(e.subject, /Room 4 is closed/);
+        assert.match(e.body, /has been closed/);
         assert.ok(!/free for anybody now/.test(e.body),
           'the released letter invites them to book it again, and there is nothing to book');
         assert.ok(!/book it again/.test(e.body));

@@ -125,12 +125,11 @@ function words(kind, row) {
      * and names the rooms that were actually free at their hour, which is
      * the question they were about to go and ask anyway. */
     case 'roomgone':
-      return [`${row.room_name} is no longer bookable`,
+      return [`${row.room_name} is closed`,
         `${line}${what} cannot go ahead.\n\n` +
-        `${row.room_name} has been taken out of the portal, so there is no ` +
-        `room left to hold for you. Nobody has said no to what you asked ` +
-        `for. The room itself has gone, and nothing else of yours is ` +
-        `affected.\n\n` +
+        `${row.room_name} has been closed, so there is no room left to hold ` +
+        `for you. Nobody has said no to what you asked for. The room itself ` +
+        `is shut, and nothing else of yours is affected.\n\n` +
         elsewhere(row)];
     case 'warning':
       return [`${row.room_name} frees itself shortly`,

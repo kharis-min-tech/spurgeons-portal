@@ -669,9 +669,29 @@ function viewScan(){
 }
 
 /* ---------- admin ---------- */
+/* Open, or closed. One switch, in the place the Remove button used to be.
+ *
+ * Ruth, 28 December 2026: "add a toogle instead of giving admin to remove it
+ * and create another one, when the toogle is off room is closed and auto
+ * email is sent, when toogle is on its on the foyer screen and shotwn."
+ *
+ * It is a real button with a real state, not a checkbox dressed up, so a
+ * screen reader is told it is a switch and told which way it is set. */
+function openSwitchHTML(r){
+  const on = r.open !== false;
+  return '<button class="swtch' + (on ? ' on' : '') + '" role="switch" ' +
+    'aria-checked="' + (on ? 'true' : 'false') + '" data-roomopen="' + esc(r.id) + '" ' +
+    'title="' + (on ? 'Open. Press to close it.' : 'Closed. Press to open it.') + '">' +
+    '<span class="swdot"></span>' +
+    '<span class="swsaid">' + (on ? 'Open' : 'Closed') + '</span></button>';
+}
+
 function viewAdminRooms(){
   if (S.openRoom) return dayViewHTML(S.openRoom);
-  const span = laneSpan(TODAY_ISO), pics = ROOMS.some(hasPhotos);
+  /* Both lists, because a room the office has closed is the one thing it
+     cannot reach any other way. */
+  const rows = allRoomsForOffice();
+  const span = laneSpan(TODAY_ISO), pics = rows.some(hasPhotos);
   return '<div class="stack"><div class="dashhead"><div class="band"><h1>Rooms</h1>' +
     '<p class="sub">Today in every room. Press a gap to book it, or a name for its whole day.</p></div>' +
     '<span class="spacer"></span><button class="btn" id="btn-addroom">Add a room</button></div>' +
@@ -681,10 +701,26 @@ function viewAdminRooms(){
     '<th>Now</th><th><span class="vh">Actions</span></th></tr></thead><tbody>' +
     /* Ruth, 21 December: every room can be retired, so the table can be empty.
        An empty table with headings on it looks broken; this says what it is. */
-    (ROOMS.length ? '' : '<tr><td colspan="5" class="muted">No rooms. ' +
+    (rows.length ? '' : '<tr><td colspan="5" class="muted">No rooms. ' +
       'Add one and it is bookable straight away.</td></tr>') +
-    ROOMS.map(r => {
-      const st = roomState(r.id);
+    rows.map(r => {
+      const st = r.open ? roomState(r.id) : null;
+      /* A closed room is still a room. It keeps its line, its name and its
+         photographs, and the switch is the only thing that moves. Taking it
+         off the screen is what made the old Remove so hard to undo. */
+      if (!r.open) {
+        return '<tr class="shut"><td class="c-first"><span class="row" style="gap:8px;flex-wrap:nowrap">' +
+            (pics ? roomShotHTML(r, 'tiny') : '') +
+            '<span class="name">' + esc(r.name) + '</span></span></td>' +
+          '<td class="tnum c-seats" style="text-align:right">' + r.seats + '</td>' +
+          '<td class="c-lane"><span class="dim">Closed. Nobody can book it and it is ' +
+            'off the foyer screen.</span></td>' +
+          '<td class="c-side"><span class="pill flat">closed</span></td>' +
+          '<td class="c-acts" style="text-align:right;white-space:nowrap">' +
+            '<button class="btn ghost sm" data-photos="' + r.id + '">' +
+            (hasPhotos(r) ? roomPhotos(r).length + ' photo' + (roomPhotos(r).length === 1 ? '' : 's') : 'Photographs') +
+            '</button> ' + openSwitchHTML(r) + '</td></tr>';
+      }
       return '<tr><td class="c-first"><span class="row" style="gap:8px;flex-wrap:nowrap">' +
           (pics ? roomShotHTML(r, 'tiny') : '') +
           '<button class="linkbtn name" data-open="' + r.id + '">' + esc(r.name) + '</button>' +
@@ -705,7 +741,7 @@ function viewAdminRooms(){
            that can only be set on the day a room is made is a rule nobody can
            change their mind about — and the Main Hall was made weeks ago. */
         '<button class="btn ghost sm" data-editroom="' + r.id + '">Who may book</button> ' +
-        '<button class="btn danger sm" data-delroom="' + r.id + '">Remove</button></td></tr>';
+        openSwitchHTML(r) + '</td></tr>';
     }).join('') + '</tbody></table></div>' +
     '</div>' +
     '</div>';
@@ -1155,7 +1191,7 @@ function calendarItemHTML(b, pub){
        mean". It is the word the code uses for taking a room out, and no sort
        of word to read on a calendar. It says what happened instead. */
     (roomIsGone(b.room)
-      ? '<span class="cvby">This room has been removed.</span>' : '') +
+      ? '<span class="cvby">This room is closed.</span>' : '') +
     /* Its own line in the corner, small. Beside the name it squeezed "Prayer
        Meeting" down to "Prayer Meeti..." and wrapped itself over two lines.
        Ruth, 21 December: "make this more smaller and at the corner". */

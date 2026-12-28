@@ -231,12 +231,36 @@ export async function state(sql, request, who, env) {
      * a room anybody can book, and must never be mistaken for one.
      */
     sql`select slug, name from public.rooms where not active order by name`,
+
+    /* And, for the office alone, the closed rooms in full.
+     *
+     * Ruth, 28 December 2026: "add a toogle instead of giving admin to
+     * remove it and create another one." A switch needs something to switch
+     * back on, and a closed room used to leave the portal altogether: the
+     * only way back was to make the room again by its old short name and
+     * hope. These are the same rooms, whole, so the Rooms screen can list
+     * them and turn one back on.
+     *
+     * Kept apart from `rooms` on purpose. Everything in the portal that
+     * offers a room to book reads that list, and a closed room must not
+     * appear in any of them. */
+    admin
+      ? sql`
+          select r.id, r.slug, r.name, r.seats, r.facilities, r.active,
+                 to_jsonb(r) ->> 'bookable_by' as bookable_by,
+                 to_jsonb(r) ->> 'used_for'    as used_for,
+                 coalesce((select array_agg(ph.key order by ph.position, ph.id)
+                             from public.room_photos ph where ph.room_id = r.id), '{}') as photo_keys
+            from public.rooms r
+           where not r.active
+           order by r.name`
+      : null,
   ]);
 
   const answered = [];
   for (const q of queries) answered.push(q ? await q : []);
   const [rooms, departments, branches, bookings, requests, recurring, people,
-         prayer, prayerEver, retired] = answered;
+         prayer, prayerEver, retired, closed] = answered;
 
   return json({
     ok: true,
@@ -272,6 +296,11 @@ export async function state(sql, request, who, env) {
     /* Names for rooms that have been retired, so the record can say what the
        room was called. Not rooms: names. */
     retiredRooms: retired.map(r => ({ id: r.slug, name: r.name })),
+    /* The office only, and never offered anywhere a room can be booked. */
+    closedRooms: admin
+      ? closed.map(r => roomFor({ ...r,
+          photos: (r.photo_keys || []).map(k => photoUrl(env, k)) }))
+      : [],
     departments: departments.map(d => d.name),
     branches: branches.map(b => ({ id: b.id, name: b.name })),
     bookings: bookings.map(b => bookingFor(b, who)),

@@ -197,6 +197,43 @@ test('the state of the building', { skip: skipWithoutPostgres }, async t => {
       assert.ok(span <= 400, 'a window nobody meant must be trimmed, not served');
     });
 
+
+  /* Ruth, 28 December 2026: "add a toogle instead of giving admin to remove
+   * it and create another one." A switch needs something to switch back on.
+   * A closed room used to leave the portal altogether, and the only way back
+   * was to make it again under its old short name. */
+
+  await t.test('the office is sent the rooms it has closed, in full', async () => {
+    await sql`update public.rooms set active = false where slug = 'r4'`;
+
+    const mine = await (await ask('/state', owner)).json();
+    assert.ok(!mine.rooms.find(r => r.id === 'r4'),
+      'still not among the rooms anybody can book');
+    const shut = mine.closedRooms.find(r => r.id === 'r4');
+    assert.ok(shut, 'THE SWITCH NEEDS SOMETHING TO SWITCH BACK ON');
+    assert.equal(shut.name, 'Room 4');
+    assert.equal(shut.open, false, 'and it says which way the switch is set');
+    assert.ok(shut.seats > 0, 'a whole room, not just a name');
+
+    assert.ok(mine.rooms.every(r => r.open === true),
+      'and a room that is open says so too');
+  });
+
+  await t.test('and nobody else is sent them at all', async () => {
+    const theirs = await (await ask('/state', joy)).json();
+    assert.deepEqual(theirs.closedRooms, [],
+      'a closed room is the office\u2019s business, and must never be offered to book');
+    assert.ok(!theirs.rooms.find(r => r.id === 'r4'));
+  });
+
+  await t.test('the switch turns it back on', async () => {
+    const res = await call(api, 'PATCH', '/rooms/r4', { active: true }, owner);
+    assert.equal(res.status, 200);
+    const mine = await (await ask('/state', owner)).json();
+    assert.ok(mine.rooms.find(r => r.id === 'r4'), 'back among the rooms that can be booked');
+    assert.ok(!mine.closedRooms.find(r => r.id === 'r4'));
+  });
+
   } finally {
     await church.close();
   }
