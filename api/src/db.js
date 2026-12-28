@@ -76,13 +76,63 @@ export function openDb(env) {
  * `ctx` is the Worker's execution context. Closing is handed to it so the
  * answer goes back to the screen without waiting for the socket to shut.
  */
-export async function withDb(env, ctx, work) {
-  const sql = openDb(env);
+/* The pooler not answering. Not a fault in anything the portal did, and not
+ * a reason to tell somebody signing in that something went wrong at our
+ * end. */
+export const isReachProblem = err => {
+  const code = String(err?.code || '');
+  return code === 'CONNECT_TIMEOUT' || code === 'ECONNREFUSED' ||
+         code === 'ECONNRESET' || code === 'ETIMEDOUT' ||
+         code === 'ENOTFOUND' || code === 'CONNECTION_CLOSED' ||
+         code === 'CONNECTION_ENDED' || code === 'CONNECTION_DESTROYED';
+};
+
+const HOW_MANY_GOES = 3;
+
+/* `open` is how a connection is made, and is only ever passed in by the
+   checks: a pooler that drops one connection in six cannot be asked to do
+   it on demand, so the checks hand in one that does. */
+export async function withDb(env, ctx, work, open = openDb) {
+  const shut = sql => {
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(sql.end({ timeout: 5 }));
+    else return sql.end({ timeout: 5 });
+  };
+
+  /* Supabase's pooler drops perhaps one connection in six, and when it does
+   * the socket never opens at all. Ruth, 28 December 2026: "cant log in
+   * anymore." Signing in was working five times out of six and failing the
+   * sixth, which reads as broken rather than as flaky, because the sixth is
+   * the one you remember.
+   *
+   * The connection is made here, before any of the work, and tried again if
+   * it will not open. That is what makes trying again safe: nothing has run
+   * yet, so there is nothing to run twice. A connection that drops later, in
+   * the middle of the work, is not retried and must not be, because by then
+   * something may already have been written.
+   */
+  let sql = null, last = null;
+  for (let go = 0; go < HOW_MANY_GOES; go++) {
+    const tryThis = open(env);
+    try {
+      await tryThis`select 1`;
+      sql = tryThis;
+      break;
+    } catch (err) {
+      last = err;
+      await shut(tryThis);
+      if (!isReachProblem(err)) break;
+      // A moment, growing, rather than three goes at the same bad second.
+      if (go < HOW_MANY_GOES - 1) {
+        await new Promise(go2 => setTimeout(go2, 120 * (go + 1)));
+      }
+    }
+  }
+  if (!sql) throw last;
+
   try {
     return await work(sql);
   } finally {
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(sql.end({ timeout: 5 }));
-    else await sql.end({ timeout: 5 });
+    await shut(sql);
   }
 }
 
@@ -263,6 +313,18 @@ export function explainRefusal(err) {
       message: 'The portal cannot do that.',
       rule: name || err.code,
       unnamed: true,
+    };
+  }
+  /* The database could not be reached at all, after trying more than once.
+     Nothing the person did caused it and nothing they can do will fix it,
+     but trying again in a moment usually works, so say that rather than
+     leaving them staring at a wall. */
+  if (isReachProblem(err)) {
+    return {
+      status: 503,
+      message: 'The portal could not reach its database just then. ' +
+               'Try again in a moment.',
+      reach: true,
     };
   }
   return { status: 500, message: 'Something went wrong at our end.' };
