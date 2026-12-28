@@ -398,21 +398,55 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 
 /* ---- the same thing, one column ----
    The building across the top, the card under it, the Spurgeons line last
-   on its own band. Same order, same pieces, nothing dropped. */
+   on its own band. Same order, same pieces, nothing dropped.
+
+   Ruth, 28 December 2026: "can you make the size a bit smaller on phone as
+   i have to scroll down tosee everything, it should all fit the screen."
+   A front door you have to scroll is a front door with its handle out of
+   sight, so everything here is sized to land inside one screen rather than
+   to look right and overflow. The pieces are the same pieces; they are
+   just smaller. */
 @media (max-width:860px){
-  .welcome{grid-template-columns:1fr; grid-template-rows:auto 1fr auto; min-height:100dvh}
-  .welcome-art{order:1; min-height:38vh; min-height:38dvh}
+  .welcome{grid-template-columns:1fr; grid-template-rows:auto auto auto;
+    min-height:100dvh; align-content:space-between}
+  .welcome-art{order:1; min-height:0; height:24dvh; min-height:150px}
   .welcome-art::after{background:rgb(var(--brand-rgb) / .46)}
-  .welcome-words{padding:max(26px,env(safe-area-inset-top)) 22px 22px}
-  .welcome-wave{display:block}
+  .welcome-words{padding:max(18px,env(safe-area-inset-top)) 20px 18px}
+  .welcome-words h2{font-size:var(--t-title)}
+  .welcome-words p{margin-top:6px; font-size:var(--t-small)}
+  .welcome-rule{width:60px; height:3px; margin-top:12px}
+  .welcome-wave{display:block; height:36px}
+
   .welcome-pane{order:2; grid-column:1; clip-path:none; margin-right:0;
-    padding:26px 22px 30px}
-  .welcome-foot{order:3; grid-column:1; background:var(--wash); margin-top:14px;
-    padding:14px 22px calc(16px + env(safe-area-inset-bottom))}
-  .welcome-foot .welcome-wave{display:block; top:-50px; bottom:auto}
+    padding:4px 20px 8px; align-items:start}
+  .welcome .signin-card{gap:12px}
+  .welcome .signin-card>img{width:54px; height:54px}
+  .welcome .signin-card h1{font-size:var(--t-page)}
+  .welcome .signin-card #signin-sub{font-size:var(--t-small)}
+  .welcome #btn-kharis,.welcome #btn-usecode{min-height:46px; font-size:var(--t-body)}
+  .welcome #btn-send,.welcome #btn-verify,.welcome #btn-pass{min-height:46px}
+  .welcome-or{gap:10px}
+  .welcome-good{padding-top:12px; margin-top:0}
+  .welcome-good li{gap:5px; padding:0 6px}
+  .welcome-good svg{width:19px; height:19px}
+
+  .welcome-foot{order:3; grid-column:1; background:var(--wash); margin-top:10px;
+    padding:9px 20px calc(10px + env(safe-area-inset-bottom))}
+  .welcome-foot .welcome-wave{display:block; top:-34px; bottom:auto}
   .welcome-sign{position:static; justify-content:center; color:var(--accent-ink)}
-  .welcome-sign>img{filter:invert(1)}
-  .welcome-sign span{border-left-color:rgb(var(--brand-rgb) / .35); color:var(--brand-deep)}
+  .welcome-sign>img{width:24px; height:24px; filter:invert(1)}
+}
+
+/* A short phone, or one held in landscape: take it in further rather than
+   let the card slide off the bottom. */
+@media (max-width:860px) and (max-height:720px){
+  .welcome-art{height:19dvh; min-height:116px}
+  .welcome .signin-card>img{width:42px; height:42px}
+  .welcome .signin-card h1{font-size:var(--t-title)}
+  .welcome .signin-card{gap:9px}
+  .welcome #btn-kharis,.welcome #btn-usecode{min-height:42px}
+  .welcome-words h2{font-size:var(--t-lead)}
+  .welcome-good{padding-top:9px}
 }
 
 .codebox.codebox{text-align:center; font-family:var(--mono); font-size:var(--t-page); letter-spacing:.34em;

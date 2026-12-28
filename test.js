@@ -3845,6 +3845,37 @@ ok('and it keeps clear of the notch and the home bar',
 
 /* The waiting panel is a different screen and must not have been dragged
    into the new layout with it. */
+/* Ruth, 28 December 2026: "can you make the size a bit smaller on phone as
+   i have to scroll down tosee everything, it should all fit the screen anf
+   remove Faith.Community.Impact."
+
+   Whether it truly fits can only be settled on a phone, and these checks
+   have no phone. What they can hold is that the page is built to fit
+   rather than to overflow: the building is given a share of the screen
+   instead of a fixed slab, everything on it is a size down, and a short
+   phone takes it in further still. */
+ok('the strapline is gone from the corner',
+   !/Faith\. Community\. Impact\./.test(INDEX_HTML));
+ok('but the name it sat beside is still there',
+   /<div class="welcome-sign">[\s\S]{0,160}<b>Spurgeons<\/b>/.test(INDEX_HTML));
+
+ok('the building takes a share of the screen, not a fixed slab of it',
+   /\.welcome-art\{[^}]*height:24dvh/.test(PHONE),
+   'a fixed height is what pushes the card off the bottom of a small screen');
+ok('and the card is a size down on a phone, not the size it is on a desk',
+   /\.welcome \.signin-card>img\{width:54px/.test(PHONE) &&
+   /\.welcome \.signin-card h1\{font-size:var\(--t-page\)/.test(PHONE) &&
+   /#btn-usecode\{min-height:46px/.test(PHONE));
+ok('the three rows are pushed apart rather than piled at the top',
+   /\.welcome\{[^}]*align-content:space-between/.test(PHONE));
+
+const SHORT = (CSS.match(/@media \(max-width:860px\) and \(max-height:720px\)\{[\s\S]*?\n\}/) || [''])[0];
+ok('and a short phone takes it in further still',
+   /\.welcome-art\{height:19dvh/.test(SHORT) &&
+   /\.welcome \.signin-card h1\{font-size:var\(--t-title\)/.test(SHORT));
+ok('every size it drops to is still one of the eight',
+   !/font-size:(?!var\(--t-)/.test(PHONE + SHORT));
+
 ok('the panel shown while the portal is still waiting is untouched',
    /<main class="signin" id="screen-boot">/.test(INDEX_HTML) && /id="boot-said"/.test(INDEX_HTML));
 
