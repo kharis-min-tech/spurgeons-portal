@@ -173,19 +173,56 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
     });
 
     await t.test('and everybody waiting is emailed to say why', async () => {
-      const out = await sql`select kind, subject, body from public.emails
-                             order by id desc limit 4`;
-      const gone = out.find(e => e.kind === 'roomgone');
-      assert.ok(gone, 'THE WHOLE POINT: AN EMAIL ON REJECTION, BECAUSE THE ROOM WAS REMOVED');
-      assert.match(gone.subject, /Room 4 is no longer bookable/);
-      assert.match(gone.body, /taken out of the portal/);
-      assert.ok(!/free for anybody now/.test(gone.body),
-        'the released letter invites them to book it again, and there is nothing to book');
-      assert.ok(!/book it again/.test(gone.body));
+      const out = await sql`select kind, subject, body, booking_id, request_id
+                              from public.emails order by id desc limit 4`;
+      const gone = out.filter(e => e.kind === 'roomgone');
+      assert.equal(gone.length, 2,
+        'THE WHOLE POINT: AN EMAIL ON REJECTION, BECAUSE THE ROOM WAS REMOVED');
+      for (const e of gone) {
+        assert.match(e.subject, /Room 4 is no longer bookable/);
+        assert.match(e.body, /taken out of the portal/);
+        assert.ok(!/free for anybody now/.test(e.body),
+          'the released letter invites them to book it again, and there is nothing to book');
+        assert.ok(!/book it again/.test(e.body));
+      }
+      assert.ok(gone.some(e => e.booking_id), 'the one whose booking was waiting');
+      assert.ok(gone.some(e => e.request_id), 'and the one whose ask was waiting');
+    });
 
-      const asked = out.find(e => e.kind === 'request');
-      assert.ok(asked, 'and the one who asked is told too');
-      assert.match(asked.body, /taken out of the portal/);
+    /* Ruth, 28 December 2026: "add an alternative potentially saying check
+       other rooms available." Named, not hinted at: they would otherwise
+       have to sign in and pick the day and the hour again to find out what
+       the letter already knows. */
+    await t.test('and is told where else it could have gone', async () => {
+      const [gone] = await sql`select body from public.emails
+                                where kind = 'roomgone' order by id desc limit 1`;
+      assert.match(gone.body, /free at that hour:/,
+        'a pointer at the Rooms screen is not an alternative');
+      assert.match(gone.body, /Main Hall|Hall B|Room 2|Room 5/,
+        'and the rooms are named');
+      assert.match(gone.body, /Nothing is being held/,
+        'an email holds nothing, and must not suggest it does');
+      assert.ok(!/Room 4/.test(gone.body.split('free at that hour:')[1] || ''),
+        'the room that has just gone is never offered as somewhere to go instead');
+    });
+
+    await t.test('and when there is genuinely nowhere else, it says that instead', async () => {
+      const rooms = await sql`select id from public.rooms where active`;
+      const [who] = await sql`select id from public.people where email = 'esther@kharis.org'`;
+      for (const r of rooms) {
+        await sql`insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
+                  values (${r.id}, ${who.id}, current_date + 9, '19:00', '21:00', 'booked')`;
+      }
+      const [room] = await sql`select id from public.rooms where slug = 'r5'`;
+      await sql`insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
+                values (${room.id}, ${who.id}, current_date + 9, '19:30', '20:00', 'pending')`;
+
+      await read('PATCH', '/rooms/r5', { active: false }, token.admin);
+      const [gone] = await sql`select body from public.emails
+                                where kind = 'roomgone' order by id desc limit 1`;
+      assert.match(gone.body, /Every other room was busy at that hour/);
+      assert.ok(!/free at that hour:/.test(gone.body),
+        'and it does not offer a list with nothing in it');
     });
 
     await t.test('changing a room that is already out answers nothing twice', async () => {

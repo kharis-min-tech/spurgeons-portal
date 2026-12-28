@@ -14,7 +14,7 @@ import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
 import { judgeEmail } from './email.js';
 import { isAdmin, roomFor, isoDay, minutesNow, minutesOf } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
-import { tellTheirRole, tellRemoved, tell, tellDeclined } from './notify.js';
+import { tellTheirRole, tellRemoved, tellRoomGone } from './notify.js';
 import { LONDON } from './clock.js';
 
 const isOwner = who => who?.role === 'owner';
@@ -252,8 +252,8 @@ export async function editRoom(sql, request, who, slug, body, env) {
   /* After the change is safely down, never inside it. An email that will not
      send must not undo the removal, which is the same rule the rest of the
      portal keeps. */
-  for (const id of cleared.asks) await tellDeclined(sql, env, id);
-  for (const id of cleared.held) await tell(sql, env, 'roomgone', id);
+  for (const id of cleared.asks) await tellRoomGone(sql, env, { requestId: id });
+  for (const id of cleared.held) await tellRoomGone(sql, env, { bookingId: id });
 
   return json({ ok: true, room: await readRoom(sql, env, room.id),
                 told: cleared.asks.length + cleared.held.length });

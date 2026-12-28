@@ -27,7 +27,7 @@ const at = t => String(t).slice(0, 5);
 async function detailsOf(sql, bookingId) {
   const [row] = await sql`
     select b.id, b.on_date, b.starts_at, b.ends_at, b.status, b.holder, b.decision_note,
-           b.cancel_reason, r.name as room_name, d.name as dept_name,
+           b.cancel_reason, b.room_id, r.name as room_name, d.name as dept_name,
            p.id as person_id, p.name as person_name, p.email, p.email_prefs
       from public.bookings b
       join public.rooms r on r.id = b.room_id
@@ -42,6 +42,49 @@ async function detailsOf(sql, bookingId) {
 const whenLine = row =>
   `${row.room_name}, ${ukLongDay(dayOf(row.on_date))}, ` +
   `${at(row.starts_at)} to ${at(row.ends_at)}`;
+
+/* Somewhere else to go, said in the letter rather than left to them.
+ *
+ * Named rather than hinted at: 'check the other rooms' is the answer to a
+ * question they have not asked yet, and they would have to sign in, pick
+ * the day and pick the hour again to find out what this already knows.
+ *
+ * It says 'were free' on purpose. Nothing is held for anybody by an email,
+ * and a room that is free this minute can be gone by the time they read
+ * it. Promising otherwise would be the second disappointment in one
+ * letter. */
+function elsewhere(row) {
+  const free = row.other_rooms || [];
+  if (!free.length) {
+    return `Every other room was busy at that hour, so it is worth trying ` +
+           `another time or another day.`;
+  }
+  const names = free.length === 1 ? free[0]
+    : `${free.slice(0, -1).join(', ')} and ${free[free.length - 1]}`;
+  return `${free.length === 1 ? 'One other room was' : 'These rooms were'} ` +
+         `free at that hour: ${names}. Nothing is being held, so ask as soon ` +
+         `as you can if you would like one of them.`;
+}
+
+/* Which rooms had nothing in them at that hour. Only rooms still in the
+ * portal, so a room that was taken out alongside this one is never offered
+ * as somewhere to go instead. */
+async function roomsFreeAt(sql, row, exceptRoomId) {
+  const rows = await sql`
+    select r.name
+      from public.rooms r
+     where r.active
+       and r.id <> ${exceptRoomId}
+       and not exists (
+         select 1 from public.bookings b
+          where b.room_id = r.id
+            and b.status in ('pending', 'booked', 'in-use')
+            and b.on_date = ${row.on_date}
+            and b.starts_at < ${row.ends_at} and b.ends_at > ${row.starts_at})
+     order by r.seats desc, r.name
+     limit 4`;
+  return rows.map(r => r.name);
+}
 
 /* What to say, for each thing that can happen. */
 function words(kind, row) {
@@ -75,15 +118,20 @@ function words(kind, row) {
      * again, and there is no room left to book. Ruth, 28 December 2026: "if
      * a room is deleted and people were requesting that room, make sure
      * theres an automatic email on rejection due to the fact that the room
-     * was deleted/removed." */
+     * was deleted/removed."
+     *
+     * And, the same day: "add an alternative potentially saying check other
+     * rooms available." So it does better than pointing at the Rooms screen
+     * and names the rooms that were actually free at their hour, which is
+     * the question they were about to go and ask anyway. */
     case 'roomgone':
       return [`${row.room_name} is no longer bookable`,
         `${line}${what} cannot go ahead.\n\n` +
         `${row.room_name} has been taken out of the portal, so there is no ` +
-        `room to hold for you. This is not about your booking and nothing ` +
-        `else of yours is affected.\n\n` +
-        `Ask for another room whenever you are ready, or catch somebody in ` +
-        `the office.`];
+        `room left to hold for you. Nobody has said no to what you asked ` +
+        `for. The room itself has gone, and nothing else of yours is ` +
+        `affected.\n\n` +
+        elsewhere(row)];
     case 'warning':
       return [`${row.room_name} frees itself shortly`,
         `Nobody has scanned into ${line}${what}.\n\n` +
@@ -111,6 +159,49 @@ export async function tell(sql, env, kind, bookingId) {
   } catch (e) {
     console.error('Hub API could not send a', kind, 'email:', e && (e.message || e));
   }
+}
+
+/* The one letter about a room that has gone, for either kind of waiting.
+ *
+ * A booking waiting to be approved and an ask waiting to be answered are the
+ * same disappointment and get the same letter, with the same list of
+ * somewhere else to go. The alternative is looked up once, here, because
+ * words() cannot reach the database and should not.
+ */
+export async function tellRoomGone(sql, env, { bookingId, requestId }) {
+  try {
+    const row = bookingId
+      ? await detailsOf(sql, bookingId)
+      : await askDetailsOf(sql, requestId);
+    if (!row) return;
+    row.other_rooms = await roomsFreeAt(sql, row, row.room_id);
+    const [subject, text] = words('roomgone', row);
+    await sendAndRecord(sql, env, {
+      kind: 'roomgone',
+      person: { id: row.person_id, name: row.person_name, email: row.email,
+                email_prefs: row.email_prefs },
+      subject,
+      text: text + SIGN_OFF,
+      bookingId: bookingId ?? null,
+      requestId: requestId ?? null,
+    });
+  } catch (e) {
+    console.error('Hub API could not send a roomgone email:', e && (e.message || e));
+  }
+}
+
+/* The same facts, off an ask rather than off a booking. */
+async function askDetailsOf(sql, requestId) {
+  const [row] = await sql`
+    select q.id, q.on_date, q.starts_at, q.ends_at, q.room_id,
+           coalesce(r.name, q.typed_room) as room_name, d.name as dept_name,
+           p.id as person_id, p.name as person_name, p.email, p.email_prefs
+      from public.requests q
+      join public.people p on p.id = q.requested_by
+      left join public.rooms r on r.id = q.room_id
+      left join public.departments d on d.id = q.department_id
+     where q.id = ${requestId}`;
+  return row || null;
 }
 
 /* Telling somebody the office said no. There is no booking to point at, so
