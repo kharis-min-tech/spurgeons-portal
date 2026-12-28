@@ -4103,16 +4103,42 @@ ok('free all day is not said of a room that was used this morning',
 ok('a session that has not run is no colour, because purple is waiting for the office',
    run("MARKS['scheduled'].tone") === 'flat' && /\.mark\.flat\{[^}]*#F5F5F7/.test(CSS));
 ok('every movement stops for somebody who asks for less of it', /prefers-reduced-motion/.test(CSS));
-ok('the typeface is ours to serve, so nothing is fetched from anywhere else',
-   !/url\((['"]?)https?:/.test(CSS) && fs.existsSync(path.join(dir, 'fonts', 'jakarta-latin.woff2')) &&
-   fs.existsSync(path.join(dir, 'fonts', 'LICENSE.txt')));
-ok('and it reaches the built copy', fs.existsSync(path.join(__dirname, 'dist', 'assets', 'fonts', 'jakarta-latin.woff2')) ||
-   !fs.existsSync(path.join(__dirname, 'dist')));
+const FONT_FILES = ['noto-sans-latin.woff2',
+  'poppins-600-latin.woff2', 'poppins-600-latin-ext.woff2',
+  'poppins-700-latin.woff2', 'poppins-700-latin-ext.woff2'];
+ok('the typefaces are ours to serve, so nothing is fetched from anywhere else',
+   !/url\((['"]?)https?:/.test(CSS) &&
+   FONT_FILES.every(f => fs.existsSync(path.join(dir, 'fonts', f))) &&
+   fs.existsSync(path.join(dir, 'fonts', 'LICENSE.txt')),
+   'a font from Google tells Google who opened the front door');
+ok('and every one of them is named in the stylesheet and nothing else is',
+   FONT_FILES.every(f => CSS.includes('fonts/' + f)) &&
+   (CSS.match(/url\(fonts\/[^)]+\)/g) || []).length === FONT_FILES.length,
+   'a face declared and not shipped is a silent fallback');
+ok('and they reach the built copy',
+   !fs.existsSync(path.join(__dirname, 'dist')) ||
+   FONT_FILES.every(f => fs.existsSync(path.join(__dirname, 'dist', 'assets', 'fonts', f))));
+ok('the licence covers both of them, because both are redistributed here',
+   /Poppins/.test(fs.readFileSync(path.join(dir, 'fonts', 'LICENSE.txt'), 'utf8')) &&
+   /Noto Sans/.test(fs.readFileSync(path.join(dir, 'fonts', 'LICENSE.txt'), 'utf8')) &&
+   /SIL Open Font License/.test(fs.readFileSync(path.join(dir, 'fonts', 'LICENSE.txt'), 'utf8')));
 
 section('Each thing is said once');
-ok('the typeface is named in one place, and is the one kharis.org uses',
-   (RAW_CSS.match(/'Plus Jakarta Sans',/g) || []).length === 1 &&
-   /--display:var\(--font\); --body:var\(--font\);/.test(RAW_CSS));
+/* Ruth, 28 December 2026: "the font looks very vibe coded, change that."
+   It was Plus Jakarta Sans, under a comment claiming it was the website's.
+   kharis.org asks Google for Noto Sans and Poppins, and always has, so the
+   portal had been wearing the typeface every generated app arrives in
+   while a check sat here saying it matched. Now it does. */
+ok('each typeface is named in one place, and they are the ones kharis.org uses',
+   (RAW_CSS.match(/--display:'Poppins',var\(--fallback\)/g) || []).length === 1 &&
+   (RAW_CSS.match(/--body:'Noto Sans',var\(--fallback\)/g) || []).length === 1 &&
+   (RAW_CSS.match(/'Poppins'/g) || []).length === 5 &&
+   (RAW_CSS.match(/'Noto Sans'/g) || []).length === 2,
+   'four faces and the token for Poppins, one face and the token for Noto Sans');
+ok('and the one it wore before is gone from the portal entirely',
+   !/Plus Jakarta|jakarta-/i.test(RAW_CSS.replace(/\/\*[\s\S]*?\*\//g, '')) &&
+   !fs.existsSync(path.join(dir, 'fonts', 'jakarta-latin.woff2')),
+   'the note above may remember it; nothing the browser reads may');
 ok('a colour and its numbers are the same colour',
    ['brand','free','held','gone','dim'].every(k => {
      const n = parseInt(SHARED['--' + k].slice(1), 16);
