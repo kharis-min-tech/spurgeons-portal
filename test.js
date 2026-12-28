@@ -3846,15 +3846,24 @@ const PHONE = (CSS.match(/@media \(max-width:860px\)\{[\s\S]*?\n\}/) || [''])[0]
 ok('it folds to one column on a phone, with the building at the top',
    /\.welcome\{grid-template-columns:1fr/.test(PHONE) &&
    /\.welcome-art\{order:1/.test(PHONE) && /\.welcome-pane\{order:2/.test(PHONE));
-ok('and nothing is dropped on the way down to one column',
-   !/display:none/.test(PHONE.replace(/\.welcome-wave\{display:block/g, '')),
-   'the phone must get the same page, not a smaller one');
-/* Ruth, 28 December 2026: "remove this, but i like the dove here so kep
-   that". The band it sat on is gone; the bird is not. On a phone it is the
-   last thing on the page, on white, so it has to be inked to be seen. */
-ok('the dove is the last thing on a phone, and dark enough to see on white',
-   /\.welcome-sign\{position:static/.test(PHONE) &&
-   /\.welcome-sign>img\{[^}]*filter:invert\(1\)/.test(PHONE));
+/* One thing is dropped, and only one. Ruth, 28 December 2026: "keep it on
+   the desktop but iphone remove this at the bottom, looks weird" — the
+   dove at the foot of the white column. Everything else has to survive the
+   journey down to one column, so the exception is named here rather than
+   the rule being softened. */
+const DROPPED = (PHONE.match(/[^{}\n]*\{[^{}]*display:none[^{}]*\}/g) || [])
+  .map(r => r.split('{')[0].trim());
+ok('and nothing is dropped on the way down to one column, bar the dove',
+   DROPPED.length === 1 && /\.welcome-sign/.test(DROPPED[0]),
+   DROPPED.join(', ') || 'nothing dropped');
+/* The band it sat on went first; then the bird itself, on a phone only.
+   In the corner of a photograph it is a mark on a picture; at the foot of
+   a white column it is a small bird on its own. */
+ok('the dove is not at the foot of the page on a phone',
+   /\.welcome-sign\{display:none\}/.test(PHONE));
+ok('but it is still in the corner of the photograph on a desk',
+   /\.welcome-sign\{position:absolute/.test(CSS) &&
+   /<div class="welcome-sign"[^>]*>\s*<img src="kharis-logo\.png"/.test(INDEX_HTML));
 ok('and it is not sitting in a band any more',
    !/welcome-foot/.test(CSS) && !/welcome-foot/.test(INDEX_HTML) &&
    !/background:var\(--wash\)/.test(PHONE));

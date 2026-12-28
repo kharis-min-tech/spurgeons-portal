@@ -412,19 +412,22 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   .welcome-rule{width:60px; height:3px; margin-top:12px}
   .welcome-wave{display:block; height:36px}
 
+  /* The card carries the clearance for the home bar now, because the thing
+     that used to sit under it has gone. */
   .welcome-pane{order:2; grid-column:1; clip-path:none; margin-right:0;
-    padding:4px 20px 8px; align-items:start}
+    padding:4px 20px calc(14px + env(safe-area-inset-bottom)); align-items:start}
   .welcome .signin-card{gap:12px}
   .welcome .signin-card>img{width:54px; height:54px}
   .welcome .signin-card h1{font-size:var(--t-page)}
   .welcome .signin-card #signin-sub{font-size:var(--t-small)}
   .welcome-or{gap:10px}
 
-  /* On a phone it is the last thing on the page rather than a corner of the
-     photograph, so it sits on white and has to be inked to be seen. */
-  .welcome-sign{position:static; order:3; grid-column:1; justify-self:center;
-    padding:6px 0 calc(10px + env(safe-area-inset-bottom))}
-  .welcome-sign>img{width:26px; height:26px; filter:invert(1); opacity:.75}
+  /* Not on a phone. In the corner of the photograph it is a mark on a
+     picture; at the foot of a white column it is a small bird on its own
+     with nothing to do. Ruth, 28 December 2026: "keep it on the desktop but
+     iphone remove this at the bottom, looks weird". She is right, and the
+     card already opens with the same bird at the top. */
+  .welcome-sign{display:none}
 }
 
 /* A short phone, or one held in landscape: take it in further rather than
