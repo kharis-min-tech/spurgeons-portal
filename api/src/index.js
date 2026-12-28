@@ -183,6 +183,7 @@ async function handle(request, env, ctx) {
 
     const room = /^\/rooms\/([a-z0-9-]+)$/.exec(route);
     if (room && method === 'PATCH') return admin.editRoom(sql, request, who, room[1], body, env);
+    if (room && method === 'DELETE') return admin.deleteRoom(sql, request, who, room[1], env);
 
     /* A printed card for one room. POST prints a new one, which stops the
        one before it; DELETE stops the live one without printing another. */

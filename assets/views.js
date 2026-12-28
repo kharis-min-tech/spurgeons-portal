@@ -719,7 +719,9 @@ function viewAdminRooms(){
           '<td class="c-acts" style="text-align:right;white-space:nowrap">' +
             '<button class="btn ghost sm" data-photos="' + r.id + '">' +
             (hasPhotos(r) ? roomPhotos(r).length + ' photo' + (roomPhotos(r).length === 1 ? '' : 's') : 'Photographs') +
-            '</button> ' + openSwitchHTML(r) + '</td></tr>';
+            '</button> ' + openSwitchHTML(r) +
+            ' <button class="btn danger sm" data-killroom="' + esc(r.id) + '">Remove</button>' +
+          '</td></tr>';
       }
       return '<tr><td class="c-first"><span class="row" style="gap:8px;flex-wrap:nowrap">' +
           (pics ? roomShotHTML(r, 'tiny') : '') +

@@ -259,6 +259,58 @@ export async function editRoom(sql, request, who, slug, body, env) {
                 told: cleared.asks.length + cleared.held.length });
 }
 
+/* A room gone for good.
+ *
+ * Ruth, 28 December 2026: "add a remove button when admin wants room
+ * actually gone completely."
+ *
+ * Closing a room keeps it, which is the point of the switch. This is the
+ * other thing: a room added by mistake, or one the church no longer has at
+ * all, taken off the database entirely.
+ *
+ * Two rules, and the database holds the second one itself.
+ *
+ *   It must be closed first. Deleting a room somebody can still book is a
+ *   way to lose a meeting by accident, and closing it is what tells the
+ *   people waiting on it.
+ *
+ *   Nothing may ever have been booked into it. bookings and
+ *   recurring_bookings point at a room with 'on delete restrict', so the
+ *   register cannot be left saying a meeting happened nowhere. The check
+ *   below is so the office is told why in words; the database would refuse
+ *   it regardless, which is what makes the promise worth anything.
+ */
+export async function deleteRoom(sql, request, who, slug, env) {
+  const no = office(who, 'remove a room'); if (no) return no;
+
+  const [room] = await sql`select * from public.rooms where lower(slug) = lower(${slug})`;
+  if (!room) return refuse('That is not one of our rooms.', 404);
+
+  if (room.active) {
+    return refuse('Close ' + room.name + ' first. A room that can still be booked ' +
+                  'is not one to delete.');
+  }
+
+  const [{ held }] = await sql`
+    select (select count(*) from public.bookings where room_id = ${room.id})
+         + (select count(*) from public.recurring_bookings where room_id = ${room.id})
+           as held`;
+  if (Number(held) > 0) {
+    return refuse(room.name + ' cannot be deleted, because the register still has ' +
+      Number(held) + (Number(held) === 1 ? ' booking' : ' bookings') + ' in it. ' +
+      'Deleting the room would take that part of the building\u2019s record with it. ' +
+      'Leave it closed instead: it is off every list either way.', 409);
+  }
+
+  /* The pictures go too, out of R2 as well as out of the table, or the
+     church pays to store photographs of a room that no longer exists. */
+  const shots = await sql`select key from public.room_photos where room_id = ${room.id}`;
+  await sql`delete from public.rooms where id = ${room.id}`;
+  for (const shot of shots) await forget(env, shot.key);
+
+  return json({ ok: true, deleted: room.slug, name: room.name });
+}
+
 /* Another photograph of a room somebody already added. */
 export async function addRoomPhotos(sql, request, who, slug, body, env) {
   const no = office(who, 'add a photograph'); if (no) return no;

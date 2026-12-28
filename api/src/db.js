@@ -64,7 +64,13 @@ export function openDb(env) {
     prepare: false,
     max: 1,
     idle_timeout: 20,
-    connect_timeout: 10,
+    /* Short on purpose. A pooler that is going to answer answers in well
+       under a second, so waiting ten is only ever waiting on one that will
+       not. withDb tries three times, and three short goes must not add up
+       to longer than the one long go they replaced: Ruth, 28 December,
+       "openong a room is so long and hard to do, idk why, it should be
+       fast." That was me, tripling the worst case. */
+    connect_timeout: 3,
     // Dates stay dates. See PLAIN_DAYS_AND_TIMES above.
     types: PLAIN_DAYS_AND_TIMES,
     onnotice: () => {},

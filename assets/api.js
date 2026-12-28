@@ -206,6 +206,7 @@ const API = (function () {
 
     /* ---- the office ------------------------------------------------------ */
     addRoom: r => call('POST', '/rooms', r),
+    deleteRoom: id => call('DELETE', '/rooms/' + id),
     editRoom: (slug, r) => call('PATCH', '/rooms/' + slug, r),
     setPassword: (id, password) => call('POST', '/people/' + id + '/password', { password }),
     addDepartment: name => call('POST', '/departments', { name }),

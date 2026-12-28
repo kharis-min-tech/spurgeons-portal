@@ -244,6 +244,59 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
         'they were told no and emailed; the room coming back does not unsay that');
     });
 
+    /* Ruth, 28 December 2026: "add a remove button when admin wants room
+     * actually gone completely." The switch keeps the room; this does not.
+     * Two rules, and the database holds the second one itself. */
+
+    await t.test('a room that can still be booked is not one to delete', async () => {
+      const { status, body } = await read('DELETE', '/rooms/r7', null, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /Close Room 7 first/);
+      const [still] = await sql`select id from public.rooms where slug = 'r7'`;
+      assert.ok(still, 'and it is still there');
+    });
+
+    await t.test('nor is one the register has anything in', async () => {
+      const [room] = await sql`select id from public.rooms where slug = 'r7'`;
+      await sql`insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
+                values (${room.id}, ${people.other}, current_date + 20, '09:00', '10:00', 'booked')`;
+      await read('PATCH', '/rooms/r7', { active: false }, token.admin);
+
+      const { status, body } = await read('DELETE', '/rooms/r7', null, token.admin);
+      assert.equal(status, 409);
+      assert.match(body.message, /the register still has \d+ bookings? in it/, body.message);
+      assert.match(body.message, /Leave it closed instead/, 'and says what to do instead');
+      const [still] = await sql`select id from public.rooms where slug = 'r7'`;
+      assert.ok(still, 'THE RECORD MUST NOT BE DELETABLE BY DELETING A ROOM');
+    });
+
+    await t.test('a closed room nobody ever booked goes, photographs and all', async () => {
+      await read('POST', '/rooms',
+        { id: 'r8', name: 'Room 8', seats: 8, photo: PICTURE }, token.admin);
+      await read('PATCH', '/rooms/r8', { active: false }, token.admin);
+
+      const { status, body } = await read('DELETE', '/rooms/r8', null, token.admin);
+      assert.equal(status, 200);
+      assert.equal(body.deleted, 'r8');
+
+      const left = await sql`select id from public.rooms where slug = 'r8'`;
+      assert.equal(left.length, 0);
+      const shots = await sql`select key from public.room_photos ph
+                               where not exists (select 1 from public.rooms r where r.id = ph.room_id)`;
+      assert.equal(shots.length, 0, 'and no photograph row is left pointing at nothing');
+    });
+
+    await t.test('and the short name is free for a new room afterwards', async () => {
+      const { status } = await read('POST', '/rooms',
+        { id: 'r8', name: 'Room Eight', seats: 9, photo: PICTURE }, token.admin);
+      assert.equal(status, 201, 'a brand new room, not one brought back');
+    });
+
+    await t.test('only the office may delete a room', async () => {
+      const { status } = await read('DELETE', '/rooms/r8', null, token.leader);
+      assert.equal(status, 403);
+    });
+
     await t.test('a room needs a name and a number of seats that make sense', async () => {
       const p = { photo: PICTURE };
       assert.equal((await read('POST', '/rooms', { ...p, id: 'r8', name: '', seats: 10 }, token.admin)).status, 400);

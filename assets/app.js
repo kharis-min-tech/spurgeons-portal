@@ -14,9 +14,19 @@ S.answerOpen = null; S.quickDay = null; S.quick = {};
 
 const $ = id => document.getElementById(id);
 const screens = ['screen-signin','screen-app','screen-foyer','screen-door','screen-cal'];
+/* Shown before any of them, and never shown again. Every screen starts
+   hidden, so whatever the portal is waiting for, the page must not be blank
+   while it waits. */
+const BOOT = 'screen-boot';
 function show(which){
   screens.forEach(s => { $(s).hidden = (s !== which); });
+  if ($(BOOT)) $(BOOT).hidden = true;
   window.scrollTo({ top:0, behavior:'instant' });
+}
+/* What the wait is for, while it is still going on. */
+function bootSaid(words){
+  const el = $('boot-said');
+  if (el && $(BOOT) && !$(BOOT).hidden) el.textContent = words;
 }
 
 
@@ -1789,6 +1799,43 @@ function doRoomClose(id){
     'good');
 }
 
+/* Gone for good, which the switch deliberately is not.
+ *
+ * Ruth, 28 December 2026: "add a remove button when admin wants room
+ * actually gone completely." Offered only on a room that is already closed,
+ * so nothing live is ever one press from deletion, and refused by the
+ * database the moment the register has anything in that room. */
+function confirmRoomKill(id){
+  if (!isAdmin()){ toast('Only an admin can remove a room.', 'bad'); return; }
+  const r = roomOf(id);
+  if (!r) return;
+  const held = BOOKINGS.concat(LATER).filter(b => b.room === id).length;
+  openModal('<h2>Remove ' + esc(r.name) + ' for good?</h2>' +
+    '<p class="muted">The room and its photographs come off the database altogether. ' +
+    'This is not the switch: there is no turning it back on, and the short name ' +
+    'becomes free for a new room to use.</p>' +
+    (held
+      ? '<div class="note bad"><strong>It will not go.</strong> The register has ' + held +
+        (held === 1 ? ' booking' : ' bookings') + ' in this room, and deleting it would ' +
+        'take that part of the record with it. Leave it closed instead, which keeps it ' +
+        'off every list anyway.</div>'
+      : '<div class="note">Nothing has ever been booked into it, so nothing is lost ' +
+        'with it.</div>') +
+    '<div class="row"><button class="btn danger" data-dokillroom="' + esc(r.id) + '">' +
+      'Remove ' + esc(r.name) + ' for good</button>' +
+    '<button class="btn ghost" data-closemodal="1">Keep it</button></div>');
+}
+
+function doRoomKill(id){
+  const r = roomOf(id);
+  if (!r || !isAdmin()) return;
+  if (S.openRoom === id) S.openRoom = null;
+  if (S.openCode === id) S.openCode = null;
+  closeModal();
+  return thenRefresh(() => API.deleteRoom(id),
+    r.name + ' is gone. The short name is free for a new room.', 'good');
+}
+
 function openRoomAgain(id){
   const r = roomOf(id);
   if (!r || !isAdmin()) return;
@@ -2351,6 +2398,8 @@ document.addEventListener('click', e => {
   if (d.regdel){ confirmDelete([+d.regdel]); return; }
   if (d.roomopen){ toggleRoomOpen(d.roomopen); return; }
   if (d.doroomclose){ doRoomClose(d.doroomclose); return; }
+  if (d.killroom){ confirmRoomKill(d.killroom); return; }
+  if (d.dokillroom){ doRoomKill(d.dokillroom); return; }
   if (d.calday){
     S.calDay = (d.calday === TODAY_ISO) ? null : d.calday;
     reachDay(d.calday);
@@ -3032,6 +3081,7 @@ async function start(){
 
   if (!API.signedIn()){ route(); offerKharis(); return; }
 
+  bootSaid('Checking who you are\u2026');
   try {
     const me = await API.whoAmI();
     S.user = me.person;
@@ -3047,6 +3097,7 @@ async function start(){
     return;
   }
 
+  bootSaid('Getting the building\u2026');
   const got = await refreshBuilding();
   if (!got){
     /* Being unable to reach the building is not the same as not being signed

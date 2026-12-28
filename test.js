@@ -2625,6 +2625,91 @@ const withNoRooms = expr => run(
   ok(what + ' still draws with an empty building', !/^THREW: /.test(out), out.slice(0, 120));
 });
 
+/* Ruth, 28 December 2026, having switched her one open room off: the portal
+   came up blank. Every screen had been checked with an empty building, but
+   never with an empty building that still had closed rooms in it, which is
+   exactly what switching the last one off leaves behind. */
+const withOnlyClosed = expr => run(
+  'var __k = ROOMS, __c = CLOSED_ROOMS, __out; ROOMS = []; S.openRoom = null;' +
+  'CLOSED_ROOMS = [{ id: "chapel", name: "Chapel", seats: 20, bookableBy: "anyone",' +
+  '                  usedFor: "", photos: [], open: false }];' +
+  'try { __out = String(' + expr + '); } catch (e) { __out = "THREW: " + e.message; }' +
+  'ROOMS = __k; CLOSED_ROOMS = __c; __out');
+[['the office room list',    'viewAdminRooms()'],
+ ['the calendar',            'viewCalendar()'],
+ ['the rooms screen',        'viewRooms()'],
+ ['the door codes',          'viewCodes()'],
+ ['booking a room',          'viewBook()'],
+ ['the register',            'viewRegister()'],
+ ['prayer',                  'viewPray()'],
+ ['configurations',          'viewConfig()']].forEach(([what, call]) => {
+  const out = withOnlyClosed(call);
+  ok(what + ' draws when every room is closed', !/^THREW: /.test(out), out.slice(0, 160));
+});
+/* And the state she was actually in: no open rooms, six closed ones, and a
+   booking still sitting in one of them. That booking is what the earlier
+   checks never had. */
+const withClosedAndABooking = expr => run(
+  'var __k = ROOMS, __c = CLOSED_ROOMS, __b = BOOKINGS, __l = LATER, __out;' +
+  'ROOMS = []; S.openRoom = null;' +
+  'CLOSED_ROOMS = [{ id: "chapel", name: "Chapel", seats: 20, bookableBy: "anyone",' +
+  '                  usedFor: "", photos: [], open: false }];' +
+  'BOOKINGS = __b.slice(0, 1).map(function(b){ var c = {}; for (var k in b) c[k] = b[k];' +
+  '  c.room = "chapel"; return c; });' +
+  'LATER = [];' +
+  'try { __out = String(' + expr + '); } catch (e) { __out = "THREW: " + (e && e.message); }' +
+  'ROOMS = __k; CLOSED_ROOMS = __c; BOOKINGS = __b; LATER = __l; __out');
+[['the office room list',  'viewAdminRooms()'],
+ ['the calendar',          'viewCalendar()'],
+ ['the register',          'viewRegister()'],
+ ['the rooms screen',      'viewRooms()'],
+ ['my day',                'viewMyRegister()'],
+ ['my bookings',           'viewMine()'],
+ ['the whole screen',      'render()']].forEach(([what, call]) => {
+  const out = withClosedAndABooking(call);
+  ok(what + ' draws with a booking left in a closed room',
+     !/^THREW: /.test(out), out.slice(0, 200));
+});
+
+/* Ruth, 28 December 2026: "add a remove button when admin wants room
+   actually gone completely." The switch keeps the room; this does not. */
+const closedRow = withOnlyClosed("(S.openRoom = null, S.page = 'adminrooms', viewAdminRooms())");
+ok('a closed room offers a real Remove as well as the switch',
+   /data-killroom="chapel"/.test(closedRow) && /data-roomopen="chapel"/.test(closedRow));
+ok('and an open room does not, so nothing live is one press from deletion',
+   !/data-killroom/.test(run("S.openRoom = null; S.page = 'adminrooms'; viewAdminRooms()")));
+
+const killBox = empty => run(
+  'var __b = BOOKINGS, __l = LATER, __c = CLOSED_ROOMS, __m = "", __w = openModal;' +
+  'openModal = function(h){ __m = h; };' +
+  'CLOSED_ROOMS = [{ id: "chapel", name: "Chapel", seats: 20, bookableBy: "anyone",' +
+  '                  usedFor: "", photos: [], open: false }];' +
+  (empty ? 'BOOKINGS = []; LATER = [];'
+         : 'BOOKINGS = [{ id: 901, room: "chapel", status: "booked", from: 600, to: 660 }]; LATER = [];') +
+  'confirmRoomKill("chapel");' +
+  'BOOKINGS = __b; LATER = __l; CLOSED_ROOMS = __c; openModal = __w; __m');
+
+const killClean = killBox(true);
+ok('removing for good says it cannot be undone',
+   /no turning it back on/.test(killClean));
+ok('and that the short name comes free, which is what blocked her before',
+   /short name becomes free/.test(killClean));
+ok('and says plainly that nothing is lost with it',
+   /Nothing has ever been booked into it/.test(killClean));
+
+const killHeld = killBox(false);
+ok('a room the register has anything in says it will not go, before she presses',
+   /It will not go\./.test(killHeld) && /1 booking in this room/.test(killHeld));
+ok('and points at leaving it closed instead',
+   /Leave it closed instead/.test(killHeld));
+ok('the portal asks the API to delete, rather than hiding it in memory',
+   /API\.deleteRoom\(id\)/.test(APP_SRC) &&
+   /deleteRoom: id => call\('DELETE', '\/rooms\/' \+ id\)/.test(API_SRC));
+
+ok('and the closed room is on the office list, so it can be switched back on',
+   /Chapel/.test(withOnlyClosed('viewAdminRooms()')) &&
+   /data-roomopen="chapel"/.test(withOnlyClosed('viewAdminRooms()')));
+
 ok('the rooms screen says there are none rather than that they are all taken',
    /There are no rooms yet/.test(withNoRooms('viewRooms()')));
 ok('the office list says so too, instead of showing bare headings',
