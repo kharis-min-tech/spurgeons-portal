@@ -33,6 +33,23 @@ if grep -q 'assets/[A-Za-z0-9._/-]*\.\(js\|css\|jpg\|png\|svg\|webp\)"' dist/ind
   exit 1
 fi
 
+# The page itself must never be kept.
+#
+# Every file it asks for carries its own fingerprint, so a changed file is a
+# changed address. That protects the files and not the page: a browser
+# holding yesterday's index.html asks for yesterday's fingerprints, those
+# addresses still answer, and the whole of yesterday's portal comes back
+# looking perfectly whole. Ruth, 28 December 2026, on buttons that had been
+# redrawn an hour earlier: "i dont know why you replaced this with this".
+# Nothing had been replaced. She was being served the page she already had.
+#
+# no-cache does not mean do not keep it. It means ask first, every time,
+# which with an ETag is a few bytes and no download when nothing has moved.
+cat > dist/_headers <<'HEADERS'
+/*
+  Cache-Control: no-cache
+HEADERS
+
 if find dist -name '.dev.vars*' -o -name '.env*' -o -name '*.sql' | grep -q .; then
   echo "STOPPED: something that must not be published is in dist/."
   find dist -name '.dev.vars*' -o -name '.env*' -o -name '*.sql'

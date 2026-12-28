@@ -3931,6 +3931,22 @@ ok('and every fingerprint is really that file’s own',
                      m[3] !== fingerprint(path.join(distDir, m[1])))
         .map(m => m[1]).join(', ') || 'all true');
 
+/* Fingerprints protect the files, not the page.
+ *
+ * Ruth, 28 December 2026, looking at buttons that had been redrawn an hour
+ * earlier: "i dont know why you replaced this with this". Nothing had been
+ * replaced. Her browser was holding the old index.html, that page asks for
+ * the old fingerprints, those addresses still answer, and the whole of the
+ * old portal comes back looking perfectly whole. A half-updated page would
+ * have been obvious; a wholly old one is not.
+ *
+ * So the page says ask first, every time. */
+ok('the page itself is never kept, only the files it asks for',
+   fs.existsSync(path.join(distDir, '_headers')) &&
+   /Cache-Control:\s*no-cache/i.test(
+     fs.readFileSync(path.join(distDir, '_headers'), 'utf8')),
+   'without this a stale page quietly serves a whole stale portal');
+
 /* The point of the whole thing: change a file, and the address the browser
    is holding stops being the address the page asks for. */
 const viewsOut = path.join(distDir, 'assets/views.js');
