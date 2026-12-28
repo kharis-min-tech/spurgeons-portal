@@ -72,6 +72,13 @@ alter table public.people
    answered its code. It looked for role = 'member', which nobody is any
    more, so from today it would have cleared out nothing at all. Same
    function, one word different. */
+/* The return type may be changing, so the old one has to go first. This was
+   written as a plain 'create or replace', which works only on a database
+   where 0026 has already run and the columns happen to match. Ruth,
+   28 December 2026, running it on one where 0026 had not:
+   "cannot change return type of existing function". */
+drop function if exists public.tidy_old_records();
+
 create or replace function public.tidy_old_records()
 returns table (
   requests integer, bookings integer, codes integer,
