@@ -301,6 +301,82 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .signin-card::before{content:''; position:absolute; inset:0 0 auto 0; height:5px; background:var(--brand);
  }
 .signin-card>img{width:78px;height:78px;object-fit:contain;margin:0 auto;filter:invert(1)}
+/* ---------- the front door ----------
+ *
+ * Ruth, 28 December 2026, with a design beside the old plain card: "make
+ * this the login page instead of this", and the photograph swapped for the
+ * real building.
+ *
+ * The curve where white meets photograph is a clip-path, not a corner. That
+ * is not a dodge around the squared-corner rule the rest of the portal
+ * keeps: a corner radius rounds a box, and this is one shape cut out of
+ * another. The buttons stay square, like every other button in the Hub.
+ */
+.welcome{min-height:100vh; min-height:100dvh; display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr); position:relative; isolation:isolate}
+.welcome-art{position:relative; overflow:hidden; background:var(--brand-deep)}
+.welcome-art>img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  filter:brightness(.62) saturate(1.1)}
+/* One flat colour over the building, not a fade: the portal says each colour
+   once and does not melt one into another. Enough ink that white words are
+   readable over a bright sky. */
+.welcome-art::after{content:''; position:absolute; inset:0;
+  background:rgb(var(--brand-rgb) / .52)}
+.welcome-pane{position:relative; z-index:2; background:var(--paper);
+  display:grid; place-items:center; padding:48px 20px;
+  /* The right edge bulges into the photograph. An ellipse centred off the
+     left edge, wide enough that only its right side is ever in view. */
+  clip-path:ellipse(100% 140% at 0% 50%); margin-right:-9%; padding-right:12%}
+
+.welcome .signin-card{border:0; box-shadow:none; background:none; max-width:430px;
+  padding:0; gap:18px}
+.welcome .signin-card::before{display:none}
+.welcome .signin-card>img{width:92px; height:92px}
+.welcome .signin-card h1{font-size:var(--t-huge); letter-spacing:-.01em}
+
+/* "or", with a line either side of it. */
+.welcome-or{display:flex; align-items:center; gap:12px; color:var(--dim);
+  font-size:var(--t-small)}
+.welcome-or::before,.welcome-or::after{content:''; height:1px; flex:1; background:var(--line)}
+
+.welcome-safe{display:flex; align-items:center; justify-content:center; gap:7px;
+  font-size:var(--t-note); color:var(--dim); margin:0}
+.welcome-safe svg{width:15px; height:15px; flex:none}
+
+.welcome-good{display:grid; grid-template-columns:repeat(3,1fr); gap:0; margin:6px 0 0;
+  padding:16px 0 0; list-style:none; border-top:1px solid var(--line-soft)}
+.welcome-good li{padding:0 10px; text-align:center; font-size:var(--t-note); color:var(--muted)}
+.welcome-good li+li{border-left:1px solid var(--line-soft)}
+.welcome-good b{font-weight:600}
+
+.welcome-words{position:relative; z-index:1; padding:clamp(28px,5vw,64px);
+  padding-left:clamp(28px,8vw,104px); color:var(--wall-text)}
+.welcome-words h2{font-size:var(--t-big); line-height:1.12; margin:0;
+  letter-spacing:-.01em; color:#fff}
+.welcome-words p{margin:12px 0 0; font-size:var(--t-lead); color:#EDE7F7}
+.welcome-rule{display:block; width:84px; height:4px; background:var(--lilac); margin-top:22px}
+
+.welcome-sign{position:absolute; z-index:1; right:clamp(20px,3vw,40px);
+  bottom:clamp(20px,3vw,36px); display:flex; align-items:center; gap:10px;
+  color:#fff; font-size:var(--t-note)}
+.welcome-sign>img{width:30px; height:30px; object-fit:contain}
+.welcome-sign b{font-weight:600}
+.welcome-sign span{padding-left:10px; border-left:1px solid rgb(255 255 255 / .45);
+  color:#E7DFF5}
+
+/* On a phone there is one column. The photograph goes to the top as a band,
+   because a building nobody can see is only bytes. */
+@media (max-width:860px){
+  .welcome{grid-template-columns:1fr; grid-template-rows:auto 1fr; min-height:100dvh}
+  .welcome-art{order:-1; min-height:190px}
+  .welcome-pane{clip-path:none; margin-right:0; padding:32px 20px 40px}
+  .welcome-words{padding:22px 20px}
+  .welcome-rule{margin-top:14px}
+  .welcome-sign{position:static; margin:0 20px 18px; justify-content:flex-start}
+  .welcome-good{grid-template-columns:1fr; gap:8px}
+  .welcome-good li+li{border-left:0; border-top:1px solid var(--line-soft); padding-top:8px}
+}
+
 .codebox.codebox{text-align:center; font-family:var(--mono); font-size:var(--t-page); letter-spacing:.34em;
   padding:12px 0 12px .34em}
 .codebox::placeholder{color:#C9C5D8}

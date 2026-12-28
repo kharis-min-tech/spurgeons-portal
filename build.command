@@ -17,7 +17,7 @@ cp -R assets dist/
 # So every file is asked for by its own fingerprint. Change the file and the
 # address changes with it, and there is nothing left to hold on to. Leave the
 # file alone and the address does not move, so the browser rightly keeps it.
-for ref in $(grep -o 'assets/[A-Za-z0-9._/-]*\.\(js\|css\)' index.html | sort -u); do
+for ref in $(grep -o 'assets/[A-Za-z0-9._/-]*\.\(js\|css\|jpg\|png\|svg\|webp\)' index.html | sort -u); do
   if [ ! -f "dist/$ref" ]; then
     echo "STOPPED: index.html asks for $ref and there is no such file."
     exit 1
@@ -27,9 +27,9 @@ for ref in $(grep -o 'assets/[A-Za-z0-9._/-]*\.\(js\|css\)' index.html | sort -u
   sed -i '' "s|\"$pattern\"|\"$ref?v=$stamp\"|g" dist/index.html
 done
 
-if grep -q 'assets/[A-Za-z0-9._/-]*\.\(js\|css\)"' dist/index.html; then
+if grep -q 'assets/[A-Za-z0-9._/-]*\.\(js\|css\|jpg\|png\|svg\|webp\)"' dist/index.html; then
   echo "STOPPED: something in dist/index.html is still asked for without a fingerprint."
-  grep -n 'assets/[A-Za-z0-9._/-]*\.\(js\|css\)"' dist/index.html
+  grep -n 'assets/[A-Za-z0-9._/-]*\.\(js\|css\|jpg\|png\|svg\|webp\)"' dist/index.html
   exit 1
 fi
 

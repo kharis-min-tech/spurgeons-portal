@@ -27,57 +27,92 @@
   </div>
 </main>
 
-<main class="signin" id="screen-signin" hidden>
-  <div class="signin-card">
-    <img src="kharis-logo.png" alt="">
-    <div>
-      <h1>Spurgeons Hub</h1>
-      <p class="muted" id="signin-sub">Sign in to see the rooms at Spurgeons.</p>
-    </div>
+<!-- The front door.
+     Ruth, 28 December 2026, with a design beside the old plain card: "make
+     this the login page instead of this", and "replace that spurgeons image
+     with this building" — the real Spurgeons Centre, not the one in the
+     drawing. Every id below is the one the sign-in code already knows; only
+     what is around them has changed. -->
+<main class="welcome" id="screen-signin" hidden>
 
-    <div id="step-email" class="stack">
-     
-      <button class="btn wide" id="btn-kharis" hidden>Sign in with Kharis</button>
-
-    
-      <button class="btn ghost sm" id="btn-usecode" hidden>or use your email address</button>
-
-      <div id="by-code" class="stack" hidden>
-        <label class="field" style="text-align:left">Email address
-          <input id="in-email" type="text" autocomplete="username" inputmode="email"
-                 spellcheck="false" autocapitalize="off">
-        </label>
-        <button class="btn wide" id="btn-send">Continue</button>
-        <button class="btn ghost sm faint" id="btn-backtokharis">Back</button>
+  <div class="welcome-pane">
+    <div class="signin-card" id="signin-card">
+      <img src="kharis-logo.png" alt="">
+      <div>
+        <h1>Spurgeons Hub</h1>
+        <p class="muted" id="signin-sub">Your central place for room bookings and building access.</p>
       </div>
-    </div>
 
-    <div id="step-code" class="stack" hidden>
-      <p class="muted" id="code-sub">We texted a 6-digit code</p>
-      <!-- One box, not six. A phone can only fill in a code it has been sent,
-           and a code can only be pasted, when there is one box to put it in. -->
-      <input class="codebox" id="in-code" inputmode="numeric" autocomplete="one-time-code"
-             spellcheck="false" aria-label="The 6-digit code" placeholder="000000">
-      <button class="btn wide" id="btn-verify">Continue</button>
-      <div class="row" style="justify-content:center">
-        <button class="btn ghost sm" id="btn-again">Didn't get it? Send again</button>
+      <div id="step-email" class="stack">
+        <button class="btn wide" id="btn-kharis" hidden>Continue with Kharis</button>
+        <div class="welcome-or" aria-hidden="true"><span>or</span></div>
+        <button class="btn ghost wide" id="btn-usecode" hidden>Continue with email</button>
+
+        <div id="by-code" class="stack" hidden>
+          <label class="field" style="text-align:left">Email address
+            <input id="in-email" type="text" autocomplete="username" inputmode="email"
+                   spellcheck="false" autocapitalize="off">
+          </label>
+          <button class="btn wide" id="btn-send">Continue</button>
+          <button class="btn ghost sm faint" id="btn-backtokharis">Back</button>
+        </div>
+      </div>
+
+      <div id="step-code" class="stack" hidden>
+        <p class="muted" id="code-sub">We texted a 6-digit code</p>
+        <!-- One box, not six. A phone can only fill in a code it has been sent,
+             and a code can only be pasted, when there is one box to put it in. -->
+        <input class="codebox" id="in-code" inputmode="numeric" autocomplete="one-time-code"
+               spellcheck="false" aria-label="The 6-digit code" placeholder="000000">
+        <button class="btn wide" id="btn-verify">Continue</button>
+        <div class="row" style="justify-content:center">
+          <button class="btn ghost sm" id="btn-again">Didn't get it? Send again</button>
+          <button class="btn ghost sm" data-signinback="1">Use a different address</button>
+        </div>
+        <p class="dim">Nothing arriving? You may not have an account here yet.
+          Go back and sign in with Kharis. That sets one up.</p>
+      </div>
+
+      <div id="step-pass" class="stack" hidden>
+        <p class="muted" id="pass-sub">Admins sign in with a password and a second step</p>
+        <label class="field" style="text-align:left">Password
+          <input id="in-pass" type="password" autocomplete="current-password">
+        </label>
+        <button class="btn wide" id="btn-pass">Continue</button>
         <button class="btn ghost sm" data-signinback="1">Use a different address</button>
       </div>
-      <p class="dim">Nothing arriving? You may not have an account here yet.
-        Go back and sign in with Kharis. That sets one up.</p>
-    </div>
 
-    <div id="step-pass" class="stack" hidden>
-      <p class="muted" id="pass-sub">Admins sign in with a password and a second step</p>
-      <label class="field" style="text-align:left">Password
-        <input id="in-pass" type="password" autocomplete="current-password">
-      </label>
-      <button class="btn wide" id="btn-pass">Continue</button>
-      <button class="btn ghost sm" data-signinback="1">Use a different address</button>
-    </div>
+      <div id="signin-msg"></div>
 
-    <div id="signin-msg"></div>
+      <p class="welcome-safe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 10V8a6 6 0 0 1 12 0v2"/><rect x="4" y="10" width="16" height="10"/>
+        </svg>
+        Secure access for authorised Spurgeons Hub users.</p>
+
+      <ul class="welcome-good">
+        <li><b>Find and book rooms</b></li>
+        <li><b>Manage your access</b></li>
+        <li><b>Be part of our community</b></li>
+      </ul>
+    </div>
   </div>
+
+  <div class="welcome-art" aria-hidden="true">
+    <img src="assets/spurgeons.jpg" alt="">
+    <div class="welcome-words">
+      <h2>Welcome to<br>Spurgeons Hub</h2>
+      <p>One place for your space.</p>
+      <span class="welcome-rule"></span>
+    </div>
+    <div class="welcome-sign">
+      <img src="kharis-logo.png" alt="">
+      <b>Spurgeons</b>
+      <span>Faith. Community. Impact.</span>
+    </div>
+  </div>
+
 </main>
 
 <!-- ======================= APP ======================= -->

@@ -3723,6 +3723,81 @@ ok('the card is written once, not copied',
 ok('and the save button reads the boxes before anything closes',
    !/closeModal\(\);[\s\S]{0,200}\$\('f-keep-/.test(APP_SRC));
 
+/* -------------------------------------------------------- the front door
+
+   Ruth, 28 December 2026, holding a design up against the old plain card:
+   "make this the login page instead of this", and "replace that spurgeons
+   image with this building" — the real Spurgeons Centre, not the one in
+   the drawing.
+
+   The danger in redrawing a sign-in page is redrawing the sign-in with it.
+   Every box and every button below is the one the code already reaches
+   for; only what is around them has changed. These checks are mostly
+   about that. */
+
+section('The front door');
+
+ok('the welcome page is the sign-in screen itself, not a page in front of it',
+   /<main class="welcome" id="screen-signin" hidden>/.test(INDEX_HTML));
+
+const NEEDED_IDS = ['signin-sub', 'step-email', 'btn-kharis', 'btn-usecode', 'by-code',
+  'in-email', 'btn-send', 'btn-backtokharis', 'step-code', 'code-sub', 'in-code',
+  'btn-verify', 'btn-again', 'step-pass', 'pass-sub', 'in-pass', 'btn-pass', 'signin-msg'];
+const missingIds = NEEDED_IDS.filter(id => !new RegExp('id="' + id + '"').test(INDEX_HTML));
+ok('every box and button the sign-in code reaches for is still there',
+   missingIds.length === 0, missingIds.join(', ') || 'all ' + NEEDED_IDS.length + ' of them');
+ok('and each appears once, so nothing is wired to the wrong one',
+   NEEDED_IDS.every(id => (INDEX_HTML.match(new RegExp('id="' + id + '"', 'g')) || []).length === 1));
+ok('the two ways back are still there',
+   (INDEX_HTML.match(/data-signinback="1"/g) || []).length === 2);
+ok('the three steps still start with only the first one showing',
+   /id="step-code" class="stack" hidden/.test(INDEX_HTML) &&
+   /id="step-pass" class="stack" hidden/.test(INDEX_HTML) &&
+   /<div id="step-email" class="stack">/.test(INDEX_HTML));
+
+ok('it is the real building, not the one in the drawing',
+   /<img src="assets\/spurgeons\.jpg"/.test(INDEX_HTML));
+ok('and the photograph is shipped with the portal',
+   fs.existsSync(path.join(dir, 'spurgeons.jpg')));
+ok('the welcome words are over it',
+   /Welcome to<br>Spurgeons Hub/.test(INDEX_HTML) &&
+   /One place for your space\./.test(INDEX_HTML));
+ok('the card says what the Hub is for',
+   /Your central place for room bookings and building access\./.test(INDEX_HTML));
+ok('the two ways in read as the design has them',
+   /id="btn-kharis"[^>]*>Continue with Kharis</.test(INDEX_HTML) &&
+   /id="btn-usecode"[^>]*>Continue with email</.test(INDEX_HTML));
+ok('with the word or between them',
+   /class="welcome-or"[\s\S]{0,90}<span>or<\/span>/.test(INDEX_HTML));
+ok('and the line about who may come in',
+   /Secure access for authorised Spurgeons Hub users\./.test(INDEX_HTML));
+ok('the three things it is good for are along the bottom',
+   /Find and book rooms/.test(INDEX_HTML) && /Manage your access/.test(INDEX_HTML) &&
+   /Be part of our community/.test(INDEX_HTML));
+
+/* The photograph is decoration and the words over it are real text, so it
+   must not be read out twice. */
+ok('the picture is not announced to a screen reader',
+   /<div class="welcome-art" aria-hidden="true">/.test(INDEX_HTML) &&
+   /<img src="assets\/spurgeons\.jpg" alt="">/.test(INDEX_HTML));
+
+/* It keeps the house rules the rest of the portal keeps. */
+ok('the curve is cut, not a rounded corner',
+   /\.welcome-pane\{[^}]*clip-path:ellipse/.test(CSS) &&
+   (CSS.match(/\.welcome[^{]*\{[^}]*border-radius:[^;}]+/g) || []).length === 0);
+ok('nothing on it fades from one colour to another',
+   !/\.welcome[^{]*\{[^}]*gradient\(/.test(CSS));
+ok('and it writes in the portal\u2019s own sizes',
+   !/\.welcome[^{]*\{[^}]*font-size:(?!var\(--t-)/.test(CSS));
+ok('it folds to one column on a phone, with the building at the top',
+   /\.welcome\{grid-template-columns:1fr/.test(CSS) && /\.welcome-art\{order:-1/.test(CSS) &&
+   /\.welcome-pane\{clip-path:none/.test(CSS));
+
+/* The waiting panel is a different screen and must not have been dragged
+   into the new layout with it. */
+ok('the panel shown while the portal is still waiting is untouched',
+   /<main class="signin" id="screen-boot">/.test(INDEX_HTML) && /id="boot-said"/.test(INDEX_HTML));
+
 /* -------------------------------------------- what the church actually gets */
 
 /* Ruth, 26 December 2026, with every change deployed and the live server
@@ -3755,11 +3830,13 @@ ok('the build runs', built);
 
 const SHIPPED = built && fs.existsSync(path.join(distDir, 'index.html'))
   ? fs.readFileSync(path.join(distDir, 'index.html'), 'utf8') : '';
-const asked = [...SHIPPED.matchAll(/(?:src|href)="(assets\/[^"?]+\.(?:js|css))(\?v=([a-f0-9]+))?"/g)];
+const PICKY = 'js|css|jpg|png|svg|webp';
+const asked = [...SHIPPED.matchAll(
+  new RegExp('(?:src|href)="(assets\\/[^"?]+\\.(?:' + PICKY + '))(\\?v=([a-f0-9]+))?"', 'g'))];
 
 ok('the page still asks for every file it asks for in the source',
    asked.length === [...fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
-     .matchAll(/(?:src|href)="assets\/[^"]+\.(?:js|css)"/g)].length,
+     .matchAll(new RegExp('(?:src|href)="assets\\/[^"]+\\.(?:' + PICKY + ')"', 'g'))].length,
    asked.length + ' files');
 
 ok('not one of them is asked for by a bare address',
