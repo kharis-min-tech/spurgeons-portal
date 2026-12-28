@@ -3772,7 +3772,7 @@ section('The front door');
 ok('the welcome page is the sign-in screen itself, not a page in front of it',
    /<main class="welcome" id="screen-signin" hidden>/.test(INDEX_HTML));
 
-const NEEDED_IDS = ['signin-sub', 'step-email', 'btn-kharis', 'btn-usecode', 'by-code',
+const NEEDED_IDS = ['step-email', 'btn-kharis', 'btn-usecode', 'by-code',
   'in-email', 'btn-send', 'btn-backtokharis', 'step-code', 'code-sub', 'in-code',
   'btn-verify', 'btn-again', 'step-pass', 'pass-sub', 'in-pass', 'btn-pass', 'signin-msg'];
 const missingIds = NEEDED_IDS.filter(id => !new RegExp('id="' + id + '"').test(INDEX_HTML));
@@ -3794,8 +3794,18 @@ ok('and the photograph is shipped with the portal',
 ok('the welcome words are over it',
    /Welcome to<br><span>Spurgeons Hub<\/span>/.test(INDEX_HTML) &&
    /One place for your space\./.test(INDEX_HTML));
-ok('the card says what the Hub is for',
-   /Your central place for room bookings and building access\./.test(INDEX_HTML));
+/* Ruth, 28 December 2026: "remove this wording Your central place for room
+   bookings and building access." The same reason as the three lines below:
+   the Hub is to be more than rooms, and the card is not the place to explain
+   itself. The name stands on its own. */
+ok('the card does not explain itself under its own name',
+   !/Your central place/.test(INDEX_HTML) &&
+   !/room bookings and building access/.test(INDEX_HTML));
+ok('and the line it was, and the rule that sized it on a phone, are both gone',
+   !/signin-sub/.test(INDEX_HTML) && !/signin-sub/.test(CSS),
+   'a rule for an element that no longer exists is a lie about the page');
+ok('so the name is the whole of the heading',
+   /<h1>Spurgeons Hub<\/h1>/.test(INDEX_HTML));
 /* Ruth, 28 December 2026: "its continue with ikharis and not kharis". The
    door has a name and it is not the ministry's. */
 ok('the two ways in say what they are',

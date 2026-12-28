@@ -444,7 +444,6 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   .welcome .signin-card{gap:12px}
   .welcome .signin-card>img{width:54px; height:54px}
   .welcome .signin-card h1{font-size:var(--t-page)}
-  .welcome .signin-card #signin-sub{font-size:var(--t-small)}
   .welcome-or{gap:10px}
 
   /* Not on a phone. In the corner of the photograph it is a mark on a
