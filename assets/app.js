@@ -1811,9 +1811,7 @@ function confirmRoomKill(id){
   if (!r) return;
   const held = BOOKINGS.concat(LATER).filter(b => b.room === id).length;
   openModal('<h2>Remove ' + esc(r.name) + ' for good?</h2>' +
-    '<p class="muted">The room and its photographs come off the database altogether. ' +
-    'This is not the switch: there is no turning it back on, and the short name ' +
-    'becomes free for a new room to use.</p>' +
+    '<p class="muted">The room and its photographs come off the database altogether.</p>' +
     (held
       ? '<div class="note bad"><strong>It will not go.</strong> The register has ' + held +
         (held === 1 ? ' booking' : ' bookings') + ' in this room, and deleting it would ' +

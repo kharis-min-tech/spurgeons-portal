@@ -2690,10 +2690,14 @@ const killBox = empty => run(
   'BOOKINGS = __b; LATER = __l; CLOSED_ROOMS = __c; openModal = __w; __m');
 
 const killClean = killBox(true);
-ok('removing for good says it cannot be undone',
-   /no turning it back on/.test(killClean));
-ok('and that the short name comes free, which is what blocked her before',
-   /short name becomes free/.test(killClean));
+/* Ruth, 28 December 2026, of the line under it: "remove this This is not
+   the switch: there is no turning it back on, and the short name becomes
+   free for a new room to use." The heading already asks "for good?", and
+   the button says it again. */
+ok('it says what happens, and stops there',
+   /come off the database altogether/.test(killClean) &&
+   !/This is not the switch/.test(killClean) &&
+   !/short name becomes free/.test(killClean), killClean);
 ok('and says plainly that nothing is lost with it',
    /Nothing has ever been booked into it/.test(killClean));
 
