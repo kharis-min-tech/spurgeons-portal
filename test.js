@@ -3837,9 +3837,15 @@ ok('it folds to one column on a phone, with the building at the top',
 ok('and nothing is dropped on the way down to one column',
    !/display:none/.test(PHONE.replace(/\.welcome-wave\{display:block/g, '')),
    'the phone must get the same page, not a smaller one');
-ok('the Spurgeons line ends up on its own band, readable on it',
-   /\.welcome-foot\{[^}]*background:var\(--wash\)/.test(PHONE) &&
-   /\.welcome-sign\{position:static[^}]*color:var\(--accent-ink\)/.test(PHONE));
+/* Ruth, 28 December 2026: "remove this, but i like the dove here so kep
+   that". The band it sat on is gone; the bird is not. On a phone it is the
+   last thing on the page, on white, so it has to be inked to be seen. */
+ok('the dove is the last thing on a phone, and dark enough to see on white',
+   /\.welcome-sign\{position:static/.test(PHONE) &&
+   /\.welcome-sign>img\{[^}]*filter:invert\(1\)/.test(PHONE));
+ok('and it is not sitting in a band any more',
+   !/welcome-foot/.test(CSS) && !/welcome-foot/.test(INDEX_HTML) &&
+   !/background:var\(--wash\)/.test(PHONE));
 ok('and it keeps clear of the notch and the home bar',
    /env\(safe-area-inset-top\)/.test(PHONE) && /env\(safe-area-inset-bottom\)/.test(PHONE));
 
@@ -3856,8 +3862,15 @@ ok('and it keeps clear of the notch and the home bar',
    phone takes it in further still. */
 ok('the strapline is gone from the corner',
    !/Faith\. Community\. Impact\./.test(INDEX_HTML));
-ok('but the name it sat beside is still there',
-   /<div class="welcome-sign">[\s\S]{0,160}<b>Spurgeons<\/b>/.test(INDEX_HTML));
+ok('and the wordmark beside it went with the band',
+   !/<b>Spurgeons<\/b>/.test(INDEX_HTML));
+ok('but the dove she liked is still there',
+   /<div class="welcome-sign"[^>]*>\s*<img src="kharis-logo\.png"/.test(INDEX_HTML));
+/* As a third item in a two-column grid it landed in a row of its own under
+   the photograph: a white strip with a white bird in it, invisible, and
+   pushing the page taller than the screen. Ruth photographed exactly that. */
+ok('and it is lifted out of the grid, not left to make a row of its own',
+   /\.welcome-sign\{position:absolute/.test(CSS) && !/\.welcome-sign\{[^}]*grid-column:2/.test(CSS));
 
 ok('the building takes a share of the screen, not a fixed slab of it',
    /\.welcome-art\{[^}]*height:24dvh/.test(PHONE),

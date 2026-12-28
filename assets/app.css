@@ -382,16 +382,21 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .welcome-wave{display:none; position:absolute; left:0; right:0; bottom:-1px;
   width:100%; height:52px; z-index:1}
 .welcome-wave path{fill:var(--paper)}
-.welcome-wave.up path{fill:var(--wash)}
 
-.welcome-foot{order:3; position:relative; z-index:2; align-self:end; grid-column:2;
-  pointer-events:none}
-.welcome-sign{position:absolute; right:clamp(20px,3vw,40px); bottom:clamp(20px,3vw,36px);
-  display:flex; align-items:center; gap:10px; color:#fff; font-size:var(--t-note)}
-.welcome-sign>img{width:30px; height:30px; object-fit:contain}
-.welcome-sign b{font-weight:600}
-.welcome-sign span{padding-left:10px; border-left:1px solid rgb(255 255 255 / .45);
-  color:#E7DFF5}
+/* The dove, and only the dove.
+ *
+ * It sat on a lilac band with the name beside it and a wave over the top.
+ * Ruth, 28 December 2026: "remove this, but i like the dove here so kep
+ * that". So the band, the wave and the wordmark are gone and the bird
+ * stays where she liked it.
+ *
+ * Taken out of the grid on purpose. As a third item in a two-column grid
+ * it was landing in a second row underneath the photograph, which is a
+ * white strip with a white bird in it: invisible, and pushing the page
+ * taller than the screen. */
+.welcome-sign{position:absolute; z-index:3; pointer-events:none;
+  right:clamp(20px,3vw,40px); bottom:clamp(20px,3vw,36px)}
+.welcome-sign>img{display:block; width:34px; height:34px; object-fit:contain}
 
 /* ---- the same thing, one column ----
    The building across the top, the card under it, the Spurgeons line last
@@ -405,7 +410,7 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
    just smaller. */
 @media (max-width:860px){
   .welcome{grid-template-columns:1fr; grid-template-rows:auto auto auto;
-    min-height:100dvh; align-content:space-between}
+    min-height:100dvh; align-content:space-between; position:relative}
   .welcome-art{order:1; min-height:0; height:24dvh; min-height:150px}
   .welcome-art::after{background:rgb(var(--brand-rgb) / .46)}
   .welcome-words{padding:max(18px,env(safe-area-inset-top)) 20px 18px}
@@ -425,11 +430,11 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   .welcome-good li{gap:5px; padding:0 6px}
   .welcome-good svg{width:19px; height:19px}
 
-  .welcome-foot{order:3; grid-column:1; background:var(--wash); margin-top:10px;
-    padding:9px 20px calc(10px + env(safe-area-inset-bottom))}
-  .welcome-foot .welcome-wave{display:block; top:-34px; bottom:auto}
-  .welcome-sign{position:static; justify-content:center; color:var(--accent-ink)}
-  .welcome-sign>img{width:24px; height:24px; filter:invert(1)}
+  /* On a phone it is the last thing on the page rather than a corner of the
+     photograph, so it sits on white and has to be inked to be seen. */
+  .welcome-sign{position:static; order:3; grid-column:1; justify-self:center;
+    padding:6px 0 calc(10px + env(safe-area-inset-bottom))}
+  .welcome-sign>img{width:26px; height:26px; filter:invert(1); opacity:.75}
 }
 
 /* A short phone, or one held in landscape: take it in further rather than
