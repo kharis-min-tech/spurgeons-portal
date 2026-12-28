@@ -70,6 +70,20 @@ function words(kind, row) {
         `${line}${what} has been given back, and is free for anybody now.\n\n` +
         (row.cancel_reason ? `${row.cancel_reason}\n\n` : '') +
         `If that is wrong, book it again — nobody else has taken it yet.`];
+    /* The room itself has gone. 'released' is the wrong letter for this: it
+     * says the room is free for anybody now and invites them to book it
+     * again, and there is no room left to book. Ruth, 28 December 2026: "if
+     * a room is deleted and people were requesting that room, make sure
+     * theres an automatic email on rejection due to the fact that the room
+     * was deleted/removed." */
+    case 'roomgone':
+      return [`${row.room_name} is no longer bookable`,
+        `${line}${what} cannot go ahead.\n\n` +
+        `${row.room_name} has been taken out of the portal, so there is no ` +
+        `room to hold for you. This is not about your booking and nothing ` +
+        `else of yours is affected.\n\n` +
+        `Ask for another room whenever you are ready, or catch somebody in ` +
+        `the office.`];
     case 'warning':
       return [`${row.room_name} frees itself shortly`,
         `Nobody has scanned into ${line}${what}.\n\n` +

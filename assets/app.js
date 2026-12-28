@@ -1720,19 +1720,34 @@ function confirmRoomDelete(id){
   if (!r) return;
   if (!isAdmin()){ toast('Only an admin can remove a room.', 'bad'); return; }
  
-  const today = BOOKINGS.filter(b => b.room === id && b.status !== 'released').length;
-  const later = LATER.filter(b => b.room === id).length;
-  const asked = REQUESTS.filter(q => q.room === id && q.status === 'processing').length;
+  /* Two different things, and the office needs them apart before it presses
+     anything. What is still waiting for an answer will be answered by this,
+     because a removed room can never give anybody one. What has already been
+     said yes to stands, and is the office's to call off. */
+  const inRoom = BOOKINGS.concat(LATER).filter(b => b.room === id);
+  const waiting = inRoom.filter(b => b.status === 'pending').length +
+    REQUESTS.filter(q => q.room === id &&
+      (q.status === 'processing' || q.status === 'waiting')).length;
+  const standing = inRoom.filter(b =>
+    b.status !== 'pending' && b.status !== 'cancelled' && b.status !== 'released').length;
+
   openModal('<h2>Remove ' + esc(r.name) + '?</h2>' +
     '<p class="muted">The room comes off every list and off the door codes, and nobody can book it ' +
-    'again. What has already been booked into it stays exactly as it is. The room is not ' +
-    'deleted, because deleting it would take the building\u2019s record with it.</p>' +
-    (today + later + asked
-      ? '<div class="note bad"><strong>It is not empty.</strong> ' +
-        [today ? today + ' booked today' : '', later ? later + ' later' : '',
-         asked ? asked + ' still waiting for an answer' : ''].filter(Boolean).join(', ') +
-        '. Those still stand. Call them off first if they should not.</div>'
-      : '<div class="note good">Nothing is booked into it.</div>') +
+    'again. The room is not deleted, because deleting it would take the building\u2019s ' +
+    'record with it.</p>' +
+    (waiting
+      ? '<div class="note bad"><strong>' + waiting + ' still waiting for an answer.</strong> ' +
+        (waiting === 1 ? 'It will be' : 'They will be') + ' turned down when the room goes, ' +
+        'and whoever asked will be emailed to say the room has gone. Nobody is left waiting ' +
+        'for a letter that cannot come.</div>'
+      : '') +
+    (standing
+      ? '<div class="note"><strong>' + standing + ' already booked in.</strong> ' +
+        (standing === 1 ? 'It stands' : 'They stand') + '. Call ' +
+        (standing === 1 ? 'it' : 'them') + ' off yourself if ' +
+        (standing === 1 ? 'it should' : 'they should') + ' not.</div>'
+      : '') +
+    (waiting + standing ? '' : '<div class="note good">Nothing is booked into it.</div>') +
     '<div class="row"><button class="btn danger" data-dodelroom="' + r.id + '">Remove ' + esc(r.name) + '</button>' +
     '<button class="btn ghost" data-closemodal="1">Keep it</button></div>');
 }
@@ -1744,7 +1759,12 @@ function doRoomDelete(id){
   if (S.openCode === id) S.openCode = null;
   closeModal();
   return thenRefresh(() => API.editRoom(id, { active: false }),
-    r.name + ' removed. It is off every list, and nothing booked into it has been lost.', 'good');
+    out => r.name + ' removed. It is off every list, and nothing booked into it has been lost.' +
+      (out && out.told
+        ? ' ' + out.told + (out.told === 1 ? ' ask was' : ' asks were') +
+          ' turned down, and emailed.'
+        : ''),
+    'good');
 }
 
 /* ---------- export ----------

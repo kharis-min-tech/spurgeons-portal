@@ -128,6 +128,85 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       assert.match(body.message, /already a room with that short name/);
     });
 
+    /* Ruth, 28 December 2026: "if a room is deleted and people were
+     * requesting that room, make sure theres an automatic email on rejection
+     * due to the fact that the room was deleted/removed."
+     *
+     * An ask for a removed room used to just sit there. Nobody had answered
+     * it and nobody could: the room was off every screen, so the office
+     * never saw the ask again and the person who made it waited for a letter
+     * that was never coming. */
+
+    await t.test('taking a room out answers what is still waiting on it', async () => {
+      const [room] = await sql`select id from public.rooms where slug = 'r4'`;
+      const [ask] = await sql`
+        insert into public.requests (room_id, requested_by, on_date, starts_at, ends_at, status)
+        values (${room.id}, ${people.member}, current_date + 3, '19:00', '21:00', 'processing')
+        returning id`;
+      const [held] = await sql`
+        insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
+        values (${room.id}, ${people.other}, current_date + 3, '14:00', '15:00', 'pending')
+        returning id`;
+      /* One that has already been said yes to. It is the office's to call
+         off, and must not be touched by this. */
+      const [standing] = await sql`
+        insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
+        values (${room.id}, ${people.other}, current_date + 4, '10:00', '11:00', 'booked')
+        returning id`;
+
+      const { status, body } = await read('PATCH', '/rooms/r4', { active: false }, token.admin);
+      assert.equal(status, 200);
+      assert.equal(body.told, 2, 'the ask and the booking that was still waiting');
+
+      const [a] = await sql`select status, note, ruled_at from public.requests where id = ${ask.id}`;
+      assert.equal(a.status, 'declined', 'NOBODY MAY BE LEFT WAITING ON A ROOM THAT HAS GONE');
+      assert.match(a.note, /Room 4 has been taken out of the portal/);
+      assert.ok(a.ruled_at, 'and it counts as answered, so the sweep can clear it');
+
+      const [h] = await sql`select status, cancel_reason from public.bookings where id = ${held.id}`;
+      assert.equal(h.status, 'cancelled');
+      assert.match(h.cancel_reason, /taken out of the portal/);
+
+      const [kept] = await sql`select status from public.bookings where id = ${standing.id}`;
+      assert.equal(kept.status, 'booked',
+        'a booking already said yes to is the office\u2019s to call off, not this');
+    });
+
+    await t.test('and everybody waiting is emailed to say why', async () => {
+      const out = await sql`select kind, subject, body from public.emails
+                             order by id desc limit 4`;
+      const gone = out.find(e => e.kind === 'roomgone');
+      assert.ok(gone, 'THE WHOLE POINT: AN EMAIL ON REJECTION, BECAUSE THE ROOM WAS REMOVED');
+      assert.match(gone.subject, /Room 4 is no longer bookable/);
+      assert.match(gone.body, /taken out of the portal/);
+      assert.ok(!/free for anybody now/.test(gone.body),
+        'the released letter invites them to book it again, and there is nothing to book');
+      assert.ok(!/book it again/.test(gone.body));
+
+      const asked = out.find(e => e.kind === 'request');
+      assert.ok(asked, 'and the one who asked is told too');
+      assert.match(asked.body, /taken out of the portal/);
+    });
+
+    await t.test('changing a room that is already out answers nothing twice', async () => {
+      const before = await sql`select count(*)::int as n from public.emails`;
+      const { body } = await read('PATCH', '/rooms/r4', { seats: 31 }, token.admin);
+      assert.equal(body.told, 0);
+      const after = await sql`select count(*)::int as n from public.emails`;
+      assert.equal(after[0].n, before[0].n, 'and sends nothing a second time');
+    });
+
+    await t.test('bringing that room back leaves the answers as they were', async () => {
+      const { status } = await read('POST', '/rooms',
+        { id: 'r4', name: 'Room 4', seats: 30, photo: PICTURE }, token.admin);
+      assert.equal(status, 200);
+      const [a] = await sql`select status from public.requests
+                             where room_id = (select id from public.rooms where slug = 'r4')
+                             order by id desc limit 1`;
+      assert.equal(a.status, 'declined',
+        'they were told no and emailed; the room coming back does not unsay that');
+    });
+
     await t.test('a room needs a name and a number of seats that make sense', async () => {
       const p = { photo: PICTURE };
       assert.equal((await read('POST', '/rooms', { ...p, id: 'r8', name: '', seats: 10 }, token.admin)).status, 400);

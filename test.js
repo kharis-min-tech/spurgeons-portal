@@ -2473,7 +2473,68 @@ ok('and nothing is said about the portal needing a room',
    stood where a full stop belonged. */
 ok('and what it says has no dash standing in for a full stop',
    !/\u2014/.test(last.modal) &&
-   /stays exactly as it is\. The room is not deleted/.test(last.modal));
+   /nobody can book it again\. The room is not deleted/.test(last.modal));
+
+/* ------------------------------- what is still waiting on a room that goes
+
+   Ruth, 28 December 2026: "if a room is deleted and people were requesting
+   that room, make sure theres an automatic email on rejection due to the
+   fact that the room was deleted/removed."
+
+   An ask for a removed room used to sit there for good. Nobody had answered
+   it and nobody could, because the room was off every screen the office
+   looks at. The API answers them now; these are about the office knowing
+   that before it presses the button, and knowing it happened after.        */
+
+const removeBox = (fix) => run(
+  'var __m = "", __wm = openModal; openModal = h => { __m = h; };' +
+  'var __b = BOOKINGS, __l = LATER, __q = REQUESTS;' +
+  fix +
+  'S.openRoom = null; confirmRoomDelete("main");' +
+  'BOOKINGS = __b; LATER = __l; REQUESTS = __q; openModal = __wm; __m');
+
+const nothingLeft = removeBox('BOOKINGS = []; LATER = []; REQUESTS = [];');
+ok('a room with nothing in it still says so',
+   /Nothing is booked into it/.test(nothingLeft));
+
+const oneAsk = removeBox(
+  'BOOKINGS = []; LATER = [];' +
+  'REQUESTS = [{ id: 1, room: "main", status: "processing" }];');
+ok('one thing waiting is counted, and said as one',
+   /1 still waiting for an answer/.test(oneAsk) && /It will be/.test(oneAsk), oneAsk);
+ok('and the office is told they will be turned down and emailed',
+   /turned down when the room goes/.test(oneAsk) &&
+   /emailed to say the room has gone/.test(oneAsk));
+
+const both = removeBox(
+  'BOOKINGS = [{ id: 7, room: "main", status: "pending" }];' +
+  'LATER = [{ id: 8, room: "main", status: "booked" }];' +
+  'REQUESTS = [{ id: 1, room: "main", status: "waiting" },' +
+  '            { id: 2, room: "main", status: "declined" }];');
+ok('a booking still waiting counts with the asks, because it is one',
+   /2 still waiting for an answer/.test(both), both);
+ok('one already said yes to is counted apart, and left to the office',
+   /1 already booked in/.test(both) && /Call it off yourself/.test(both));
+ok('and one already answered is counted in neither',
+   !/3 still waiting/.test(both));
+ok('the old promise that everything stands is gone, because it is not true',
+   !/Those still stand\. Call them off first/.test(both));
+
+/* And afterwards. */
+const removeSaid = out => run(
+  '(function(){ var w = thenRefresh, said = "";' +
+  ' thenRefresh = function(work, msg){ said = typeof msg === "function" ? msg(' + out + ') : msg;' +
+  '   return null; };' +
+  ' var wc = closeModal; closeModal = function(){};' +
+  ' doRoomDelete("main"); closeModal = wc; thenRefresh = w; return said; })()');
+ok('afterwards the office is told how many were turned down',
+   /2 asks were turned down, and emailed/.test(removeSaid('{ told: 2 }')),
+   removeSaid('{ told: 2 }'));
+ok('one of them reads as one',
+   /1 ask was turned down/.test(removeSaid('{ told: 1 }')));
+ok('and nothing is claimed when there was nothing to turn down',
+   !/turned down/.test(removeSaid('{ told: 0 }')),
+   removeSaid('{ told: 0 }'));
 
 section('And the portal stands up with no rooms in it');
 const withNoRooms = expr => run(

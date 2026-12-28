@@ -14,7 +14,7 @@ import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
 import { judgeEmail } from './email.js';
 import { isAdmin, roomFor, isoDay, minutesNow, minutesOf } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
-import { tellTheirRole, tellRemoved } from './notify.js';
+import { tellTheirRole, tellRemoved, tell, tellDeclined } from './notify.js';
 import { LONDON } from './clock.js';
 
 const isOwner = who => who?.role === 'owner';
@@ -160,6 +160,55 @@ export async function addRoom(sql, request, who, body, env) {
   return json({ ok: true, room: await readRoom(sql, env, made.id) }, 201);
 }
 
+/* Everything still outstanding against a room that is being taken out.
+ *
+ * Ruth, 28 December 2026: "if a room is deleted and people were requesting
+ * that room, make sure theres an automatic email on rejection due to the
+ * fact that the room was deleted/removed."
+ *
+ * An ask for a removed room used to simply sit there. Nobody had answered it
+ * and nobody could: the room was off every screen, so the office never saw
+ * the ask again, and the person who made it waited for a letter that was
+ * never coming. A booking still waiting to be approved was in the same
+ * position. Neither could ever happen, and neither was ever said.
+ *
+ * So taking a room out answers everything outstanding against it, and says
+ * why rather than leaving somebody to work it out.
+ *
+ * Bookings already approved are deliberately left alone. The office is shown
+ * what is in the room before it presses Remove, and calling off somebody's
+ * Sunday is its decision to make, not this function's.
+ */
+const roomIsGone = name =>
+  `${name} has been taken out of the portal, so this cannot go ahead.`;
+
+async function answerWhatIsLeft(sql, room, who) {
+  const said = roomIsGone(room.name);
+
+  const asks = await sql`
+    update public.requests
+       set status = 'declined', note = ${said},
+           ruled_by = ${who.id}, ruled_at = now()
+     where room_id = ${room.id} and status in ('processing', 'waiting')
+    returning id`;
+  for (const a of asks) {
+    await record(sql, { requestId: a.id, action: 'declined', who, note: said });
+  }
+
+  const held = await sql`
+    update public.bookings
+       set status = 'cancelled', cancelled_at = now(),
+           approved_by = ${who.id}, approved_at = now(),
+           decision_note = ${said}, cancel_reason = ${said}
+     where room_id = ${room.id} and status = 'pending'
+    returning id`;
+  for (const b of held) {
+    await record(sql, { bookingId: b.id, action: 'cancelled', who, note: said });
+  }
+
+  return { asks: asks.map(a => a.id), held: held.map(b => b.id) };
+}
+
 export async function editRoom(sql, request, who, slug, body, env) {
   const no = office(who, 'change a room'); if (no) return no;
 
@@ -182,6 +231,11 @@ export async function editRoom(sql, request, who, slug, body, env) {
   const usedFor = body.usedFor === undefined ? (room.used_for || '')
                 : String(body.usedFor).trim().slice(0, 400);
 
+  /* Only on the way out, and only once. Changing anything else about a room
+     that is already out must not answer anything a second time. */
+  const goingOut = body.active !== undefined && body.active === false && room.active;
+  let cleared = { asks: [], held: [] };
+
   await sql.begin(async sql => {
     await sql`
       update public.rooms
@@ -192,9 +246,17 @@ export async function editRoom(sql, request, who, slug, body, env) {
              used_for = ${usedFor},
              active = ${body.active === undefined ? room.active : body.active !== false}
        where id = ${room.id}`;
+    if (goingOut) cleared = await answerWhatIsLeft(sql, { ...room, name }, who);
   });
 
-  return json({ ok: true, room: await readRoom(sql, env, room.id) });
+  /* After the change is safely down, never inside it. An email that will not
+     send must not undo the removal, which is the same rule the rest of the
+     portal keeps. */
+  for (const id of cleared.asks) await tellDeclined(sql, env, id);
+  for (const id of cleared.held) await tell(sql, env, 'roomgone', id);
+
+  return json({ ok: true, room: await readRoom(sql, env, room.id),
+                told: cleared.asks.length + cleared.held.length });
 }
 
 /* Another photograph of a room somebody already added. */
