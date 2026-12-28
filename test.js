@@ -2272,12 +2272,15 @@ const ROUNDED = CSS_RULES
   .map(r => ({ sel: selOf(r), rad: (r.match(/border-radius:[^;}]+/) || [''])[0].trim() }))
   .filter(r => !/:(50%|0)$/.test(r.rad));
 ok('and nothing has a rounded corner, only dots and the spinner are round',
-   ROUNDED.every(r => /\.welcome/.test(r.sel)) &&
+   ROUNDED.length === 0 &&
    !/ rx="/.test(fs.readFileSync(path.join(dir, 'data.js'), 'utf8')),
-   ROUNDED.filter(r => !/\.welcome/.test(r.sel)).map(r => r.sel).join(', ') || 'none behind the front door');
-ok('the front door is the only place that is round, and only its buttons',
-   ROUNDED.length > 0 && ROUNDED.every(r => /\.welcome #btn-/.test(r.sel)),
-   ROUNDED.map(r => r.sel).join(', '));
+   ROUNDED.map(r => r.sel).join(', ') || 'none anywhere');
+/* The front door had pills for an hour, because both drawings had them.
+   Ruth, seeing it rendered: "it needs to be this not this", pointing at the
+   plain button. There is no exception any more, and this is here so one
+   does not creep back in unnoticed. */
+ok('not even on the front door, which had them for an hour',
+   !/\.welcome[^{]*\{[^}]*border-radius/.test(CSS));
 ok('and the darker one for under the pointer',
    /--wash-on:#E2C9F8/.test(CSS));
 ok('a button is that lilac',
@@ -2363,8 +2366,9 @@ ok('there is one ink for coloured writing',
 const BRIGHT = CSS_RULES
   .filter(r => /(?<![-a-zA-Z])color:var\(--brand\)/.test(r)).map(selOf);
 ok('and nothing is written in the bright accent any more',
-   BRIGHT.every(sel => /\.welcome/.test(sel)),
-   BRIGHT.filter(sel => !/\.welcome/.test(sel)).join(', ') || 'none behind the front door');
+   BRIGHT.every(sel => /\.welcome-safe svg|\.welcome-good svg/.test(sel)),
+   BRIGHT.filter(sel => !/\.welcome-safe svg|\.welcome-good svg/.test(sel)).join(', ') ||
+   'only the two marks on the front door, which are drawings and not writing');
 ok('the writing Ruth pointed at wears it',
    /\.prayhero p\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
    /\.daybtn span\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
@@ -2395,12 +2399,7 @@ ok('with ink initials and the accent round the edge',
 const SOLID = CSS_RULES
   .filter(r => /background:var\(--brand\)[^}]*color:#fff/.test(r)).map(selOf);
 ok('nothing filled is solid colour with white on it',
-   SOLID.every(sel => /\.welcome/.test(sel)),
-   SOLID.filter(sel => !/\.welcome/.test(sel)).join(', ') || 'none behind the front door');
-/* And on the front door it is one button, the main way in, which is how she
-   drew it both times. */
-ok('the one solid button there is the way in, and nothing else',
-   SOLID.length === 1 && /#btn-kharis/.test(SOLID[0]), SOLID.join(', '));
+   SOLID.length === 0, SOLID.join(', ') || 'none anywhere');
 
 /* Ruth, 21 December: "some emails are not even real emails ... somone can
    put riirirj@gnail.com and still get accepted ... so it needs to check."
@@ -3797,13 +3796,14 @@ ok('the welcome words are over it',
    /One place for your space\./.test(INDEX_HTML));
 ok('the card says what the Hub is for',
    /Your central place for room bookings and building access\./.test(INDEX_HTML));
-ok('the two ways in read as the design has them',
-   /id="btn-kharis"[\s\S]{0,420}<span>Continue with Kharis<\/span>/.test(INDEX_HTML) &&
-   /id="btn-usecode"[\s\S]{0,420}<span>Continue with email<\/span>/.test(INDEX_HTML));
-ok('each carries its own mark and a chevron, as drawn',
-   (INDEX_HTML.match(/class="bi"/g) || []).length === 2 &&
-   (INDEX_HTML.match(/class="bg"/g) || []).length === 2);
-ok('and the three things it is good for each have one too',
+ok('the two ways in say what they are',
+   /id="btn-kharis"[^>]*>Continue with Kharis</.test(INDEX_HTML) &&
+   /id="btn-usecode"[^>]*>Continue with email</.test(INDEX_HTML));
+/* They carried a mark and a chevron for an hour. Ruth, seeing it: "it needs
+   to be this not this". They are the portal's own buttons again. */
+ok('and wear nothing else, being the same button as every other screen',
+   !/class="bi"/.test(INDEX_HTML) && !/class="bg"/.test(INDEX_HTML));
+ok('the three things it is good for still have their marks',
    (INDEX_HTML.match(/<li>\s*<svg/g) || []).length === 3);
 ok('with the word or between them',
    /class="welcome-or"[\s\S]{0,90}<span>or<\/span>/.test(INDEX_HTML));
@@ -3865,7 +3865,7 @@ ok('the building takes a share of the screen, not a fixed slab of it',
 ok('and the card is a size down on a phone, not the size it is on a desk',
    /\.welcome \.signin-card>img\{width:54px/.test(PHONE) &&
    /\.welcome \.signin-card h1\{font-size:var\(--t-page\)/.test(PHONE) &&
-   /#btn-usecode\{min-height:46px/.test(PHONE));
+   /\.welcome \.signin-card\{gap:12px/.test(PHONE));
 ok('the three rows are pushed apart rather than piled at the top',
    /\.welcome\{[^}]*align-content:space-between/.test(PHONE));
 

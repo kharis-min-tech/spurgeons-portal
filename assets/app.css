@@ -342,19 +342,16 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .welcome .signin-card>img{width:92px; height:92px}
 .welcome .signin-card h1{font-size:var(--t-huge); letter-spacing:-.01em}
 
-/* The two ways in, as she drew them: a pill with the thing's mark on the
-   left and a chevron on the right. */
-.welcome #btn-kharis,.welcome #btn-usecode{border-radius:999px; min-height:54px;
-  display:grid; grid-template-columns:22px 1fr 22px; align-items:center; gap:10px;
-  padding:0 20px; font-size:var(--t-lead)}
-.welcome #btn-kharis{background:var(--brand); color:#fff; border-color:var(--brand)}
-.welcome #btn-kharis:hover{background:var(--brand-deep); border-color:var(--brand-deep)}
-.welcome #btn-usecode{background:var(--paper); color:var(--accent-ink);
-  border:1px solid rgb(var(--brand-rgb) / .35)}
-.welcome #btn-usecode:hover{border-color:var(--brand); background:var(--wash)}
-.welcome .bi,.welcome .bg{width:22px; height:22px}
-.welcome .bg{justify-self:end; opacity:.85}
-.welcome #btn-send,.welcome #btn-verify,.welcome #btn-pass{border-radius:999px; min-height:50px}
+/* The two ways in are the portal's own buttons.
+ *
+ * They were pills for an hour, with a mark on the left and a chevron on the
+ * right, because that is how both drawings had them. Ruth, seeing it on the
+ * screen rather than in a drawing: "it needs to be this not this", pointing
+ * at the plain one. A drawing of a button and a button are different
+ * things, and she is the one looking at it. So the front door uses the same
+ * button as every other screen, and the squared corners are back with no
+ * exception anywhere.
+ */
 
 /* "or", with a line either side of it. */
 .welcome-or{display:flex; align-items:center; gap:14px; color:var(--dim);
@@ -423,8 +420,6 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   .welcome .signin-card>img{width:54px; height:54px}
   .welcome .signin-card h1{font-size:var(--t-page)}
   .welcome .signin-card #signin-sub{font-size:var(--t-small)}
-  .welcome #btn-kharis,.welcome #btn-usecode{min-height:46px; font-size:var(--t-body)}
-  .welcome #btn-send,.welcome #btn-verify,.welcome #btn-pass{min-height:46px}
   .welcome-or{gap:10px}
   .welcome-good{padding-top:12px; margin-top:0}
   .welcome-good li{gap:5px; padding:0 6px}
