@@ -69,6 +69,13 @@ const SHARED = {};
 const CSS = RAW_CSS
   .replace(/rgb\(var\((--[a-z]+-rgb)\) \/ ([\d.]+)\)/g, (_, k, a) => 'rgba(' + SHARED[k].split(' ').join(',') + ',' + a + ')')
   .replace(/var\((--(?:tap|flat|wall|taken|ask|quick|settle|slow)[a-z-]*)\)/g, (_, k) => SHARED[k]);
+/* The stylesheet with its comments taken out, rule by rule. The checks
+   below ask which selector a rule belongs to, and a comment sitting above
+   one would otherwise be read as part of it: a note mentioning .welcome
+   would excuse a rule that has nothing to do with the front door. */
+const CSS_RULES = CSS.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]*\{[^{}]*\}/g) || [];
+const selOf = r => r.split('{')[0].trim();
+
 const TYPE = Array.from(fs.readFileSync(path.join(__dirname, 'assets', 'app.css'), 'utf8')
   .matchAll(/--t-([a-z]+):([\d.]+)rem/g)).map(m => ({ name: m[1], rem: +m[2] }));
 const remOf = name => (TYPE.find(t => t.name === name) || { rem: 0 }).rem;
@@ -2256,8 +2263,21 @@ ok('the wash is named once, and is one flat colour',
 ok('nothing fades from one colour to another',
    (CSS.match(/gradient\([^;]*/g) || []).every(g => /2px,transparent 2px\)/.test(g)),
    'the only two left draw the thin line at each hour');
+/* The one exception, and it is a deliberate one. Ruth drew the front door
+   twice, for a desk and for a phone, and the buttons on it are pills both
+   times. Everything behind the front door stays square. The check now says
+   where the exception is rather than being quietly weakened. */
+const ROUNDED = CSS_RULES
+  .filter(r => /border-radius:/.test(r))
+  .map(r => ({ sel: selOf(r), rad: (r.match(/border-radius:[^;}]+/) || [''])[0].trim() }))
+  .filter(r => !/:(50%|0)$/.test(r.rad));
 ok('and nothing has a rounded corner, only dots and the spinner are round',
-   (CSS.match(/border-radius:[^;}]+/g) || []).every(x => /:(50%|0)$/.test(x.trim())) && !/ rx="/.test(fs.readFileSync(path.join(dir, 'data.js'), 'utf8')));
+   ROUNDED.every(r => /\.welcome/.test(r.sel)) &&
+   !/ rx="/.test(fs.readFileSync(path.join(dir, 'data.js'), 'utf8')),
+   ROUNDED.filter(r => !/\.welcome/.test(r.sel)).map(r => r.sel).join(', ') || 'none behind the front door');
+ok('the front door is the only place that is round, and only its buttons',
+   ROUNDED.length > 0 && ROUNDED.every(r => /\.welcome #btn-/.test(r.sel)),
+   ROUNDED.map(r => r.sel).join(', '));
 ok('and the darker one for under the pointer',
    /--wash-on:#E2C9F8/.test(CSS));
 ok('a button is that lilac',
@@ -2337,8 +2357,14 @@ ok('no coloured bar runs down the side of anything',
    a shout; as writing it is deep enough to read as ink with colour in it. */
 ok('there is one ink for coloured writing',
    /--accent-ink:#282676/.test(CSS));
+/* The front door is the exception Ruth drew, and the only one: there the
+   brand is the mark on a button and the icon beside a line, not body
+   writing. Behind the door, coloured writing is still the deep ink. */
+const BRIGHT = CSS_RULES
+  .filter(r => /(?<![-a-zA-Z])color:var\(--brand\)/.test(r)).map(selOf);
 ok('and nothing is written in the bright accent any more',
-   !/(?<![-a-zA-Z])color:var\(--brand\)/.test(CSS));
+   BRIGHT.every(sel => /\.welcome/.test(sel)),
+   BRIGHT.filter(sel => !/\.welcome/.test(sel)).join(', ') || 'none behind the front door');
 ok('the writing Ruth pointed at wears it',
    /\.prayhero p\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
    /\.daybtn span\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
@@ -2366,8 +2392,15 @@ ok('with ink initials and the accent round the edge',
    /\.avatar\{[^}]*inset 0 0 0 1px rgba\(61,58,223/.test(CSS));
 /* What is left solid is a bar or a dot, which is what they are in the
    picture too \u2014 nothing filled is solid any more. */
+const SOLID = CSS_RULES
+  .filter(r => /background:var\(--brand\)[^}]*color:#fff/.test(r)).map(selOf);
 ok('nothing filled is solid colour with white on it',
-   !/\{[^}]*background:var\(--brand\)[^}]*color:#fff/.test(CSS));
+   SOLID.every(sel => /\.welcome/.test(sel)),
+   SOLID.filter(sel => !/\.welcome/.test(sel)).join(', ') || 'none behind the front door');
+/* And on the front door it is one button, the main way in, which is how she
+   drew it both times. */
+ok('the one solid button there is the way in, and nothing else',
+   SOLID.length === 1 && /#btn-kharis/.test(SOLID[0]), SOLID.join(', '));
 
 /* Ruth, 21 December: "some emails are not even real emails ... somone can
    put riirirj@gnail.com and still get accepted ... so it needs to check."
@@ -3760,13 +3793,18 @@ ok('it is the real building, not the one in the drawing',
 ok('and the photograph is shipped with the portal',
    fs.existsSync(path.join(dir, 'spurgeons.jpg')));
 ok('the welcome words are over it',
-   /Welcome to<br>Spurgeons Hub/.test(INDEX_HTML) &&
+   /Welcome to<br><span>Spurgeons Hub<\/span>/.test(INDEX_HTML) &&
    /One place for your space\./.test(INDEX_HTML));
 ok('the card says what the Hub is for',
    /Your central place for room bookings and building access\./.test(INDEX_HTML));
 ok('the two ways in read as the design has them',
-   /id="btn-kharis"[^>]*>Continue with Kharis</.test(INDEX_HTML) &&
-   /id="btn-usecode"[^>]*>Continue with email</.test(INDEX_HTML));
+   /id="btn-kharis"[\s\S]{0,420}<span>Continue with Kharis<\/span>/.test(INDEX_HTML) &&
+   /id="btn-usecode"[\s\S]{0,420}<span>Continue with email<\/span>/.test(INDEX_HTML));
+ok('each carries its own mark and a chevron, as drawn',
+   (INDEX_HTML.match(/class="bi"/g) || []).length === 2 &&
+   (INDEX_HTML.match(/class="bg"/g) || []).length === 2);
+ok('and the three things it is good for each have one too',
+   (INDEX_HTML.match(/<li>\s*<svg/g) || []).length === 3);
 ok('with the word or between them',
    /class="welcome-or"[\s\S]{0,90}<span>or<\/span>/.test(INDEX_HTML));
 ok('and the line about who may come in',
@@ -3782,16 +3820,28 @@ ok('the picture is not announced to a screen reader',
    /<img src="assets\/spurgeons\.jpg" alt="">/.test(INDEX_HTML));
 
 /* It keeps the house rules the rest of the portal keeps. */
-ok('the curve is cut, not a rounded corner',
-   /\.welcome-pane\{[^}]*clip-path:ellipse/.test(CSS) &&
-   (CSS.match(/\.welcome[^{]*\{[^}]*border-radius:[^;}]+/g) || []).length === 0);
+ok('the curve beside the card is cut, not a rounded corner',
+   /\.welcome-pane\{[^}]*clip-path:ellipse/.test(CSS));
+ok('and the one on a phone is drawn, so it stretches to any width',
+   /class="welcome-wave"/.test(INDEX_HTML) &&
+   /preserveAspectRatio="none"/.test(INDEX_HTML) &&
+   /\.welcome-wave\{display:none/.test(CSS));
 ok('nothing on it fades from one colour to another',
    !/\.welcome[^{]*\{[^}]*gradient\(/.test(CSS));
 ok('and it writes in the portal\u2019s own sizes',
    !/\.welcome[^{]*\{[^}]*font-size:(?!var\(--t-)/.test(CSS));
+const PHONE = (CSS.match(/@media \(max-width:860px\)\{[\s\S]*?\n\}/) || [''])[0];
 ok('it folds to one column on a phone, with the building at the top',
-   /\.welcome\{grid-template-columns:1fr/.test(CSS) && /\.welcome-art\{order:-1/.test(CSS) &&
-   /\.welcome-pane\{clip-path:none/.test(CSS));
+   /\.welcome\{grid-template-columns:1fr/.test(PHONE) &&
+   /\.welcome-art\{order:1/.test(PHONE) && /\.welcome-pane\{order:2/.test(PHONE));
+ok('and nothing is dropped on the way down to one column',
+   !/display:none/.test(PHONE.replace(/\.welcome-wave\{display:block/g, '')),
+   'the phone must get the same page, not a smaller one');
+ok('the Spurgeons line ends up on its own band, readable on it',
+   /\.welcome-foot\{[^}]*background:var\(--wash\)/.test(PHONE) &&
+   /\.welcome-sign\{position:static[^}]*color:var\(--accent-ink\)/.test(PHONE));
+ok('and it keeps clear of the notch and the home bar',
+   /env\(safe-area-inset-top\)/.test(PHONE) && /env\(safe-area-inset-bottom\)/.test(PHONE));
 
 /* The waiting panel is a different screen and must not have been dragged
    into the new layout with it. */

@@ -303,18 +303,25 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .signin-card>img{width:78px;height:78px;object-fit:contain;margin:0 auto;filter:invert(1)}
 /* ---------- the front door ----------
  *
- * Ruth, 28 December 2026, with a design beside the old plain card: "make
- * this the login page instead of this", and the photograph swapped for the
- * real building.
+ * Ruth, 28 December 2026: "make this the login page instead of this",
+ * "replace that spurgeons image with this building", and with the phone
+ * drawing beside it, "mzke sure it looks like this on phone, with the same
+ * UI not changing the UI".
  *
- * The curve where white meets photograph is a clip-path, not a corner. That
- * is not a dodge around the squared-corner rule the rest of the portal
- * keeps: a corner radius rounds a box, and this is one shape cut out of
- * another. The buttons stay square, like every other button in the Hub.
+ * So it is one design at both sizes and not two. The building is beside the
+ * card on a desk and above it on a phone; everything else is identical, in
+ * the same order, at the same sizes.
+ *
+ * This is the one place in the portal with a rounded corner on it. The rest
+ * is square on purpose and stays square; the front door is the design Ruth
+ * drew, twice, and the buttons in it are pills. The checks allow a radius
+ * here and nowhere else.
  */
 .welcome{min-height:100vh; min-height:100dvh; display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1fr); position:relative; isolation:isolate}
-.welcome-art{position:relative; overflow:hidden; background:var(--brand-deep)}
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr); position:relative; isolation:isolate;
+  background:var(--paper)}
+
+.welcome-art{position:relative; overflow:hidden; background:var(--brand-deep); order:2}
 .welcome-art>img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
   filter:brightness(.62) saturate(1.1)}
 /* One flat colour over the building, not a fade: the portal says each colour
@@ -322,7 +329,8 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
    readable over a bright sky. */
 .welcome-art::after{content:''; position:absolute; inset:0;
   background:rgb(var(--brand-rgb) / .52)}
-.welcome-pane{position:relative; z-index:2; background:var(--paper);
+
+.welcome-pane{position:relative; z-index:2; background:var(--paper); order:1;
   display:grid; place-items:center; padding:48px 20px;
   /* The right edge bulges into the photograph. An ellipse centred off the
      left edge, wide enough that only its right side is ever in view. */
@@ -334,47 +342,77 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .welcome .signin-card>img{width:92px; height:92px}
 .welcome .signin-card h1{font-size:var(--t-huge); letter-spacing:-.01em}
 
+/* The two ways in, as she drew them: a pill with the thing's mark on the
+   left and a chevron on the right. */
+.welcome #btn-kharis,.welcome #btn-usecode{border-radius:999px; min-height:54px;
+  display:grid; grid-template-columns:22px 1fr 22px; align-items:center; gap:10px;
+  padding:0 20px; font-size:var(--t-lead)}
+.welcome #btn-kharis{background:var(--brand); color:#fff; border-color:var(--brand)}
+.welcome #btn-kharis:hover{background:var(--brand-deep); border-color:var(--brand-deep)}
+.welcome #btn-usecode{background:var(--paper); color:var(--accent-ink);
+  border:1px solid rgb(var(--brand-rgb) / .35)}
+.welcome #btn-usecode:hover{border-color:var(--brand); background:var(--wash)}
+.welcome .bi,.welcome .bg{width:22px; height:22px}
+.welcome .bg{justify-self:end; opacity:.85}
+.welcome #btn-send,.welcome #btn-verify,.welcome #btn-pass{border-radius:999px; min-height:50px}
+
 /* "or", with a line either side of it. */
-.welcome-or{display:flex; align-items:center; gap:12px; color:var(--dim);
+.welcome-or{display:flex; align-items:center; gap:14px; color:var(--dim);
   font-size:var(--t-small)}
 .welcome-or::before,.welcome-or::after{content:''; height:1px; flex:1; background:var(--line)}
 
-.welcome-safe{display:flex; align-items:center; justify-content:center; gap:7px;
-  font-size:var(--t-note); color:var(--dim); margin:0}
-.welcome-safe svg{width:15px; height:15px; flex:none}
+.welcome-safe{display:flex; align-items:center; justify-content:center; gap:8px;
+  font-size:var(--t-note); color:var(--muted); margin:0}
+.welcome-safe svg{width:16px; height:16px; flex:none; color:var(--brand)}
 
-.welcome-good{display:grid; grid-template-columns:repeat(3,1fr); gap:0; margin:6px 0 0;
-  padding:16px 0 0; list-style:none; border-top:1px solid var(--line-soft)}
-.welcome-good li{padding:0 10px; text-align:center; font-size:var(--t-note); color:var(--muted)}
+.welcome-good{display:grid; grid-template-columns:repeat(3,1fr); gap:0; margin:4px 0 0;
+  padding:18px 0 0; list-style:none; border-top:1px solid var(--line-soft)}
+.welcome-good li{display:flex; flex-direction:column; align-items:center; gap:7px;
+  padding:0 10px; text-align:center; font-size:var(--t-note); color:var(--accent-ink)}
 .welcome-good li+li{border-left:1px solid var(--line-soft)}
-.welcome-good b{font-weight:600}
+.welcome-good svg{width:22px; height:22px; color:var(--brand)}
 
 .welcome-words{position:relative; z-index:1; padding:clamp(28px,5vw,64px);
-  padding-left:clamp(28px,8vw,104px); color:var(--wall-text)}
-.welcome-words h2{font-size:var(--t-big); line-height:1.12; margin:0;
+  padding-left:clamp(28px,8vw,104px)}
+.welcome-words h2{font-size:var(--t-big); line-height:1.14; margin:0;
   letter-spacing:-.01em; color:#fff}
+.welcome-words h2 span{color:var(--lilac)}
 .welcome-words p{margin:12px 0 0; font-size:var(--t-lead); color:#EDE7F7}
-.welcome-rule{display:block; width:84px; height:4px; background:var(--lilac); margin-top:22px}
+.welcome-rule{display:block; width:84px; height:4px; background:var(--lilac); margin-top:20px}
 
-.welcome-sign{position:absolute; z-index:1; right:clamp(20px,3vw,40px);
-  bottom:clamp(20px,3vw,36px); display:flex; align-items:center; gap:10px;
-  color:#fff; font-size:var(--t-note)}
+/* The wave where the photograph gives way to the card. On a desk the card's
+   own ellipse does that job, so this one only shows on a phone. */
+.welcome-wave{display:none; position:absolute; left:0; right:0; bottom:-1px;
+  width:100%; height:52px; z-index:1}
+.welcome-wave path{fill:var(--paper)}
+.welcome-wave.up path{fill:var(--wash)}
+
+.welcome-foot{order:3; position:relative; z-index:2; align-self:end; grid-column:2;
+  pointer-events:none}
+.welcome-sign{position:absolute; right:clamp(20px,3vw,40px); bottom:clamp(20px,3vw,36px);
+  display:flex; align-items:center; gap:10px; color:#fff; font-size:var(--t-note)}
 .welcome-sign>img{width:30px; height:30px; object-fit:contain}
 .welcome-sign b{font-weight:600}
 .welcome-sign span{padding-left:10px; border-left:1px solid rgb(255 255 255 / .45);
   color:#E7DFF5}
 
-/* On a phone there is one column. The photograph goes to the top as a band,
-   because a building nobody can see is only bytes. */
+/* ---- the same thing, one column ----
+   The building across the top, the card under it, the Spurgeons line last
+   on its own band. Same order, same pieces, nothing dropped. */
 @media (max-width:860px){
-  .welcome{grid-template-columns:1fr; grid-template-rows:auto 1fr; min-height:100dvh}
-  .welcome-art{order:-1; min-height:190px}
-  .welcome-pane{clip-path:none; margin-right:0; padding:32px 20px 40px}
-  .welcome-words{padding:22px 20px}
-  .welcome-rule{margin-top:14px}
-  .welcome-sign{position:static; margin:0 20px 18px; justify-content:flex-start}
-  .welcome-good{grid-template-columns:1fr; gap:8px}
-  .welcome-good li+li{border-left:0; border-top:1px solid var(--line-soft); padding-top:8px}
+  .welcome{grid-template-columns:1fr; grid-template-rows:auto 1fr auto; min-height:100dvh}
+  .welcome-art{order:1; min-height:38vh; min-height:38dvh}
+  .welcome-art::after{background:rgb(var(--brand-rgb) / .46)}
+  .welcome-words{padding:max(26px,env(safe-area-inset-top)) 22px 22px}
+  .welcome-wave{display:block}
+  .welcome-pane{order:2; grid-column:1; clip-path:none; margin-right:0;
+    padding:26px 22px 30px}
+  .welcome-foot{order:3; grid-column:1; background:var(--wash); margin-top:14px;
+    padding:14px 22px calc(16px + env(safe-area-inset-bottom))}
+  .welcome-foot .welcome-wave{display:block; top:-50px; bottom:auto}
+  .welcome-sign{position:static; justify-content:center; color:var(--accent-ink)}
+  .welcome-sign>img{filter:invert(1)}
+  .welcome-sign span{border-left-color:rgb(var(--brand-rgb) / .35); color:var(--brand-deep)}
 }
 
 .codebox.codebox{text-align:center; font-family:var(--mono); font-size:var(--t-page); letter-spacing:.34em;
