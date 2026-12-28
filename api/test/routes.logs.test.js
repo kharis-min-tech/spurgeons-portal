@@ -121,11 +121,17 @@ test('the record of what the building did', { skip: skipWithoutPostgres }, async
        happened, which is the date at the top of every entry — not the day
        the booking was for, which can be months later. */
     await t.test('one day of the record can be asked for on its own', async () => {
+      /* Far from today on purpose. This booking is only somewhere to hang
+         the entries below; every check here reads the 'at' timestamps, not
+         the day it was booked for. Putting it on today put it in the way of
+         the bookings above, which are placed by the clock, so the whole file
+         passed in the morning and failed in the afternoon. Ruth ran it at
+         twenty past four on 28 December 2026 and it fell over. */
       const [mine] = await sql`
         insert into public.bookings
           (room_id, department_id, booked_by, on_date, starts_at, ends_at, status)
         values (${rooms.r5}, (select id from public.departments limit 1),
-                ${people.member}, ${isoDay()}, '09:00', '10:00', 'booked')
+                ${people.member}, ${dayShift(isoDay(), 30)}, '09:00', '10:00', 'booked')
         returning id`;
       /* Two entries, one on each of two days, both about the same booking. */
       await sql`insert into public.booking_events (booking_id, actor_id, action, actor_role, at)
@@ -161,7 +167,7 @@ test('the record of what the building did', { skip: skipWithoutPostgres }, async
         insert into public.bookings
           (room_id, department_id, booked_by, on_date, starts_at, ends_at, status)
         values (${rooms.r5}, (select id from public.departments limit 1),
-                ${people.member}, ${isoDay()}, '11:00', '12:00', 'booked')
+                ${people.member}, ${dayShift(isoDay(), 31)}, '11:00', '12:00', 'booked')
         returning id`;
       /* 23:30 UTC on 4 July is half past midnight on 5 July in London. */
       await sql`insert into public.booking_events (booking_id, actor_id, action, actor_role, at)
@@ -191,7 +197,7 @@ test('the record of what the building did', { skip: skipWithoutPostgres }, async
         insert into public.bookings
           (room_id, department_id, booked_by, on_date, starts_at, ends_at, status)
         values (${rooms.r5}, (select id from public.departments limit 1),
-                ${people.member}, ${isoDay()}, '13:00', '14:00', 'booked')
+                ${people.member}, ${dayShift(isoDay(), 32)}, '13:00', '14:00', 'booked')
         returning id`;
       for (const at of ['2026-05-12 10:00+00', '2026-05-12 16:00+00', '2026-05-15 10:00+00']) {
         await sql`insert into public.booking_events (booking_id, actor_id, action, actor_role, at)
