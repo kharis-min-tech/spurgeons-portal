@@ -3796,22 +3796,34 @@ ok('the welcome words are over it',
    /One place for your space\./.test(INDEX_HTML));
 ok('the card says what the Hub is for',
    /Your central place for room bookings and building access\./.test(INDEX_HTML));
+/* Ruth, 28 December 2026: "its continue with ikharis and not kharis". The
+   door has a name and it is not the ministry's. */
 ok('the two ways in say what they are',
-   /id="btn-kharis"[^>]*>Continue with Kharis</.test(INDEX_HTML) &&
+   /id="btn-kharis"[^>]*>Continue with iKharis</.test(INDEX_HTML) &&
    /id="btn-usecode"[^>]*>Continue with email</.test(INDEX_HTML));
+ok('and the door is called iKharis wherever the portal names it',
+   !/(?<!i)Kharis sign-in|reach Kharis |with Kharis account|no Kharis account/
+     .test(noComments(INDEX_HTML) + noComments(VIEWS_SRC_ALL) + noComments(APP_SRC)),
+   'the ministry is Kharis; the way in is iKharis');
 /* They carried a mark and a chevron for an hour. Ruth, seeing it: "it needs
    to be this not this". They are the portal's own buttons again. */
 ok('and wear nothing else, being the same button as every other screen',
    !/class="bi"/.test(INDEX_HTML) && !/class="bg"/.test(INDEX_HTML));
-ok('the three things it is good for still have their marks',
-   (INDEX_HTML.match(/<li>\s*<svg/g) || []).length === 3);
+/* Ruth, same message: "remember its going to be a hub for everything so
+   lets not so heavily lock it into room booking alone so remove these
+   words". The three lines along the bottom were all about rooms. */
+ok('the three lines about rooms are gone from the front door',
+   !/Find and book rooms/.test(INDEX_HTML) &&
+   !/Manage your access/.test(INDEX_HTML) &&
+   !/Be part of our community/.test(INDEX_HTML));
+ok('and the list they were the whole of went with them',
+   !/welcome-good/.test(INDEX_HTML) && !/welcome-good/.test(CSS),
+   'an empty list with a line over it is worse than none');
 ok('with the word or between them',
    /class="welcome-or"[\s\S]{0,90}<span>or<\/span>/.test(INDEX_HTML));
 ok('and the line about who may come in',
    /Secure access for authorised Spurgeons Hub users\./.test(INDEX_HTML));
-ok('the three things it is good for are along the bottom',
-   /Find and book rooms/.test(INDEX_HTML) && /Manage your access/.test(INDEX_HTML) &&
-   /Be part of our community/.test(INDEX_HTML));
+
 
 /* The photograph is decoration and the words over it are real text, so it
    must not be read out twice. */

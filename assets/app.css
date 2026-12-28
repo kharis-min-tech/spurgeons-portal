@@ -362,13 +362,6 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   font-size:var(--t-note); color:var(--muted); margin:0}
 .welcome-safe svg{width:16px; height:16px; flex:none; color:var(--brand)}
 
-.welcome-good{display:grid; grid-template-columns:repeat(3,1fr); gap:0; margin:4px 0 0;
-  padding:18px 0 0; list-style:none; border-top:1px solid var(--line-soft)}
-.welcome-good li{display:flex; flex-direction:column; align-items:center; gap:7px;
-  padding:0 10px; text-align:center; font-size:var(--t-note); color:var(--accent-ink)}
-.welcome-good li+li{border-left:1px solid var(--line-soft)}
-.welcome-good svg{width:22px; height:22px; color:var(--brand)}
-
 .welcome-words{position:relative; z-index:1; padding:clamp(28px,5vw,64px);
   padding-left:clamp(28px,8vw,104px)}
 .welcome-words h2{font-size:var(--t-big); line-height:1.14; margin:0;
@@ -426,9 +419,6 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   .welcome .signin-card h1{font-size:var(--t-page)}
   .welcome .signin-card #signin-sub{font-size:var(--t-small)}
   .welcome-or{gap:10px}
-  .welcome-good{padding-top:12px; margin-top:0}
-  .welcome-good li{gap:5px; padding:0 6px}
-  .welcome-good svg{width:19px; height:19px}
 
   /* On a phone it is the last thing on the page rather than a corner of the
      photograph, so it sits on white and has to be inked to be seen. */
@@ -446,7 +436,6 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   .welcome .signin-card{gap:9px}
   .welcome #btn-kharis,.welcome #btn-usecode{min-height:42px}
   .welcome-words h2{font-size:var(--t-lead)}
-  .welcome-good{padding-top:9px}
 }
 
 .codebox.codebox{text-align:center; font-family:var(--mono); font-size:var(--t-page); letter-spacing:.34em;

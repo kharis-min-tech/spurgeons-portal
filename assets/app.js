@@ -904,7 +904,7 @@ async function tryBook(){
 
   noteHolder(S.user.name, f.holder);
   const strangerNote = (f.holder && !knownPerson(f.holder))
-    ? ' ' + f.holder + ' has no Kharis account, so they cannot scan at the door. Send them the invite link.'
+    ? ' ' + f.holder + ' has no iKharis account, so they cannot scan at the door. Send them the invite link.'
     : '';
 
   /* The house rule: nothing is booked until the office says yes. A leader's
@@ -2538,7 +2538,7 @@ document.addEventListener('click', e => {
          somebody a 404 with no way back. */
       if (S.kharisOpen === false){
         signinMsg('<div class="note bad">' + esc(S.kharisWhy ||
-          'Kharis sign-in is not answering just now.') +
+          'iKharis sign-in is not answering just now.') +
           ' Use your email address below and we will send you a code.</div>');
         $('by-code').hidden = false;
         $('in-email').focus();
@@ -3020,7 +3020,7 @@ async function offerKharis(){
     why = ways.why || '';
   } catch (e) {
     open = false;
-    why = 'The Hub could not reach Kharis just now.';
+    why = 'The Hub could not reach iKharis just now.';
   }
   S.kharisOpen = open;
   S.kharisWhy = why;
@@ -3032,7 +3032,7 @@ async function offerKharis(){
   $('by-code').hidden = configured && open;
 
   if (configured && !open){
-    signinMsg('<div class="note">' + esc(why || 'Kharis sign-in is not answering just now.') +
+    signinMsg('<div class="note">' + esc(why || 'iKharis sign-in is not answering just now.') +
               ' Use your email address below and we will send you a code.</div>');
   }
   if (!configured || !open) $('in-email').focus();
@@ -3126,7 +3126,7 @@ window.addEventListener('hashchange', route);
 window.addEventListener('popstate', wentBack);
 
 /* Skip to content moves focus, and leaves the address alone: the part after
-   the # is how a scan, a shared calendar and Kharis sign-in arrive. */
+   the # is how a scan, a shared calendar and iKharis sign-in arrive. */
 document.addEventListener('click', e => {
   const skip = e.target.closest && e.target.closest('a.skiplink');
   if (!skip) return;

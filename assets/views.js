@@ -2013,7 +2013,7 @@ function viewInvite(){
         'door and the room shows as in use to the whole church.</span>' +
       '</span></div>' +
       (!S.user
-        ? '<div class="note">Sign in with your Kharis account to accept this invite.</div>' +
+        ? '<div class="note">Sign in with your iKharis account to accept this invite.</div>' +
           '<button class="btn" data-signin="1">Sign in to accept</button>'
         : already
           ? (room.gone

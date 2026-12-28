@@ -51,7 +51,7 @@ const S = {
   bookPick: false,         // is the little calendar on the booking form open
   bookMonth: '',           // which month it is showing
   doorScreen: null,        // which room's door screen is up, if any
-  kharisOpen: null,        // is the Kharis sign-in page answering today
+  kharisOpen: null,        // is the iKharis sign-in page answering today
   kharisWhy: '',           // and if not, what to tell somebody who presses it
   regSel: {},              // the bookings an admin has picked
   mailLimit: 15,
