@@ -393,6 +393,16 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   font-size:var(--t-note); color:var(--muted); margin:0}
 .welcome-safe svg{width:16px; height:16px; flex:none; color:var(--brand)}
 
+/* The three marks under the rule. They carried three lines of writing
+   until Ruth took the writing off them; evenly spaced with nothing to
+   label, they need no dividers to tell them apart. The gap closes on a
+   narrow screen, so this is said once. */
+.welcome-icons{display:flex; align-items:center; justify-content:center;
+  gap:clamp(26px,8vw,54px); margin:4px 0 0; padding:17px 0 0;
+  border-top:1px solid var(--line-soft)}
+.welcome-icons svg{width:clamp(19px,2.4vh,23px); height:clamp(19px,2.4vh,23px); flex:none;
+  color:var(--brand)}
+
 .welcome-words{position:relative; z-index:1; padding:clamp(28px,5vw,64px);
   padding-left:clamp(28px,8vw,104px)}
 .welcome-words h2{font-size:var(--t-big); line-height:1.14; margin:0;
@@ -451,6 +461,7 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   .welcome .signin-card>img{width:54px; height:54px}
   .welcome .signin-card h1{font-size:var(--t-page)}
   .welcome-or{gap:10px}
+  .welcome-icons{padding-top:12px; margin-top:0}
 
   /* Not on a phone. In the corner of the photograph it is a mark on a
      picture; at the foot of a white column it is a small bird on its own
@@ -469,6 +480,7 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
   .welcome .signin-card{gap:9px}
   .welcome #btn-kharis,.welcome #btn-usecode{min-height:42px}
   .welcome-words h2{font-size:var(--t-lead)}
+  .welcome-icons{padding-top:9px}
 }
 
 .codebox.codebox{text-align:center; font-family:var(--mono); font-size:var(--t-page); letter-spacing:.34em;

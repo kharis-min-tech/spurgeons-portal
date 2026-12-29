@@ -2400,9 +2400,9 @@ ok('there is one ink for coloured writing',
 const BRIGHT = CSS_RULES
   .filter(r => /(?<![-a-zA-Z])color:var\(--brand\)/.test(r)).map(selOf);
 ok('and nothing is written in the bright accent any more',
-   BRIGHT.every(sel => /\.welcome-safe svg|\.welcome-good svg/.test(sel)),
-   BRIGHT.filter(sel => !/\.welcome-safe svg|\.welcome-good svg/.test(sel)).join(', ') ||
-   'only the two marks on the front door, which are drawings and not writing');
+   BRIGHT.every(sel => /\.welcome-safe svg|\.welcome-icons svg/.test(sel)),
+   BRIGHT.filter(sel => !/\.welcome-safe svg|\.welcome-icons svg/.test(sel)).join(', ') ||
+   'only the marks on the front door, which are drawings and not writing');
 ok('the writing Ruth pointed at wears it',
    /\.prayhero p\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
    /\.daybtn span\{[^}]*color:var\(--accent-ink\)/.test(CSS) &&
@@ -3868,7 +3868,24 @@ ok('the three lines about rooms are gone from the front door',
    !/Be part of our community/.test(INDEX_HTML));
 ok('and the list they were the whole of went with them',
    !/welcome-good/.test(INDEX_HTML) && !/welcome-good/.test(CSS),
-   'an empty list with a line over it is worse than none');
+   'a list of three empty bullets is worse than none');
+/* Ruth, 29 December 2026: "dont forget to put these icons up at the button
+   but not saying anything, i only want the icons". The words went; the
+   three marks they sat under come back on their own. */
+ok('but the three marks are back under the rule, with nothing written on them',
+   (INDEX_HTML.match(/<div class="welcome-icons" aria-hidden="true">([\s\S]*?)<\/div>/) || [])[1]
+     ? (INDEX_HTML.match(/<div class="welcome-icons" aria-hidden="true">([\s\S]*?)<\/div>/)[1]
+         .match(/<svg/g) || []).length === 3
+     : false,
+   'a calendar, people, a building');
+ok('and nothing but the drawings is inside it',
+   !/>[A-Za-z][^<]*</.test(
+     (INDEX_HTML.match(/<div class="welcome-icons"[\s\S]*?<\/svg>\s*<\/div>/) || [''])[0]
+       .replace(/<svg[\s\S]*?<\/svg>/g, '')),
+   'she asked for the icons alone, so no word may creep back between them');
+ok('they say nothing, so a screen reader is not asked to read them out',
+   /<div class="welcome-icons" aria-hidden="true">/.test(INDEX_HTML));
+
 ok('with the word or between them',
    /class="welcome-or"[\s\S]{0,90}<span>or<\/span>/.test(INDEX_HTML));
 ok('and the line about who may come in',
@@ -3959,6 +3976,10 @@ ok('and a short phone takes it in further still',
    /\.welcome \.signin-card h1\{font-size:var\(--t-title\)/.test(SHORT));
 ok('every size it drops to is still one of the eight',
    !/font-size:(?!var\(--t-)/.test(PHONE + SHORT));
+ok('the three marks close up with everything else on a small screen',
+   /\.welcome-icons\{padding-top:12px/.test(PHONE) &&
+   /\.welcome-icons\{padding-top:9px\}/.test(SHORT),
+   'they are the last thing on the page, so they are what falls off it');
 
 ok('the panel shown while the portal is still waiting is untouched',
    /<main class="signin" id="screen-boot">/.test(INDEX_HTML) && /id="boot-said"/.test(INDEX_HTML));
