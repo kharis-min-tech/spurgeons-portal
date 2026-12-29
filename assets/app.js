@@ -3030,6 +3030,7 @@ async function offerKharis(){
   $('btn-usecode').hidden = !configured || !open;
   // The email box is already open when Kharis cannot take them.
   $('by-code').hidden = configured && open;
+  orLine();
 
   if (configured && !open){
     signinMsg('<div class="note">' + esc(why || 'iKharis sign-in is not answering just now.') +
@@ -3045,7 +3046,17 @@ function showCodeWayIn(){
   $('by-code').hidden = false;
   $('btn-usecode').hidden = true;
   $('btn-kharis').hidden = true;
+  orLine();
   $('in-email').focus();
+}
+
+/* The word "or" stands between the two ways in. Ruth, 29 December 2026:
+   "when i press 'continue with email' this or comes at the top, not meant
+   to be there". It was staying behind when the buttons either side of it
+   went, so it stood between nothing, at the top of the screen. It is only
+   ever shown when there are two things for it to be between. */
+function orLine(){
+  $('or-line').hidden = $('btn-kharis').hidden || $('btn-usecode').hidden;
 }
 
 async function start(){

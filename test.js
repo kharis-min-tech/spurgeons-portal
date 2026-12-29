@@ -473,6 +473,40 @@ section('Signing in with Kharis');
   run('API.pass(null)');
 }
 
+/* Ruth, 29 December 2026: "when i press 'continue with email' this or comes
+   at the top, not meant to be there". Both buttons went and the word
+   between them stayed, so the screen opened on a lone "or" with a rule
+   either side of it and nothing on either side. */
+section('The word between the two ways in');
+{
+  const doors = {};
+  const door = id => (doors[id] || (doors[id] = element()));
+  ctx.document.getElementById = door;
+
+  door('btn-kharis').hidden = false;
+  door('btn-usecode').hidden = false;
+  door('or-line').hidden = true;
+  run('orLine()');
+  ok('it is there while both ways in are', door('or-line').hidden === false);
+
+  run('showCodeWayIn()');
+  ok('the email box opens', door('by-code').hidden === false);
+  ok('and both buttons go',
+     door('btn-kharis').hidden === true && door('btn-usecode').hidden === true);
+  ok('SO THE "OR" GOES WITH THEM, rather than standing between nothing',
+     door('or-line').hidden === true);
+
+  /* iKharis is set up but not answering: the email box is already open and
+     the second button never appears, so there is still nothing to separate. */
+  door('btn-kharis').hidden = false;
+  door('btn-usecode').hidden = true;
+  run('orLine()');
+  ok('and it stays away when iKharis is down and only one way in is offered',
+     door('or-line').hidden === true);
+
+  ctx.document.getElementById = () => element();
+}
+
 section('A meeting that runs past midnight');
 ok('25:00 is written as 01:00',             run('hhmm(1500)') === '01:00');
 ok('and 23:00 is still 23:00',              run('hhmm(1380)') === '23:00');
@@ -3806,6 +3840,12 @@ ok('and the line it was, and the rule that sized it on a phone, are both gone',
    'a rule for an element that no longer exists is a lie about the page');
 ok('so the name is the whole of the heading',
    /<h1>Spurgeons Hub<\/h1>/.test(INDEX_HTML));
+/* Ruth, 29 December 2026: "the title 'spurgeons hub' is a bit too close to
+   the button needs to be a bit more higher". The removed line had been
+   holding it off. */
+ok('and it is given room before the first button, not left sitting on it',
+   /\.welcome \.signin-card h1\{[^}]*margin-bottom:clamp\(/.test(CSS),
+   'the clamp gives it room on a laptop and takes it back on a short phone');
 /* Ruth, 28 December 2026: "its continue with ikharis and not kharis". The
    door has a name and it is not the ministry's. */
 ok('the two ways in say what they are',
