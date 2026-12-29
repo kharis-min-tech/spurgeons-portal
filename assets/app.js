@@ -2541,6 +2541,7 @@ document.addEventListener('click', e => {
           'iKharis sign-in is not answering just now.') +
           ' Use your email address below and we will send you a code.</div>');
         $('by-code').hidden = false;
+        doorFurniture();
         $('in-email').focus();
         break;
       }
@@ -3030,7 +3031,7 @@ async function offerKharis(){
   $('btn-usecode').hidden = !configured || !open;
   // The email box is already open when Kharis cannot take them.
   $('by-code').hidden = configured && open;
-  orLine();
+  doorFurniture();
 
   if (configured && !open){
     signinMsg('<div class="note">' + esc(why || 'iKharis sign-in is not answering just now.') +
@@ -3046,17 +3047,26 @@ function showCodeWayIn(){
   $('by-code').hidden = false;
   $('btn-usecode').hidden = true;
   $('btn-kharis').hidden = true;
-  orLine();
+  doorFurniture();
   $('in-email').focus();
 }
 
-/* The word "or" stands between the two ways in. Ruth, 29 December 2026:
-   "when i press 'continue with email' this or comes at the top, not meant
-   to be there". It was staying behind when the buttons either side of it
-   went, so it stood between nothing, at the top of the screen. It is only
-   ever shown when there are two things for it to be between. */
-function orLine(){
+/* The two things on the front door that belong to the choice of how to get
+   in, rather than to getting in.
+ *
+ * The word "or" stands between the two ways. Ruth, 29 December 2026: "when
+ * i press 'continue with email' this or comes at the top, not meant to be
+ * there". It was staying behind when the buttons either side of it went,
+ * so it stood between nothing, at the top of the screen. It is only ever
+ * shown when there are two things for it to be between.
+ *
+ * The padlock line is the same kind of thing. Ruth, on the email step:
+ * "this shouldnt be there niw". It is a word about the door, and once
+ * somebody is through it and typing their address it is only in the way.
+ * It shows while the email box is shut, and goes the moment it opens. */
+function doorFurniture(){
   $('or-line').hidden = $('btn-kharis').hidden || $('btn-usecode').hidden;
+  $('safe-line').hidden = !$('by-code').hidden;
 }
 
 async function start(){

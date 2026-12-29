@@ -391,6 +391,11 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 
 .welcome-safe{display:flex; align-items:center; justify-content:center; gap:8px;
   font-size:var(--t-note); color:var(--muted); margin:0}
+/* Ruth, 29 December 2026, on the Back button under the email box: "this
+   should widen, too close". It was the small button, half the height of
+   the Continue above it and pressed right up against it. On the front
+   door every button is the same size, and this one gets a little air. */
+.welcome #btn-backtokharis{margin-top:4px}
 .welcome-safe svg{width:16px; height:16px; flex:none; color:var(--brand)}
 
 

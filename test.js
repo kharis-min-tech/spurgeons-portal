@@ -477,7 +477,7 @@ section('Signing in with Kharis');
    at the top, not meant to be there". Both buttons went and the word
    between them stayed, so the screen opened on a lone "or" with a rule
    either side of it and nothing on either side. */
-section('The word between the two ways in');
+section('What belongs to the choice of door, and not to going through it');
 {
   const doors = {};
   const door = id => (doors[id] || (doors[id] = element()));
@@ -485,9 +485,12 @@ section('The word between the two ways in');
 
   door('btn-kharis').hidden = false;
   door('btn-usecode').hidden = false;
+  door('by-code').hidden = true;
   door('or-line').hidden = true;
-  run('orLine()');
-  ok('it is there while both ways in are', door('or-line').hidden === false);
+  door('safe-line').hidden = true;
+  run('doorFurniture()');
+  ok('the "or" is there while both ways in are', door('or-line').hidden === false);
+  ok('and the padlock line while the email box is shut', door('safe-line').hidden === false);
 
   run('showCodeWayIn()');
   ok('the email box opens', door('by-code').hidden === false);
@@ -495,12 +498,16 @@ section('The word between the two ways in');
      door('btn-kharis').hidden === true && door('btn-usecode').hidden === true);
   ok('SO THE "OR" GOES WITH THEM, rather than standing between nothing',
      door('or-line').hidden === true);
+  /* Ruth, 29 December 2026: "when i press comtimue with email this shouldnt
+     be there niw". A word about the door, read while typing an address. */
+  ok('AND THE PADLOCK LINE GOES, because the door has been chosen',
+     door('safe-line').hidden === true);
 
   /* iKharis is set up but not answering: the email box is already open and
      the second button never appears, so there is still nothing to separate. */
   door('btn-kharis').hidden = false;
   door('btn-usecode').hidden = true;
-  run('orLine()');
+  run('doorFurniture()');
   ok('and it stays away when iKharis is down and only one way in is offered',
      door('or-line').hidden === true);
 
@@ -3880,6 +3887,16 @@ ok('with the word or between them',
    /class="welcome-or"[\s\S]{0,90}<span>or<\/span>/.test(INDEX_HTML));
 ok('and the line about who may come in',
    /Secure access for authorised Spurgeons Hub users\./.test(INDEX_HTML));
+ok('which the sign-in code can reach, to take it away once a door is chosen',
+   /<p class="welcome-safe" id="safe-line">/.test(INDEX_HTML));
+/* Ruth, 29 December 2026: "this should widen, too close". Back was the
+   small button, half the height of the Continue it sat against. */
+ok('Back is the same size as every other button on the front door',
+   /id="btn-backtokharis"/.test(INDEX_HTML) &&
+   !/class="[^"]*\bsm\b[^"]*" id="btn-backtokharis"/.test(INDEX_HTML) &&
+   /class="btn ghost wide faint" id="btn-backtokharis"/.test(INDEX_HTML));
+ok('and is not pressed up against it',
+   /\.welcome #btn-backtokharis\{[^}]*margin-top/.test(CSS));
 
 
 /* The photograph is decoration and the words over it are real text, so it
