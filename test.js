@@ -3885,6 +3885,11 @@ ok('and nothing but the drawings is inside it',
    'she asked for the icons alone, so no word may creep back between them');
 ok('they say nothing, so a screen reader is not asked to read them out',
    /<div class="welcome-icons" aria-hidden="true">/.test(INDEX_HTML));
+/* Ruth, 29 December 2026: "make it more wider, its too close". */
+ok('and they are shared out across the card, not huddled in the middle of it',
+   /\.welcome-icons\{[^}]*justify-content:space-around/.test(CSS) &&
+   !/\.welcome-icons\{[^}]*justify-content:center/.test(CSS),
+   'a fixed gap ignores how wide the card is');
 
 ok('with the word or between them',
    /class="welcome-or"[\s\S]{0,90}<span>or<\/span>/.test(INDEX_HTML));
