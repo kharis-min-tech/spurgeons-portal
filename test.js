@@ -997,6 +997,14 @@ ok('and not on the office\u2019s screen either',
    'putting somebody else down is a different job, for a screen of its own');
 const officeHTML = run("S.page = 'prayer'; viewPrayer()");
 ok('the office is given the numbers up top',        /class="stats"/.test(officeHTML));
+/* Ruth, 29 December 2026, looking at it on her phone: "too close together
+   on phone version". The numbers sit side by side on a desk and stack on a
+   phone, and the row gap that was fine for a row which never wrapped left
+   two stacked lines touching. */
+ok('and the stacked ones are not left touching on a narrow screen',
+   /\.stats\{[^}]*gap:(\d+)px 34px\}/.test(CSS) &&
+   Number(CSS.match(/\.stats\{[^}]*gap:(\d+)px 34px\}/)[1]) >= 10,
+   'the row gap is the one for stacked lines, not for a row that fits across');
 ok('the \u201Cwaiting for you\u201D tile is gone',     !/waiting for you<\/span>/.test(officeHTML),
    'what is waiting has a block of its own underneath');
 ok('and so is the Put somebody down button',       !/Put somebody down/.test(officeHTML));

@@ -537,7 +537,12 @@ main{min-width:0}
 .dashhead .band{padding-bottom:0; flex:1 1 auto; min-width:0}
 .band .muted{color:var(--muted); max-width:62ch}
 /* The numbers, as something you would say. */
-.stats{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 34px}
+/* Side by side on a desk, stacked on a phone. Ruth, 29 December 2026:
+   "too close together on phone version" — one row gap of 4px was fine
+   under a row that never wrapped and far too tight between two lines
+   that had. The row gap is the one for stacked lines; the column gap
+   still does the work when they fit across. */
+.stats{display:flex; flex-wrap:wrap; align-items:baseline; gap:12px 34px}
 .stat{color:var(--text-soft); font-size:var(--t-lead)}
 .stat b{font-size:var(--t-big); font-weight:700; line-height:1.1; color:var(--text); font-variant-numeric:tabular-nums}
 .stats .dim{flex:1 0 100%}
