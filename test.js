@@ -3861,6 +3861,10 @@ ok('so the name is the whole of the heading',
 ok('and it is given room before the first button, not left sitting on it',
    /\.welcome \.signin-card h1\{[^}]*margin-bottom:clamp\(/.test(CSS),
    'the clamp gives it room on a laptop and takes it back on a short phone');
+/* Ruth, 29 December 2026: "the icons need to be higher too close". */
+ok('and the dove is not sitting on the name either',
+   /\.welcome \.signin-card>img\{[^}]*margin-bottom:clamp\(/.test(CSS),
+   'the same clamp, so a short phone takes both back together');
 /* Ruth, 28 December 2026: "its continue with ikharis and not kharis". The
    door has a name and it is not the ministry's. */
 ok('the two ways in say what they are',

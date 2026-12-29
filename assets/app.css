@@ -364,7 +364,10 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .welcome .signin-card{border:0; box-shadow:none; background:none; max-width:430px;
   padding:0; gap:18px}
 .welcome .signin-card::before{display:none}
-.welcome .signin-card>img{width:92px; height:92px}
+/* Ruth, 29 December 2026: "the icons need to be higher too close". The
+   dove was sitting on the name. It gets the same kind of room the name
+   gets above the first button, and gives it back on a short phone. */
+.welcome .signin-card>img{width:92px; height:92px; margin-bottom:clamp(2px,1.4vh,14px)}
 /* Ruth, 29 December 2026: "the title 'spurgeons hub' is a bit too close to
    the button needs to be a bit more higher". The line that used to sit
    under the name held it off the first button; with that gone the name
