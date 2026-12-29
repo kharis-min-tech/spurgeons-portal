@@ -2376,13 +2376,19 @@ ok('the lines and the faint shadows moved with it',
 
 /* "the other colours like green for example need to have the same style but
    in their own colour like green" \u2014 pointing at a green note. */
-ok('every colour has a wash of its own',
-   /--wash-free:#D7FAE9;/.test(CSS) && /--wash-held:#FCEFD5;/.test(CSS) && /--wash-gone:#FCD9DC;/.test(CSS));
+ok('every colour that still has a block of its own has a wash for it',
+   /--wash-held:#FCEFD5;/.test(CSS) && /--wash-gone:#FCD9DC;/.test(CSS));
+/* Ruth, 29 December 2026: "can we mae the sentences green instead, insteaad
+   of putting the green colour around the text". The green note lost its
+   block, and the green wash had no other user, so it went with it rather
+   than sit in the stylesheet as a colour nothing wears. */
+ok('and the green one is gone, because nothing wears it any more',
+   !/--wash-free/.test(CSS), 'a token with no user is a colour that only looks defined');
 /* The first attempt was paler than the lilac it was meant to match \u2014 the
    lilac carries about three quarters of the colour it can hold, the green
    only half \u2014 so Ruth said of the lot of it: "its not". */
 ok('and carries as much colour as the lilac does',
-   [['--wash-free','#D7FAE9'],['--wash-held','#FCEFD5'],['--wash-gone','#FCD9DC']]
+   [['--wash-held','#FCEFD5'],['--wash-gone','#FCD9DC']]
      .every(([name, hex]) => {
        const sat = h => {
          const [r,g,b] = [1,3,5].map(i => parseInt(h.slice(i,i+2),16)/255);
@@ -2391,8 +2397,16 @@ ok('and carries as much colour as the lilac does',
        };
        return new RegExp(name + ':' + hex).test(CSS) && sat(hex) > 0.6;
      }));
-ok('a green note wears the green one',
-   /\.note\.good\{[^}]*background:var\(--wash-free\)/.test(CSS));
+ok('a green note is green writing, with no block of colour behind it',
+   /\.note\.good\{[^}]*background:none/.test(CSS) &&
+   /\.note\.good\{[^}]*color:var\(--free-ink\)/.test(CSS) &&
+   !/\.note\.good\{[^}]*background:var\(/.test(CSS),
+   'a whole block of colour is a lot of weight for "there is nothing to do"');
+ok('and the bold part of it is green too, so the sentence is one colour',
+   /\.note\.good strong\{color:var\(--free-ink\)\}/.test(CSS),
+   'the plain note inks its strong dark, which would cut the sentence in two');
+ok('and it is not left indented against a block that is no longer there',
+   /\.note\.good\{[^}]*padding:2px 0/.test(CSS));
 ok('an amber one the amber, a red one the red',
    /\.note\.warn\{[^}]*background:var\(--wash-held\)/.test(CSS) &&
    /\.note\.bad\{[^}]*background:var\(--wash-gone\)/.test(CSS));

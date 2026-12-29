@@ -39,8 +39,6 @@
   --accent-ink:#282676;
   --wash:#ECD9FA;
   --wash-on:#E2C9F8;
- 
-  --wash-free:#D7FAE9;
   --wash-held:#FCEFD5;
   --wash-gone:#FCD9DC;
   --paper:#FFFFFF; --surface:#FFFFFF; --surface-2:#F4F1F8; --surface-3:#EBE6F2;
@@ -308,7 +306,16 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .note strong{color:var(--text)}
 .note.warn{background:var(--wash-held)}
 .note.bad{background:var(--wash-gone)}
-.note.good{background:var(--wash-free)}
+/* Ruth, 29 December 2026: "can we mae the sentences green instead,
+   insteaad of putting the green colour around the text". A full block of
+   colour is a lot of weight for "there is nothing to do". The words carry
+   the colour instead, and with no block behind them they need no inset
+   either, so they line up with everything else on the screen.
+ *
+ * The amber and the red keep their block. Those are things somebody has to
+ * act on, and the weight is the point of them. */
+.note.good{background:none; padding:2px 0; color:var(--free-ink)}
+.note.good strong{color:var(--free-ink)}
 
 /* ---------- the logo and wordmark, in the top bar ---------- */
 .brand{display:flex; align-items:center; gap:11px; min-width:0}
