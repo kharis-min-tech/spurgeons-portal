@@ -12,7 +12,7 @@ import { json, refuse } from './http.js';
 import { record } from './record.js';
 import { hashPassword, tidyEmail, forgetDevices } from './auth.js';
 import { judgeEmail } from './email.js';
-import { isAdmin, roomFor, isoDay, minutesNow, minutesOf } from './shape.js';
+import { isAdmin, roomFor, isoDay, minutesNow, minutesOf, timeOf } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
 import { tellTheirRole, tellRemoved, tellRoomGone } from './notify.js';
 import { LONDON } from './clock.js';
@@ -175,9 +175,19 @@ export async function addRoom(sql, request, who, body, env) {
  * So taking a room out answers everything outstanding against it, and says
  * why rather than leaving somebody to work it out.
  *
- * Bookings already approved are deliberately left alone. The office is shown
- * what is in the room before it presses Remove, and calling off somebody's
- * Sunday is its decision to make, not this function's.
+ * Bookings already approved were deliberately left alone, on the reasoning
+ * that calling off somebody's Sunday was the office's decision to make.
+ * Ruth, 29 December 2026, looking at a confirmed booking standing in a room
+ * that had been shut: "The user was not emailed about this." The reasoning
+ * was wrong. A confirmed booking in a closed room is the one that matters
+ * most — that is the person who turns up at a locked door, and leaving it
+ * to be noticed by hand means it is noticed by nobody.
+ *
+ * So everything still to come goes: waiting or confirmed. What has already
+ * happened stays exactly as it was, because the church has to be able to
+ * answer what went on in that room a year later, and a booking that has
+ * already started is left to finish rather than called off underneath the
+ * people sitting in it.
  */
 const roomIsGone = name =>
   `${name} has been closed, so this cannot go ahead.`;
@@ -195,18 +205,37 @@ async function answerWhatIsLeft(sql, room, who) {
     await record(sql, { requestId: a.id, action: 'declined', who, note: said });
   }
 
-  const held = await sql`
-    update public.bookings
-       set status = 'cancelled', cancelled_at = now(),
-           approved_by = ${who.id}, approved_at = now(),
-           decision_note = ${said}, cancel_reason = ${said}
-     where room_id = ${room.id} and status = 'pending'
-    returning id`;
-  for (const b of held) {
+  /* Still to come: on a later day, or later today and not yet begun. Read
+     first, because what the letter has to say depends on whether they had
+     the room already, and an update cannot report the status it overwrote.
+     Safe to read and then write: the caller holds a transaction open. */
+  const day = isoDay();
+  const byNow = timeOf(minutesNow());
+  const due = await sql`
+    select id, status from public.bookings
+     where room_id = ${room.id}
+       and status in ('pending', 'booked')
+       and (on_date > ${day} or (on_date = ${day} and starts_at > ${byNow}))
+     order by id`;
+
+  /* The approver is kept where there was one: who said yes is part of the
+     record, and a cancellation is written where cancellations go. */
+  if (due.length) {
+    await sql`
+      update public.bookings
+         set status = 'cancelled', cancelled_at = now(),
+             approved_by = coalesce(approved_by, ${who.id}),
+             approved_at = coalesce(approved_at, now()),
+             decision_note = coalesce(decision_note, ${said}),
+             cancel_reason = ${said}
+       where id in ${sql(due.map(b => b.id))}`;
+  }
+  for (const b of due) {
     await record(sql, { bookingId: b.id, action: 'cancelled', who, note: said });
   }
 
-  return { asks: asks.map(a => a.id), held: held.map(b => b.id) };
+  return { asks: asks.map(a => a.id),
+           held: due.map(b => ({ id: b.id, confirmed: b.status === 'booked' })) };
 }
 
 export async function editRoom(sql, request, who, slug, body, env) {
@@ -253,7 +282,9 @@ export async function editRoom(sql, request, who, slug, body, env) {
      send must not undo the removal, which is the same rule the rest of the
      portal keeps. */
   for (const id of cleared.asks) await tellRoomGone(sql, env, { requestId: id });
-  for (const id of cleared.held) await tellRoomGone(sql, env, { bookingId: id });
+  for (const b of cleared.held) {
+    await tellRoomGone(sql, env, { bookingId: b.id, confirmed: b.confirmed });
+  }
 
   return json({ ok: true, room: await readRoom(sql, env, room.id),
                 told: cleared.asks.length + cleared.held.length });

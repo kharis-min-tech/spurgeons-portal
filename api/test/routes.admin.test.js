@@ -147,16 +147,26 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
         insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
         values (${room.id}, ${people.other}, current_date + 3, '14:00', '15:00', 'pending')
         returning id`;
-      /* One that has already been said yes to. It is the office's to call
-         off, and must not be touched by this. */
+      /* One that has already been said yes to. Left alone until 29 December,
+         on the reasoning that calling off somebody's Sunday was the office's
+         decision. Ruth, looking at exactly this standing in a shut room:
+         "The user was not emailed about this." It is the booking that
+         matters most \u2014 that is the person who turns up at a locked door. */
       const [standing] = await sql`
         insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
         values (${room.id}, ${people.other}, current_date + 4, '10:00', '11:00', 'booked')
         returning id`;
+      /* And one that has already happened. The church has to be able to
+         answer what went on in that room a year later. */
+      const [past] = await sql`
+        insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
+        values (${room.id}, ${people.other}, current_date - 7, '10:00', '11:00', 'booked')
+        returning id`;
 
       const { status, body } = await read('PATCH', '/rooms/r4', { active: false }, token.admin);
       assert.equal(status, 200);
-      assert.equal(body.told, 2, 'the ask and the booking that was still waiting');
+      assert.equal(body.told, 3,
+        'the ask, the booking still waiting, and the one already confirmed');
 
       const [a] = await sql`select status, note, ruled_at from public.requests where id = ${ask.id}`;
       assert.equal(a.status, 'declined', 'NOBODY MAY BE LEFT WAITING ON A ROOM THAT HAS GONE');
@@ -167,26 +177,63 @@ test('running the building', { skip: skipWithoutPostgres }, async t => {
       assert.equal(h.status, 'cancelled');
       assert.match(h.cancel_reason, /has been closed/);
 
-      const [kept] = await sql`select status from public.bookings where id = ${standing.id}`;
-      assert.equal(kept.status, 'booked',
-        'a booking already said yes to is the office\u2019s to call off, not this');
+      const [confirmed] = await sql`
+        select status, cancel_reason, approved_by from public.bookings where id = ${standing.id}`;
+      assert.equal(confirmed.status, 'cancelled',
+        'A CONFIRMED BOOKING IN A SHUT ROOM IS THE ONE THAT MATTERS MOST');
+      assert.match(confirmed.cancel_reason, /has been closed/);
+
+      const [old] = await sql`select status from public.bookings where id = ${past.id}`;
+      assert.equal(old.status, 'booked',
+        'what has already happened is the record, and the record does not change');
     });
 
-    await t.test('and everybody waiting is emailed to say why', async () => {
+    /* A meeting that has already begun is left to finish rather than called
+       off underneath the people sitting in it. */
+    await t.test('and a meeting already under way is left to run', async () => {
+      const [room] = await sql`select id from public.rooms where slug = 'r2'`;
+      const [running] = await sql`
+        insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
+        values (${room.id}, ${people.other}, current_date, '00:01', '23:59', 'booked')
+        returning id`;
+      const [later] = await sql`
+        insert into public.bookings (room_id, booked_by, on_date, starts_at, ends_at, status)
+        values (${room.id}, ${people.other}, current_date + 5, '10:00', '11:00', 'booked')
+        returning id`;
+
+      await read('PATCH', '/rooms/r2', { active: false }, token.admin);
+
+      const [now] = await sql`select status from public.bookings where id = ${running.id}`;
+      assert.equal(now.status, 'booked', 'it started before the room was shut');
+      const [next] = await sql`select status from public.bookings where id = ${later.id}`;
+      assert.equal(next.status, 'cancelled', 'everything after it goes');
+
+      await read('PATCH', '/rooms/r2', { active: true }, token.admin);
+    });
+
+    await t.test('and everybody it touched is emailed to say why', async () => {
       const out = await sql`select kind, subject, body, booking_id, request_id
-                              from public.emails order by id desc limit 4`;
-      const gone = out.filter(e => e.kind === 'roomgone');
-      assert.equal(gone.length, 2,
+                              from public.emails order by id desc limit 6`;
+      const gone = out.filter(e => e.kind === 'roomgone' && /Room 4 is closed/.test(e.subject));
+      assert.equal(gone.length, 3,
         'THE WHOLE POINT: AN EMAIL ON REJECTION, BECAUSE THE ROOM WAS REMOVED');
       for (const e of gone) {
-        assert.match(e.subject, /Room 4 is closed/);
         assert.match(e.body, /has been closed/);
         assert.ok(!/free for anybody now/.test(e.body),
           'the released letter invites them to book it again, and there is nothing to book');
         assert.ok(!/book it again/.test(e.body));
       }
-      assert.ok(gone.some(e => e.booking_id), 'the one whose booking was waiting');
-      assert.ok(gone.some(e => e.request_id), 'and the one whose ask was waiting');
+      assert.ok(gone.some(e => e.request_id), 'the one whose ask was waiting');
+      assert.equal(gone.filter(e => e.booking_id).length, 2,
+        'the booking still waiting, and the one already confirmed');
+
+      /* The same closure reaches two different people, and they were not
+         told the same thing. One was waiting to hear; the other had the
+         room and is about to turn up at a locked door. */
+      assert.equal(gone.filter(e => /booked and confirmed/.test(e.body)).length, 1,
+        'THE ONE WHO HAD THE ROOM IS NOT TOLD NOBODY HAS SAID NO TO IT');
+      assert.equal(gone.filter(e => /Nobody has said no/.test(e.body)).length, 2,
+        'and the two who were still waiting are told nobody turned them down');
     });
 
     /* Ruth, 28 December 2026: "add an alternative potentially saying check

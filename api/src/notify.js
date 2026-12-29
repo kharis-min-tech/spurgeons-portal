@@ -125,11 +125,20 @@ function words(kind, row) {
      * and names the rooms that were actually free at their hour, which is
      * the question they were about to go and ask anyway. */
     case 'roomgone':
+      /* The same closure reaches two different people. One was waiting to
+         hear; the other had the room and is about to turn up at a locked
+         door. "Nobody has said no to what you asked for" is a comfort to
+         the first and a puzzle to the second, who was told yes. */
       return [`${row.room_name} is closed`,
         `${line}${what} cannot go ahead.\n\n` +
         `${row.room_name} has been closed, so there is no room left to hold ` +
-        `for you. Nobody has said no to what you asked for. The room itself ` +
-        `is shut, and nothing else of yours is affected.\n\n` +
+        `for you. ` +
+        (row.was_confirmed
+          ? `This was booked and confirmed, and it is the room being shut ` +
+            `that has ended it, nothing you did.`
+          : `Nobody has said no to what you asked for.`) +
+        ` The room itself is shut, and nothing else of yours is ` +
+        `affected.\n\n` +
         elsewhere(row)];
     case 'warning':
       return [`${row.room_name} frees itself shortly`,
@@ -167,12 +176,15 @@ export async function tell(sql, env, kind, bookingId) {
  * somewhere else to go. The alternative is looked up once, here, because
  * words() cannot reach the database and should not.
  */
-export async function tellRoomGone(sql, env, { bookingId, requestId }) {
+export async function tellRoomGone(sql, env, { bookingId, requestId, confirmed }) {
   try {
     const row = bookingId
       ? await detailsOf(sql, bookingId)
       : await askDetailsOf(sql, requestId);
     if (!row) return;
+    /* Told, not read: by the time this runs the booking says 'cancelled',
+       so the row cannot remember whether it had been said yes to. */
+    row.was_confirmed = confirmed === true;
     row.other_rooms = await roomsFreeAt(sql, row, row.room_id);
     const [subject, text] = words('roomgone', row);
     await sendAndRecord(sql, env, {
