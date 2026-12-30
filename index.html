@@ -130,10 +130,12 @@
         <rect x="3" y="16" width="5" height="5" rx="1.2"/><rect x="9.5" y="16" width="5" height="5" rx="1.2"/>
         <rect x="16" y="16" width="5" height="5" rx="1.2"/></svg>
     </button>
-    <div class="brand">
+    <!-- The dove and the name go home, which is where a logo in a corner
+         always goes. -->
+    <button class="brand" data-nav="hub" title="Go to your apps">
       <img src="kharis-logo.png" alt="">
       <div><b>Spurgeons Hub</b><small>Kharis Ministries</small></div>
-    </div>
+    </button>
     <div class="spacer"></div>
     <span class="pill flat" id="daychip"></span>
     <button class="iconbtn" id="btn-sound" aria-label="Sound when somebody checks in" aria-pressed="true" title="The sound is on">
@@ -141,7 +143,12 @@
         <path d="M11 5 6 9H3v6h3l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/>
         <path class="slash" d="M3 3l18 18"/></svg>
     </button>
-    <div class="who"><span class="nm" id="whoname"></span><span class="avatar" id="whoinit"></span></div>
+    <!-- The person's own corner is the way out. Ruth, 30 December, pointing
+         at her initials and then at the front door: "this should take you
+         to this." It is the only way out from the Hub's own screen, where
+         the menu — and the Sign out at the foot of it — is hidden.
+         It says nothing about being pressable: it looks pressable. -->
+    <button class="who" data-signout="1" title="Sign out"><span class="nm" id="whoname"></span><span class="avatar" id="whoinit"></span></button>
   </header>
   <!-- The apps, from the waffle. Ruth, 30 December, with the Microsoft 365
        launcher beside her: it opens where you are, "instead of taking me

@@ -250,6 +250,8 @@ const REFUSALS = {
     'A link has to last longer than no time at all.',
 
   // The Utility log.
+  utility_kinds_name_key:
+    'There is already a utility with that name.',
   utility_readings_one_a_day:
     'That meter already has a reading for that day. Change that one rather than adding a second.',
   utility_reading_photo_whole:

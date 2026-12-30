@@ -26,10 +26,30 @@ import { json, refuse } from './http.js';
 import { isAdmin, isoDay } from './shape.js';
 import { keep, forget, photoUrl, canStorePhotos } from './photos.js';
 
-/* The kinds of thing a church is billed for. The same list as the database's
-   utility_kind domain — if one moves, both move. */
-export const KINDS = ['electricity', 'gas', 'water', 'waste', 'oil',
-                      'internet', 'phone', 'other'];
+/* What the church is billed for.
+ *
+ * This was a fixed list of eight words in this file until Ruth said "let
+ * them create their own utility section by a + symbol". It lives in the
+ * database now, because a church is billed for things nobody writing this
+ * would think of — alarm monitoring, the lift — and a list somebody else
+ * owns is a list that is always missing one.
+ *
+ * So nothing here knows what the kinds are. It asks. */
+const kindsIn = sql => sql`
+  select slug, name from public.utility_kinds order by position, name`;
+
+const knownKind = async (sql, slug) => {
+  if (!slug) return false;
+  const [row] = await sql`select 1 as yes from public.utility_kinds where slug = ${slug}`;
+  return !!row;
+};
+
+/* 'Alarm monitoring' -> 'alarm-monitoring'. What the office types is what it
+   reads as; this is only how the row is pointed at. */
+export function slugOf(name) {
+  return String(name || '').toLowerCase().trim()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+}
 
 const office = (who, what) => isAdmin(who) ? null
   : refuse(`Only the church office can ${what}.`, 403);
@@ -167,8 +187,8 @@ export async function all(sql, request, who, env) {
   const no = office(who, 'see the utility log'); if (no) return no;
 
   const url = new URL(request.url);
-  const kind = words(url.searchParams.get('kind'), 20);
-  if (kind && !KINDS.includes(kind)) return refuse('There is no such utility.');
+  const kind = words(url.searchParams.get('kind'), 30);
+  if (kind && !(await knownKind(sql, kind))) return refuse('There is no such utility.');
 
   const suppliers = await sql`
     select * from public.utility_suppliers
@@ -236,7 +256,7 @@ export async function all(sql, request, who, env) {
 
   return json({
     ok: true,
-    kinds: KINDS,
+    kinds: (await kindsIn(sql)).map(k => ({ slug: k.slug, name: k.name })),
     canKeepPhotos: canStorePhotos(env),
     suppliers: suppliers.map(supplierFor),
     meters: withLast,
@@ -245,15 +265,78 @@ export async function all(sql, request, who, env) {
   });
 }
 
+/* --------------------------------------------------------------- a kind */
+
+/* Ruth, 30 December 2026: "let them create their own utility section by a +
+   symbol." Adding one is adding a row; it then behaves exactly like the
+   eight the Hub started with, including on every dropdown. */
+export async function addKind(sql, request, who, body) {
+  const no = office(who, 'add a utility'); if (no) return no;
+
+  const name = words(body.name, 40);
+  if (!name) return refuse('What is it called?');
+  const slug = slugOf(name);
+  if (!slug) return refuse('Give it a name with some letters in it.');
+
+  /* Already there, under that name or that slug: hand back the one that
+     exists rather than refusing. Somebody adding "Water" twice means they
+     could not see the first one, and a second row would not help them. */
+  const [already] = await sql`
+    select slug, name from public.utility_kinds
+     where slug = ${slug} or lower(name) = lower(${name})`;
+  if (already) return json({ ok: true, kind: already, already: true });
+
+  const [row] = await sql`
+    insert into public.utility_kinds (slug, name, position, added_by)
+    values (${slug}, ${name}, 500, ${who.id})
+    returning slug, name`;
+  return json({ ok: true, kind: row }, 201);
+}
+
+/* Taking one back off the list.
+ *
+ * Ruth, 30 December 2026: "give user the chance to remove this." A list the
+ * office fills in itself is one it will put something wrong into.
+ *
+ * A kind anything is attached to does not go. The database would refuse
+ * anyway — nothing pointing at this table cascades — but a refusal that
+ * says "3 bills are for electricity" is worth more than one that says a
+ * constraint was violated. */
+export async function removeKind(sql, request, who, slug) {
+  const no = office(who, 'take a utility off the list'); if (no) return no;
+
+  const [kind] = await sql`select slug, name from public.utility_kinds where slug = ${slug}`;
+  if (!kind) return refuse('There is no such utility.', 404);
+
+  const [{ suppliers, meters, bills }] = await sql`
+    select (select count(*) from public.utility_suppliers where utility = ${slug})::int as suppliers,
+           (select count(*) from public.utility_meters    where utility = ${slug})::int as meters,
+           (select count(*) from public.utility_bills     where utility = ${slug})::int as bills`;
+
+  const used = [
+    suppliers && suppliers + (suppliers === 1 ? ' supplier' : ' suppliers'),
+    meters && meters + (meters === 1 ? ' meter' : ' meters'),
+    bills && bills + (bills === 1 ? ' bill' : ' bills'),
+  ].filter(Boolean);
+  if (used.length) {
+    return refuse(kind.name + ' cannot go: ' + used.join(', ') +
+      (used.length === 1 ? ' is' : ' are') + ' down as ' + kind.name.toLowerCase() + '. ' +
+      'Change those first, and then it will.');
+  }
+
+  await sql`delete from public.utility_kinds where slug = ${slug}`;
+  return json({ ok: true, gone: kind.slug });
+}
+
 /* ------------------------------------------------------------- suppliers */
 
 export async function addSupplier(sql, request, who, body) {
   const no = office(who, 'add a supplier'); if (no) return no;
 
   const name = words(body.name, 120);
-  const utility = words(body.utility, 20);
+  const utility = words(body.utility, 30);
   if (!name) return refuse('What is the supplier called?');
-  if (!KINDS.includes(utility)) return refuse('Which utility do they supply?');
+  if (!(await knownKind(sql, utility))) return refuse('Which utility do they supply?');
 
   const [row] = await sql`
     insert into public.utility_suppliers (name, utility, account_number, phone, email, note)
@@ -269,8 +352,8 @@ export async function editSupplier(sql, request, who, id, body) {
   const [was] = await sql`select * from public.utility_suppliers where id = ${id}`;
   if (!was) return refuse('There is no such supplier.', 404);
 
-  const utility = body.utility === undefined ? was.utility : words(body.utility, 20);
-  if (!KINDS.includes(utility)) return refuse('There is no such utility.');
+  const utility = body.utility === undefined ? was.utility : words(body.utility, 30);
+  if (!(await knownKind(sql, utility))) return refuse('There is no such utility.');
   const name = body.name === undefined ? was.name : words(body.name, 120);
   if (!name) return refuse('What is the supplier called?');
   const status = body.status === undefined ? was.status : words(body.status, 20);
@@ -319,9 +402,9 @@ export async function addMeter(sql, request, who, body) {
   const no = office(who, 'add a meter'); if (no) return no;
 
   const name = words(body.name, 120);
-  const utility = words(body.utility, 20);
+  const utility = words(body.utility, 30);
   if (!name) return refuse('What is the meter called?');
-  if (!KINDS.includes(utility)) return refuse('What does the meter count?');
+  if (!(await knownKind(sql, utility))) return refuse('What does the meter count?');
 
   const supplier = await supplierCheck(sql, body.supplier ?? null, utility);
   if (supplier.bad) return refuse(supplier.bad);
@@ -340,8 +423,8 @@ export async function editMeter(sql, request, who, id, body) {
   const was = await readMeter(sql, id);
   if (!was) return refuse('There is no such meter.', 404);
 
-  const utility = body.utility === undefined ? was.utility : words(body.utility, 20);
-  if (!KINDS.includes(utility)) return refuse('There is no such utility.');
+  const utility = body.utility === undefined ? was.utility : words(body.utility, 30);
+  if (!(await knownKind(sql, utility))) return refuse('There is no such utility.');
   const name = body.name === undefined ? was.name : words(body.name, 120);
   if (!name) return refuse('What is the meter called?');
   const status = body.status === undefined ? was.status : words(body.status, 20);
@@ -517,8 +600,8 @@ async function meterCheck(sql, meterId, utility) {
 export async function addBill(sql, request, who, body, env) {
   const no = office(who, 'add a bill'); if (no) return no;
 
-  const utility = words(body.utility, 20);
-  if (!KINDS.includes(utility)) return refuse('What is the bill for?');
+  const utility = words(body.utility, 30);
+  if (!(await knownKind(sql, utility))) return refuse('What is the bill for?');
 
   const supplier = await supplierCheck(sql, body.supplier ?? null, utility);
   if (supplier.bad) return refuse(supplier.bad);
@@ -577,8 +660,8 @@ export async function editBill(sql, request, who, id, body, env) {
     return json({ ok: true, bill: await readBill(sql, id, env) });
   }
 
-  const utility = body.utility === undefined ? was.utility : words(body.utility, 20);
-  if (!KINDS.includes(utility)) return refuse('There is no such utility.');
+  const utility = body.utility === undefined ? was.utility : words(body.utility, 30);
+  if (!(await knownKind(sql, utility))) return refuse('There is no such utility.');
 
   const supplier = await supplierCheck(sql,
     body.supplier === undefined ? was.supplier_id : body.supplier, utility);

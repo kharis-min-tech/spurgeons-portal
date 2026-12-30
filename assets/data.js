@@ -64,7 +64,8 @@ const S = {
   utilAdd: '',             // which 'add' form is open: meter, supplier, bill, or a reading
   utilEdit: null,          // the supplier or meter being changed
   utilPhoto: null,         // the picture waiting to go with what is being added
-  utilBillShow: 'all'      // all bills, or only the ones nobody has paid
+  utilBillShow: 'all',     // all bills, or only the ones nobody has paid
+  utilKindFor: ''          // which utility box the + was pressed beside
 };
 const PAGE = 40;
 /* Times here are minutes since midnight. */
@@ -1583,20 +1584,27 @@ async function refreshEmails(limit){
    is just what the API last said, and asking as anybody else gets nothing
    back to hold.                                                             */
 
+/* The kinds are the church's own list, not this file's. Ruth, 30 December:
+   "let them create their own utility section by a + symbol", and then "this
+   should be empty, for them to put it themselves." So there is nothing here
+   to start with, and nothing here to go stale either. */
 let UTIL = {
-  kinds: ['electricity','gas','water','waste','oil','internet','phone','other'],
+  kinds: [],
   suppliers: [], meters: [], readings: [], bills: [],
   canKeepPhotos: true,
   loaded: false,
 };
 
-const UTIL_WORDS = {
-  electricity:'Electricity', gas:'Gas', water:'Water', waste:'Waste',
-  oil:'Heating oil', internet:'Internet', phone:'Phone', other:'Something else'
-};
-const utilWord = k => UTIL_WORDS[k] || k;
+/* A utility written out. One the office added reads as it typed it; one
+   nothing knows about reads as whatever it is called, which is better than
+   an empty space. */
+function utilWord(slug){
+  const found = UTIL.kinds.find(k => k.slug === slug);
+  return found ? found.name : String(slug || '');
+}
 
-/* The usual unit for each, offered when a meter is added. The office can
+/* The usual unit for each of the eight the Hub started with, offered when a
+   meter is added. One the office added has none to offer, and types its own. The office can
    type anything over it — a gas meter in hundreds of cubic feet is a real
    thing and not one to argue with. */
 const UTIL_UNITS = {
@@ -1693,14 +1701,22 @@ async function refreshUtilities(){
       readings: out.readings || [],
       bills: out.bills || [],
       canKeepPhotos: out.canKeepPhotos !== false,
-      loaded: true,
+      loaded: true, problem: '', setup: false,
     };
     return true;
   } catch (e) {
     S.problem = e.message;
     /* Not emptied. A screen that loses everything the moment the network
-       hiccups is worse than one showing a number a minute old. */
+       hiccups is worse than one showing a number a minute old.
+     *
+     * What is kept is WHY. Ruth, 30 December, sat looking at "Getting the
+     * log..." with nothing behind it: a screen that cannot say what went
+     * wrong is indistinguishable from one that has hung. `setup` is the
+     * API saying the database step has not been run, which is a job
+     * somebody has to go and do, not a fault to wait out. */
     UTIL.loaded = true;
+    UTIL.problem = e.message || 'The log could not be read.';
+    UTIL.setup = !!(e.body && e.body.setup);
     return false;
   }
 }

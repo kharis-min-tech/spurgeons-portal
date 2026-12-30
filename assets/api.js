@@ -226,6 +226,8 @@ const API = (function () {
        The office only, every one of them. The API says so; this is only how
        the screen asks. */
     utilities: kind => call('GET', '/utilities' + (kind ? '?kind=' + encodeURIComponent(kind) : '')),
+    addKind: name => call('POST', '/utilities/kinds', { name }),
+    removeKind: slug => call('DELETE', '/utilities/kinds/' + encodeURIComponent(slug)),
     addSupplier: s => call('POST', '/utilities/suppliers', s),
     editSupplier: (id, s) => call('PATCH', '/utilities/suppliers/' + id, s),
     addMeter: m => call('POST', '/utilities/meters', m),

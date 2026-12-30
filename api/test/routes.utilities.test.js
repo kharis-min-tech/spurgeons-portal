@@ -44,6 +44,31 @@ test('the utility log', { skip: skipWithoutPostgres }, async t => {
   let supplier, meter, firstReading, bill;
 
   try {
+    /* The list of utilities starts empty — the church says what it is
+       billed for. So the first thing anybody does is add the ones they
+       have, and everything below works against those. */
+    await t.test('the log starts with no utilities at all', async () => {
+      const { body } = await read('GET', '/utilities', null, token.admin);
+      assert.deepEqual(body.kinds, [],
+        'a list that arrives already full is one somebody has to tidy first');
+    });
+
+    await t.test('so the office says what the church is billed for', async () => {
+      for (const name of ['Gas', 'Water', 'Electricity']) {
+        const { status } = await read('POST', '/utilities/kinds', { name }, token.admin);
+        assert.equal(status, 201, name);
+      }
+      const { body } = await read('GET', '/utilities', null, token.admin);
+      assert.deepEqual(body.kinds.map(k => k.slug).sort(), ['electricity', 'gas', 'water']);
+    });
+
+    await t.test('and nothing can be written against one it has not named', async () => {
+      const { status, body } = await read('POST', '/utilities/suppliers',
+        { name: 'Somebody', utility: 'heating-oil' }, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /Which utility/);
+    });
+
     await t.test('nobody outside the office can reach any of it', async () => {
       const shut = [
         ['GET', '/utilities', null],
@@ -215,11 +240,85 @@ test('the utility log', { skip: skipWithoutPostgres }, async t => {
       assert.equal(status, 200);
     });
 
+    await t.test('the office can add a utility of its own', async () => {
+      const { status, body } = await read('POST', '/utilities/kinds',
+        { name: 'Alarm monitoring' }, token.admin);
+      assert.equal(status, 201);
+      assert.equal(body.kind.slug, 'alarm-monitoring');
+      assert.equal(body.kind.name, 'Alarm monitoring');
+
+      const { body: all } = await read('GET', '/utilities', null, token.admin);
+      assert.ok(all.kinds.some(k => k.slug === 'alarm-monitoring'),
+        'and it is on every dropdown from then on');
+    });
+
+    await t.test('and then use it like any other', async () => {
+      const { status, body } = await read('POST', '/utilities/suppliers',
+        { name: 'Banham', utility: 'alarm-monitoring' }, token.admin);
+      assert.equal(status, 201);
+      assert.equal(body.supplier.utility, 'alarm-monitoring');
+    });
+
+    await t.test('adding it twice hands back the one that is there', async () => {
+      const { status, body } = await read('POST', '/utilities/kinds',
+        { name: 'alarm MONITORING' }, token.admin);
+      assert.equal(status, 200);
+      assert.equal(body.already, true);
+      assert.equal(body.kind.slug, 'alarm-monitoring',
+        'a second row would not help somebody who could not see the first');
+    });
+
+    await t.test('one added by mistake can be taken off again', async () => {
+      await read('POST', '/utilities/kinds', { name: 'Typpo' }, token.admin);
+      const { status, body } = await read('DELETE', '/utilities/kinds/typpo', null, token.admin);
+      assert.equal(status, 200);
+      assert.equal(body.gone, 'typpo');
+
+      const { body: all } = await read('GET', '/utilities', null, token.admin);
+      assert.ok(!all.kinds.some(k => k.slug === 'typpo'));
+    });
+
+    await t.test('but one the church is using does not go, and is told why', async () => {
+      const { status, body } = await read('DELETE', '/utilities/kinds/gas', null, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /cannot go/);
+      assert.match(body.message, /supplier|meter|bill/,
+        'it names what is in the way, not a constraint');
+
+      const { body: all } = await read('GET', '/utilities', null, token.admin);
+      assert.ok(all.kinds.some(k => k.slug === 'gas'), 'and it is still there');
+    });
+
+    await t.test('and nobody outside the office can take one off', async () => {
+      for (const whom of ['leader', 'member']) {
+        const { status } = await read('DELETE', '/utilities/kinds/water', null, token[whom]);
+        assert.equal(status, 403);
+      }
+    });
+
+    await t.test('a utility with no letters in it is not a utility', async () => {
+      const { status } = await read('POST', '/utilities/kinds', { name: '!!!' }, token.admin);
+      assert.equal(status, 400);
+    });
+
+    await t.test('and nobody outside the office can add one', async () => {
+      for (const whom of ['leader', 'member']) {
+        const { status } = await read('POST', '/utilities/kinds',
+          { name: 'Sneaking in' }, token[whom]);
+        assert.equal(status, 403);
+      }
+    });
+
     await t.test('one utility at a time, for the screen that asks', async () => {
       const { body } = await read('GET', '/utilities?kind=water', null, token.admin);
       assert.equal(body.meters.length, 0, 'the church has no water meter written down yet');
       assert.equal(body.suppliers.length, 1, 'but it knows who the water company is');
       assert.equal(body.suppliers[0].name, 'Thames Water');
+    });
+
+    await t.test('a utility nobody has named is not one', async () => {
+      const { status } = await read('GET', '/utilities?kind=unicorns', null, token.admin);
+      assert.equal(status, 400);
     });
 
     await t.test('a utility the church does not have is not an address', async () => {

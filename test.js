@@ -2325,10 +2325,15 @@ ok('nothing fades from one colour to another',
    twice, for a desk and for a phone, and the buttons on it are pills both
    times. Everything behind the front door stays square. The check now says
    where the exception is rather than being quietly weakened. */
+/* An app icon is a plate, the way every launcher draws one — Ruth, 30
+   December, with the Proton grid: "copy the design not the colour." The
+   plate is rounded, and so is the dove's halo, and nothing else behind the
+   front door is. */
+const PLATES = /\.appicon|\.splashicon|\.arrive-app/;
 const ROUNDED = CSS_RULES
   .filter(r => /border-radius:/.test(r))
   .map(r => ({ sel: selOf(r), rad: (r.match(/border-radius:[^;}]+/) || [''])[0].trim() }))
-  .filter(r => !/:(50%|0)$/.test(r.rad));
+  .filter(r => !/:(50%|0)$/.test(r.rad) && !PLATES.test(r.sel));
 ok('and nothing has a rounded corner, only dots and the spinner are round',
    ROUNDED.length === 0 &&
    !/ rx="/.test(fs.readFileSync(path.join(dir, 'data.js'), 'utf8')),
@@ -4329,8 +4334,17 @@ ok('every app is drawn as a picture of itself, not a line glyph on a square',
    'including the three that are only ever seen going round the dove');
 ok('each one is built from shapes lying over each other, which is where the depth is',
    run("APPS.every(a => (APP_ART[a.tone].match(/<(path|rect|circle|ellipse)/g) || []).length >= 3)") === true);
-ok('and they are much smaller than they were',
-   /\.appicon\{width:40px; height:40px/.test(CSS));
+/* Ruth, 30 December, with the Proton launcher: "design should be a bit
+   like this copy the design not the colour." A white plate, lifted a
+   little off the page, with the app's own mark centred in it. */
+ok('every app sits on the same white plate, lifted off the page',
+   /\.appicon\{width:56px; height:56px; padding:10px[^}]*background:var\(--paper\)[^}]*border-radius:14px/.test(CSS) &&
+   /\.appicon\{[^}]*box-shadow:0 1px 2px/.test(CSS));
+ok('and the same plate wherever an app is seen',
+   /\.launchapp \.appicon\{width:46px[^}]*border-radius:11px\}/.test(CSS) &&
+   /\.splashicon\{[^}]*background:var\(--paper\)[^}]*border-radius:21px/.test(CSS) &&
+   /\.arrive-app\{[^}]*background:var\(--paper\)[^}]*border-radius:14px/.test(CSS),
+   'the grid, the panel under the waffle, the moment one opens, and the dove');
 
 /* Ruth, 30 December: "make it more glassy, glossy, realistic... long
    exposure, filmic, gradient, dreamy." Glass is three things, and an icon
@@ -4459,10 +4473,10 @@ ok('the ring goes round the dove: outside its wings, and still hugging it',
             radius < half * 1.5 &&                // and not off on its own
             radius + +app[1] / 2 <= +stage[1] / 2; // and it fits on the stage
    })() && /\.arrive-orbit\{[^}]*z-index:3/.test(ARR));
-ok('and each carries its own light, or the violet one is lost in the violet',
-   /\.arrive-app\{[^}]*radial-gradient/.test(ARR) && /\.arrive-app\.landing\{background:none\}/.test(ARR) &&
-   /flyer\.classList\.add\('landing'\)/.test(APP_SRC),
-   'and it goes as it sets off, because the Hub is not violet');
+ok('and each is on its plate, so it reads against the violet and lands as itself',
+   /\.arrive-app\{[^}]*background:var\(--paper\)/.test(ARR) &&
+   /\.arrive-app\{[^}]*box-shadow:0 2px 6px/.test(ARR),
+   'the app that flies to a tile is already the right shape when it gets there');
 
 /* Ruth, 30 December: "put like multiple apps around the circle and then
    highlight the booking system and utility log and thats it back to the hub
@@ -4474,6 +4488,35 @@ ok('every app the platform has goes round the dove, built and coming alike',
    run('appsInOrbit().length') === 5 &&
    /--turn:' \+ Math\.round\(i \* 360 \/ apps\.length\)/.test(APP_SRC),
    'spaced evenly round the ring, however many there are');
+/* Ruth, 30 December: "is it possible the apps can try and move around the
+   dove and outline it instead of moving in a circle." It is \u2014 an element
+   can be sent along any path. The dove is a photograph rather than a
+   drawing, so the outline is traced by hand on the 320 square the stage
+   is: up the left wing, the dip at the neck, out to the right wingtip,
+   down the side and round the tail. */
+ok('they go round the dove\u2019s own shape, not round a circle',
+   /\.arrive-orbit\.onpath \.arrive-app\{[\s\S]*?offset-path:path\("M 62 104/.test(ARR) &&
+   /canFollowAPath\(\)/.test(APP_SRC) &&
+   /classList\.add\('onpath'\)/.test(APP_SRC));
+ok('and a browser that cannot do it gets the ring, with everything else the same',
+   /CSS\.supports\('offset-path'/.test(APP_SRC) &&
+   /\} else \{\s*\$\('arrive-orbit'\)\.classList\.remove\('onpath'\);/.test(APP_SRC));
+ok('each app stays the right way up going round it',
+   /\.arrive-orbit\.onpath \.arrive-app\{[\s\S]*?offset-rotate:0deg/.test(ARR),
+   'left to itself it would bank into the corners, and an app on its side is unreadable');
+ok('they are spaced along it by starting the same lap at different points',
+   /delay: -\(i \* LAP_MS \/ apps\.length\)/.test(APP_SRC),
+   'so none of them has to jump to get where it belongs');
+ok('and the speed is wound up rather than the path being swapped',
+   /function arriveWindUp/.test(APP_SRC) && /playbackRate = rate/.test(APP_SRC) &&
+   /from = 1, to = 4\.9/.test(APP_SRC),
+   'there is no seam where one animation hands over to another');
+ok('one taken off the path is taken off it properly',
+   /flyer\.style\.offsetPath = 'none';/.test(APP_SRC) &&
+   APP_SRC.indexOf("flyer.style.offsetPath = 'none';") <
+     APP_SRC.indexOf("flyer.style.position = 'fixed';"),
+   'or the path would go on putting it back');
+
 ok('the ones that are coming are plainly fainter, so the ready ones stand out',
    /\.arrive-app\.coming\{opacity:\.55\}/.test(ARR) &&
    /\(a\.soon \? ' coming' : ''\)/.test(APP_SRC));
@@ -4494,8 +4537,8 @@ ok('the rest go with the dove rather than landing anywhere',
    carries straight on while the apps are taken off it. */
 ok('they are turning from the first frame, and never stop',
    /animation:arriveTurn \.95s linear/.test(ARR) &&
-   /@keyframes arriveTurn\{0%\{transform:rotate\(0\)\} 30%\{transform:rotate\(150deg\)\}/.test(ARR) &&
-   /arriveSpin \.6s linear 1\.4s infinite/.test(ARR) &&
+   /@keyframes arriveTurn\{0%\{transform:rotate\(0\)\} 30%\{transform:rotate\(190deg\)\}/.test(ARR) &&
+   /arriveSpin \.42s linear 1\.4s infinite/.test(ARR) &&
    /@keyframes arriveSpin\{from\{transform:rotate\(1080deg\)\} to\{transform:rotate\(1440deg\)\}\}/.test(ARR),
    'the second one picks the first one up where it left off, at its speed');
 /* Ruth, 30 December: "only 5 seconds or 3 seconds thats it nothing more." */
@@ -4593,7 +4636,7 @@ as('Samuel Boateng', 'admin', 9);
    way the API hands it over, so the screens are checked against the shape
    they will really be given. */
 run(`UTIL = {
-  kinds:['electricity','gas','water','waste','oil','internet','phone','other'],
+  kinds:[{slug:'gas',name:'Gas'},{slug:'alarm-monitoring',name:'Alarm monitoring'}],
   canKeepPhotos:true, loaded:true,
   suppliers:[{ id:1, name:'British Gas', utility:'gas', account:'8842 1190',
                phone:'0333 202 9802', email:'', note:'', status:'current' }],
@@ -4669,6 +4712,111 @@ ok('and taking one out asks why before it goes',
 ok('the reading button on the overview goes to the meter rather than nowhere',
    /if \(S\.page !== 'meters'\) go\('meters'\); else render\(\);/.test(APP_SRC));
 
+/* Ruth, 30 December: "let them create their own utility section by a +
+   symbol." A church is billed for things nobody writing this would think
+   of, so the list is the church's own and not this file's. */
+/* Ruth, 30 December, sat looking at "Getting the log..." with nothing
+   behind it. The tables had not been made yet, so the API was refusing and
+   saying exactly why, and the screen was throwing that away and showing a
+   word that means "wait". A screen that cannot say what went wrong is
+   indistinguishable from one that has hung. */
+ok('a log that cannot be read says so, rather than saying "getting"',
+   (function(){
+     run("UTIL.problem = 'The portal is not finished being set up.'; UTIL.setup = true; true");
+     const said = run('viewUtility()');
+     run("UTIL.problem = ''; UTIL.setup = false; true");
+     return /has not been set up yet/.test(said) && /0030/.test(said) &&
+            !/Getting the log/.test(said);
+   })(), 'and it names the step somebody has to go and run');
+ok('and every screen of the log does it, not just the first',
+   (function(){
+     run("UTIL.problem = 'nothing is answering'; true");
+     const all = [run('viewUtility()'), run("S.page='meters'; viewMeters()"),
+                  run("S.page='bills'; viewBills()"), run("S.page='suppliers'; viewSuppliers()")];
+     run("UTIL.problem = ''; S.page='utility'; true");
+     return all.every(h => /could not be read/.test(h) && /data-utilagain/.test(h));
+   })(), 'with the way out of it on each');
+
+ok('the utilities are whatever the church says they are',
+   /select slug, name from public\.utility_kinds/.test(
+     fs.readFileSync(path.join(dir, '..', 'api', 'src', 'routes_utilities.js'), 'utf8')) &&
+   !/const KINDS = \[/.test(
+     fs.readFileSync(path.join(dir, '..', 'api', 'src', 'routes_utilities.js'), 'utf8')),
+   'the API asks the database rather than knowing a list');
+ok('one the office added reads the way it typed it',
+   run("utilWord('alarm-monitoring')") === 'Alarm monitoring' &&
+   run("utilWord('gas')") === 'Gas');
+/* Ruth, 30 December, at the eight it came with: "this should be empty, for
+   them to put it themselves." A church knows what it is billed for and
+   nobody else does; a list that arrives full is one somebody has to tidy
+   before they can use it. */
+ok('and the list starts empty, with nothing in the portal pretending otherwise',
+   /let UTIL = \{\s*\n\s*kinds: \[\],/.test(DATA_SRC) &&
+   !/insert into public\.utility_kinds/.test(
+     fs.readFileSync(path.join(dir, '..', 'supabase', 'migrations',
+       '0030_what_the_building_costs.sql'), 'utf8')));
+ok('a utility box with nothing to offer says so, and points at the +',
+   (function(){
+     const held = run('JSON.stringify(UTIL.kinds)');
+     run('UTIL.kinds = []; true');
+     const box = run("kindFieldHTML('What they supply','u-s-kind','')");
+     run('UTIL.kinds = ' + held + '; true');
+     return /Nothing yet\. Add one with \+/.test(box) && /disabled/.test(box) &&
+            /data-utilnewkind="u-s-kind"/.test(box);
+   })(), 'rather than being an empty hole');
+ok('and no form assumes a utility that may not be there',
+   !/'electricity'/.test(VIEWS_SRC),
+   'the first one the church named, or none');
+ok('and one nothing knows about reads as itself, not as a blank',
+   run("utilWord('whatever-this-is')") === 'whatever-this-is');
+ok('it is on every list a utility is picked from',
+   run("kindOptionsHTML('gas')").indexOf('alarm-monitoring') > 0 &&
+   run("kindFieldHTML('What they supply','u-s-kind','gas')").indexOf('Alarm monitoring') > 0);
+ok('with a + beside every one of them',
+   ['u-m-kind', 'u-b-kind', 'u-s-kind'].every(id =>
+     run("kindFieldHTML('x','" + id + "','gas')").indexOf('data-utilnewkind="' + id + '"') > 0));
+ok('and pressing it opens a box, so a half-filled form is not lost',
+   /function askNewKind/.test(APP_SRC) && /openModal\(kindsBoxHTML\(\)\)/.test(APP_SRC) &&
+   /keepingWhatIsTyped\(render\);[\s\S]{0,260}?box\.value = out\.kind\.slug/.test(APP_SRC),
+   'it is redrawn, the new one is picked, and everything typed is put back');
+
+/* Ruth, 30 December, at a utility she had just added: "give user the chance
+   to remove this." A list the office fills in itself is one it will put
+   something wrong into. */
+ok('what is already on the list is in the same box, each with a way off',
+   (function(){
+     const box = run('kindsBoxHTML()');
+     /* alarm-monitoring is on the list and nothing in the sample log uses
+        it, so it is the one that can go. */
+     return /Utilities/.test(box) && /data-utildropkind="alarm-monitoring"/.test(box) &&
+            /data-utilsavekind/.test(box);
+   })(), 'adding at the top, because that is what pressing + came to do');
+ok('and one the church is using has no Remove on it, but says what is in the way',
+   (function(){
+     /* gas has British Gas against it in the sample log. */
+     const box = run('kindsBoxHTML()');
+     return !/data-utildropkind="gas"/.test(box) && /1 supplier/.test(box);
+   })(), 'a button that is always refused is worse than no button');
+ok('the API refuses it as well, because a screen keeps nothing safe',
+   (function(){
+     const src = fs.readFileSync(path.join(dir, '..', 'api', 'src', 'routes_utilities.js'), 'utf8');
+     return /export async function removeKind/.test(src) &&
+            /cannot go: /.test(src) && /office\(who, 'take a utility off the list'\)/.test(src);
+   })());
+
+/* Ruth, 30 December, pointing at four paragraphs in turn: "remove this."
+   The office knows what a supplier is. */
+ok('the log explains itself less, and shows itself more',
+   (function(){
+     const words = [
+       'Start with who sends the bills',
+       'What the building costs to run',
+       'Add the ones in the building',
+       'A bill has to come from somebody',
+     ];
+     return words.every(w => VIEWS_SRC.indexOf(w) < 0);
+   })());
+
 ok('a supplier screen carries the number to quote on the phone',
    /8842 1190/.test(run("S.page='suppliers'; viewSuppliers()")));
 
@@ -4678,6 +4826,39 @@ ok('every screen of the log is in the menu of the log',
    "instead of taking me back to the other page". So the squares open a
    panel over whatever you were doing, and the Hub's own screen is a line at
    the foot of it rather than somewhere you are sent. */
+/* Ruth, 30 December: "this shouldnt be here when we are on this section,
+   only when we enter the apps." You are looking at the apps; a button that
+   opens the apps is noise. */
+ok('the squares in the corner are not there when you are already on the grid',
+   /\.athub \.navwrap,\.athub \.burger,\.athub \.waffle\{display:none\}/.test(CSS));
+
+/* Ruth, 30 December: "make sure users can tell this is clickable without
+   saying anything." Both corners of the top bar do something, and neither
+   says so in words: they say it with the pointer, a lift under them, and a
+   ring on tab. */
+ok('the dove in the corner goes home',
+   /<button class="brand" data-nav="hub"/.test(INDEX_HTML));
+/* And the person's own corner is the way out. Ruth, pointing at her
+   initials and then at the front door: "this should take you to this."
+   It is the only way out from the Hub's own screen, where the menu — and
+   the Sign out at the foot of it — is hidden. */
+ok('and the person\u2019s own corner signs them out',
+   /<button class="who" data-signout="1"/.test(INDEX_HTML) &&
+   /if \(d\.signout\)\{ signOutNow\(\); return; \}/.test(APP_SRC));
+ok('and there is one place that does the signing out, not two',
+   (APP_SRC.match(/API\.signOut\(\)/g) || []).length === 1 &&
+   /case 'btn-signout':\s*\n\s*signOutNow\(\);/.test(APP_SRC),
+   'the menu button and the corner both call it');
+ok('and you can tell without being told',
+   /\.who\{[^}]*cursor:pointer/.test(CSS) && /\.who:hover\{/.test(CSS) &&
+   /\.who:focus-visible\{/.test(CSS) &&
+   /\.brand\{[^}]*cursor:pointer/.test(CSS) && /\.brand:hover\{/.test(CSS) &&
+   /\.brand:focus-visible\{/.test(CSS));
+ok('and nothing on either of them is a word about being pressable',
+   !/Home<|Go home|Click/.test(INDEX_HTML.slice(INDEX_HTML.indexOf('class="topbar"'),
+                                                INDEX_HTML.indexOf('</header>'))),
+   'the title is for somebody hovering or listening, not writing on the screen');
+
 ok('the waffle opens the apps where you are, and takes you nowhere',
    /data-allapps="1"/.test(INDEX_HTML) &&
    /d\.allapps\)\{ showLauncher\(\); return; \}/.test(APP_SRC) &&

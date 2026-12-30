@@ -318,7 +318,12 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .note.good strong{color:var(--free-ink)}
 
 /* ---------- the logo and wordmark, in the top bar ---------- */
-.brand{display:flex; align-items:center; gap:11px; min-width:0}
+.brand{display:flex; align-items:center; gap:11px; min-width:0;
+  background:none; border:0; padding:4px 6px; margin-left:-6px; font:inherit;
+  color:inherit; text-align:left; cursor:pointer;
+  transition:background var(--quick) ease}
+.brand:hover{background:var(--surface-2)}
+.brand:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
 .brand img{width:34px;height:34px;object-fit:contain;flex:none;filter:invert(1)}
 .brand b{font-family:var(--display); font-size:var(--t-lead); font-weight:600; letter-spacing:-.01em;
   white-space:nowrap}
@@ -498,8 +503,16 @@ td{padding:var(--cellpad); border-top:1px solid var(--line-soft); vertical-align
 .topbar{position:sticky; top:env(safe-area-inset-top,0px); z-index:30; display:flex; align-items:center; gap:11px;
   flex-wrap:wrap; padding:8px 16px; border-bottom:1px solid var(--line-soft);
   background:#ffffffeb; backdrop-filter:blur(14px)}
+/* Both of these go home, and both have to look like they do without a word
+   of explanation on them: the pointer, a lift of the background under them,
+   and a ring when they are reached by keyboard. Ruth, 30 December: "make
+   sure users can tell this is clickable without saying anything." */
 .who{display:flex; align-items:center; gap:9px; background:var(--surface); border:1px solid var(--line);
-  padding:5px 6px 5px 12px}
+  padding:5px 6px 5px 12px; font:inherit; color:inherit; cursor:pointer;
+  transition:background var(--quick) ease, border-color var(--quick) ease}
+.who:hover{background:var(--surface-2); border-color:rgb(var(--brand-rgb) / .34)}
+.who:hover .avatar{box-shadow:inset 0 0 0 1px var(--brand)}
+.who:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
 .who .nm{font-size:var(--t-small); font-weight:600}
 
 .avatar{width:26px;height:26px;display:grid;place-items:center;
@@ -1519,14 +1532,16 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 .waffle:hover{opacity:1; color:var(--accent-ink)}
 .waffle:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
 
-/* The front screen has no menu: the grid takes the width. */
-.athub .navwrap,.athub .burger{display:none}
+/* The front screen has no menu: the grid takes the width. The squares in
+   the corner go too — Ruth, 30 December: "this shouldnt be here when we are
+   on this section, only when we enter the apps." You are looking at the
+   apps; a button that opens the apps is noise. */
+.athub .navwrap,.athub .burger,.athub .waffle{display:none}
 .athub .shell{grid-template-columns:minmax(0,1fr)}
 
 .hub{display:flex; flex-direction:column; gap:24px; padding:14px 0 10px}
 .hubhead h1{font-family:var(--display); font-size:var(--t-page); font-weight:600;
   letter-spacing:-.02em; margin:0}
-.hubhead .sub{margin:4px 0 0; color:var(--muted)}
 
 .apps{display:grid; gap:8px 4px; grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
 .app{display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;
@@ -1539,20 +1554,35 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
   background:var(--gone); color:#fff; font-size:var(--t-note); font-weight:600;
   min-width:21px; padding:0 6px; line-height:21px; text-align:center}
 
-/* The icon is the drawing itself, not a line on a coloured square: the
-   depth, the colour and the shine are in the SVG. See APP_ART in views.js. */
-/* No shadow under it. The real ones have none, and a soft shadow is what
-   makes a drawing look stuck on rather than printed. */
-.appicon{width:40px; height:40px; display:block; flex:none}
+/* The plate each app sits on.
+ *
+ * Ruth, 30 December 2026, with the Proton launcher beside her: "design
+ * should be a bit like this copy the design not the colour." So: a white
+ * rounded plate, lifted a little off the page, with the app's own mark
+ * centred in it — and our colours in the mark, not theirs.
+ *
+ * The same plate everywhere an app appears: the grid, the panel under the
+ * waffle, the moment one opens, and going round the dove on the way in. An
+ * app should be the same object wherever it is seen, which is also why the
+ * one that flies to a tile on the way in is already the right shape when it
+ * lands on it.
+ *
+ * This and the arrival are the only rounded corners behind the front door,
+ * and test.js names both. */
+.appicon{width:56px; height:56px; padding:10px; box-sizing:border-box; flex:none;
+  background:var(--paper); border-radius:14px;
+  box-shadow:0 1px 2px rgb(var(--shade-rgb) / .09), 0 6px 16px rgb(var(--shade-rgb) / .13);
+  transition:transform var(--quick) ease, box-shadow var(--quick) ease}
 .appicon svg{width:100%; height:100%; display:block}
-.app:hover .appicon{transform:translateY(-1px)}
+.app:hover .appicon{transform:translateY(-2px);
+  box-shadow:0 2px 4px rgb(var(--shade-rgb) / .1), 0 12px 26px rgb(var(--shade-rgb) / .17)}
 
 /* An app that is not built yet. It is told, not hidden: the office keeps
    asking what else is coming, and the answer belongs on the screen. Its
    colour is taken away rather than its picture, so it is plainly the same
    app, later. */
 .app.soon{cursor:default}
-.app.soon .appicon{filter:grayscale(1); opacity:.42}
+.app.soon .appicon{filter:grayscale(1); opacity:.5; box-shadow:none}
 .app.soon b{color:var(--muted); font-weight:500}
 .app.soon:hover{background:none; border-color:transparent}
 
@@ -1561,7 +1591,10 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
   background:var(--paper)}
 .splash[hidden]{display:none}
 .splashin{display:flex; flex-direction:column; align-items:center; gap:16px}
-.splashicon{width:84px; height:84px; display:block; animation:splashlift .34s ease both}
+.splashicon{width:84px; height:84px; padding:15px; box-sizing:border-box;
+  background:var(--paper); border-radius:21px;
+  box-shadow:0 2px 5px rgb(var(--shade-rgb) / .1), 0 14px 30px rgb(var(--shade-rgb) / .16);
+  animation:splashlift .34s ease both}
 .splashicon svg{width:100%; height:100%; display:block}
 .splashin b{font-family:var(--display); font-size:var(--t-title); font-weight:600;
   letter-spacing:-.01em}
@@ -1653,9 +1686,9 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 .utilpic img{width:92px; height:92px; object-fit:cover; border:1px solid var(--line)}
 
 @media (max-width:700px){
-  .apps{grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:2px}
+  .apps{grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:2px}
   .app{padding:13px 4px}
-  .appicon{width:38px; height:38px}
+  .appicon{width:52px; height:52px; padding:9px; border-radius:13px}
   .utiltable .hd{display:none}
   .utiltable .rw{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .utiltable .rw .end{grid-column:1 / -1; justify-content:flex-start}
@@ -1722,16 +1755,39 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 .arrive-orbit{position:absolute; inset:0; z-index:3;
   animation:arriveTurn .95s linear .45s both,
             arriveStreak .95s linear .45s both,
-            arriveSpin .6s linear 1.4s infinite}
-/* Each one carries its own pool of light. Without it the violet app is
-   invisible against the violet glow, and a hard white chip behind it would
-   look like a sticker. It goes as they set off for the Hub. */
+            arriveSpin .42s linear 1.4s infinite}
+/* The same plate the apps wear everywhere else, which is also what makes
+   them legible against the violet: a white one reads on any background, and
+   the app that flies to a tile is already the right shape when it lands. */
 .arrive-app{position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px;
-  padding:8px; box-sizing:border-box;
-  background:radial-gradient(circle, #FFFFFFF2 0%, #FFFFFFD9 48%, #FFFFFF59 66%, transparent 76%);
-  transform:rotate(var(--turn)) translateY(-112px) rotate(calc(-1 * var(--turn)));
-  transition:background .26s ease}
-.arrive-app.landing{background:none}
+  padding:9px; box-sizing:border-box;
+  background:var(--paper); border-radius:14px;
+  box-shadow:0 2px 6px rgb(var(--shade-rgb) / .18), 0 10px 24px rgb(var(--shade-rgb) / .2);
+  transform:rotate(var(--turn)) translateY(-112px) rotate(calc(-1 * var(--turn)))}
+
+/* Round the dove's own shape, rather than round a circle.
+ *
+ * Ruth, 30 December 2026: "is it possible the apps can try and move around
+ * the dove and outline it instead of moving in a circle."
+ *
+ * It is: an element can be made to travel an arbitrary path. The path below
+ * traces the dove — up the left wing, the dip at the neck, out to the right
+ * wingtip, down the side and round the tail — drawn on the 320 square the
+ * stage is, so it sits over the dove at any screen size.
+ *
+ * Where a browser cannot do it the ring is used instead, which is why this
+ * is a class the code adds rather than the only way the apps move. Nothing
+ * else changes: each app is still picked off wherever it happens to be.
+ *
+ * offset-rotate:0 keeps each app the right way up. Left to itself it would
+ * bank into the corners like an aeroplane, and an app on its side is not an
+ * app you can read. */
+.arrive-orbit.onpath{animation:arriveShow .45s ease .45s both}
+.arrive-orbit.onpath .arrive-app{
+  left:0; top:0; margin:0; transform:none;
+  offset-rotate:0deg;
+  offset-path:path("M 62 104 C 92 80, 120 74, 150 92 C 155 95, 165 95, 170 92 C 200 74, 228 80, 258 104 C 240 128, 226 146, 212 170 C 202 196, 196 220, 186 240 C 176 252, 144 252, 134 240 C 124 220, 118 196, 108 170 C 94 146, 80 128, 62 104 Z")}
+@keyframes arriveShow{from{opacity:0} to{opacity:1}}
 /* The apps that are coming. They go round with the rest and are plainly
    fainter, so the two that are ready are the ones the eye picks out. */
 .arrive-app.coming{opacity:.55}
@@ -1747,8 +1803,8 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 /* Three turns, winding up as it goes and moving from the first frame. The
    acceleration is here rather than in the easing, so there is no dead
    moment at the start. */
-@keyframes arriveTurn{0%{transform:rotate(0)} 30%{transform:rotate(150deg)}
-  62%{transform:rotate(430deg)} 100%{transform:rotate(1080deg)}}
+@keyframes arriveTurn{0%{transform:rotate(0)} 30%{transform:rotate(190deg)}
+  62%{transform:rotate(580deg)} 100%{transform:rotate(1460deg)}}
 /* and straight on, at that speed, while the apps peel off it */
 @keyframes arriveSpin{from{transform:rotate(1080deg)} to{transform:rotate(1440deg)}}
 /* Sharp the whole way: each one is going to be picked out and shown, so it
@@ -1785,9 +1841,23 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
   letter-spacing:-.01em; line-height:1.25}
 .launchapp:hover{background:var(--surface-2); border-color:var(--line-soft)}
 .launchapp:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
-.launchapp .appicon{width:34px; height:34px}
+.launchapp .appicon{width:46px; height:46px; padding:8px; border-radius:11px}
 
 @media (max-width:700px){
   .applauncher{left:8px; right:8px; width:auto}
   .launchgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* A utility box with the + beside it, for adding one of the church's own.
+   The button is the same height as the box so the pair reads as one
+   control rather than a box with something stuck next to it. */
+.kindpick{display:flex; gap:6px; align-items:stretch}
+.kindpick select{flex:1 1 auto; min-width:0}
+.kindpick .addkind{flex:none; width:38px; padding:0; justify-content:center;
+  font-size:var(--t-lead); line-height:1}
+
+/* What is already on the utility list, in the box behind the +. */
+.kindlist{display:flex; flex-direction:column; margin-top:4px}
+.kindrow{display:flex; align-items:center; gap:10px; padding:9px 0;
+  border-top:1px solid var(--line-soft)}
+.kindrow .dim{font-size:var(--t-note)}

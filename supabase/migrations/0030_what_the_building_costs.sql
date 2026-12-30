@@ -11,6 +11,8 @@
 --
 -- Four tables, and they are deliberately boring:
 --
+--   utility_kinds      what the church is billed for. Empty to begin with:
+--                      the office puts its own in.
 --   utility_suppliers  who sends the bill, and the account number to quote
 --                      when you ring them.
 --   utility_meters     the physical meters in the building. Where each one
@@ -39,21 +41,43 @@
 
 begin;
 
--- The kinds of thing a building is billed for. Ruth picked electricity, gas,
--- water, waste and heating oil; internet and phone are here because a church
--- office is billed for them too and 'other' because no list is ever complete.
--- A kind is a word, not a table: nobody is ever going to want to rename
--- 'water' and a dropdown of eight things needs no administration screen.
-create domain public.utility_kind as text
-  check (value in ('electricity', 'gas', 'water', 'waste', 'oil',
-                   'internet', 'phone', 'other'));
+-- The kinds of thing a building is billed for.
+--
+-- This was a fixed list of eight words until Ruth saw the dropdown: "let
+-- them create their own utility section by a + symbol", and then, looking at
+-- the eight it came with: "this should be empty, for them to put it
+-- themselves." Both are right, for the same ordinary reason — a church is
+-- billed for things nobody writing this would think of. Alarm monitoring.
+-- The lift.
+--
+-- So it is a table, and it starts empty. The office adds what the church is
+-- actually billed for from the + beside any utility box. Everything that
+-- names a utility points at this table by its slug, so a kind cannot be used
+-- that does not exist, and renaming one carries everywhere at once.
+create table public.utility_kinds (
+  slug        text primary key check (slug ~ '^[a-z0-9-]{1,30}$'),
+  name        text not null,
+  -- what order they come in a dropdown. The office's own go after the ones
+  -- the Hub started with, and 'Something else' stays at the bottom.
+  position    integer not null default 500,
+  added_by    bigint references public.people (id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create unique index utility_kinds_name_key on public.utility_kinds (lower(name));
+
+-- Nothing in it to begin with. Ruth, 30 December, looking at the eight this
+-- started with: "this should be empty, for them to put it themselves." Which
+-- is right for the same reason the list is a table at all — the church knows
+-- what it is billed for and nobody else does, and a list that arrives
+-- already full is a list somebody has to tidy before they can use it.
 
 -- ---------------------------------------------------------------- suppliers
 
 create table public.utility_suppliers (
   id              bigint generated always as identity primary key,
   name            text not null,
-  utility         public.utility_kind not null,
+  utility         text not null references public.utility_kinds (slug) on update cascade,
   -- what to quote on the phone. Not a secret, and the whole point of writing
   -- it down is that the person ringing is not the person who set it up.
   account_number  text not null default '',
@@ -72,7 +96,7 @@ create index utility_suppliers_kind_idx on public.utility_suppliers (utility, na
 create table public.utility_meters (
   id           bigint generated always as identity primary key,
   name         text not null,
-  utility      public.utility_kind not null,
+  utility      text not null references public.utility_kinds (slug) on update cascade,
   -- kWh, m³, litres. The meter's own unit, written as the screen should show
   -- it, because a gas meter in hundreds of cubic feet is a real thing.
   unit         text not null default '',
@@ -131,7 +155,7 @@ create unique index utility_readings_one_a_day
 
 create table public.utility_bills (
   id            bigint generated always as identity primary key,
-  utility       public.utility_kind not null,
+  utility       text not null references public.utility_kinds (slug) on update cascade,
   supplier_id   bigint not null references public.utility_suppliers (id) on delete restrict,
   -- which meter it is for, where the church has more than one of a thing. A
   -- standing charge for the whole site has none, and that is allowed.
@@ -177,6 +201,8 @@ create index utility_bills_unpaid_idx  on public.utility_bills (due_on)
 
 -- --------------------------------------------------------------- keeping up
 
+create trigger utility_kinds_touch before update on public.utility_kinds
+  for each row execute function public.set_updated_at();
 create trigger utility_suppliers_touch before update on public.utility_suppliers
   for each row execute function public.set_updated_at();
 create trigger utility_meters_touch before update on public.utility_meters
@@ -191,11 +217,13 @@ create trigger utility_bills_touch before update on public.utility_bills
 -- other record in this database of something somebody did. Removing a reading
 -- is a status and it keeps the row.
 
+grant select, insert, update on public.utility_kinds     to seats_api;
 grant select, insert, update on public.utility_suppliers to seats_api;
 grant select, insert, update on public.utility_meters    to seats_api;
 grant select, insert, update on public.utility_readings  to seats_api;
 grant select, insert, update on public.utility_bills     to seats_api;
 
+alter table public.utility_kinds     enable row level security;
 alter table public.utility_suppliers enable row level security;
 alter table public.utility_meters    enable row level security;
 alter table public.utility_readings  enable row level security;
@@ -205,6 +233,8 @@ alter table public.utility_bills     enable row level security;
 -- on who is signed in to the portal and the database has no way of knowing.
 -- Supabase's anon and authenticated keys still have no policy and still see
 -- nothing at all.
+create policy seats_api_all on public.utility_kinds for all to seats_api
+  using (true) with check (true);
 create policy seats_api_all on public.utility_suppliers for all to seats_api
   using (true) with check (true);
 create policy seats_api_all on public.utility_meters for all to seats_api

@@ -1379,18 +1379,63 @@ function launcherHTML(){
     '<button class="btn ghost sm wide" data-nav="hub">Hub home</button>';
 }
 
+/* The box behind the + beside every utility picker.
+ *
+ * It does both jobs, because they are the same job: the list is the
+ * church's and this is where it is kept. Adding is at the top, because that
+ * is what somebody pressing + came to do; what is already there is under
+ * it, each with a way off. Ruth, 30 December: "give user the chance to
+ * remove this."
+ *
+ * One the church is using has no Remove on it. The API refuses anyway and
+ * says what is in the way, but a button that is always refused is worse
+ * than no button. */
+function kindsBoxHTML(){
+  return '<h2>Utilities</h2>' +
+    '<p class="dim">What the church is billed for. These are the choices on every ' +
+    'meter, supplier and bill.</p>' +
+    '<label class="field">Add one<input id="u-kindname" maxlength="40" autocomplete="off" ' +
+      'placeholder="Alarm monitoring"></label>' +
+    '<div class="row"><button class="btn" data-utilsavekind="' + esc(S.utilKindFor || '') + '">Add it</button>' +
+      '<button class="btn ghost" data-closemodal="1">Done</button></div>' +
+    (UTIL.kinds.length
+      ? '<div class="kindlist">' + UTIL.kinds.map(k => {
+          const used = kindIsUsed(k.slug);
+          return '<div class="kindrow"><b>' + esc(k.name) + '</b>' +
+            '<span class="spacer"></span>' +
+            (used
+              ? '<span class="dim">' + esc(used) + '</span>'
+              : '<button class="btn ghost sm" data-utildropkind="' + esc(k.slug) + '">Remove</button>') +
+          '</div>';
+        }).join('') + '</div>'
+      : '');
+}
+
+/* What is down as this utility, in words, or '' if nothing is. Worked out
+   from what the screen already has, so the list can say it without asking. */
+function kindIsUsed(slug){
+  const bits = [];
+  const sup = UTIL.suppliers.filter(x => x.utility === slug).length;
+  const met = UTIL.meters.filter(x => x.utility === slug).length;
+  const bil = UTIL.bills.filter(x => x.utility === slug).length;
+  if (sup) bits.push(sup + (sup === 1 ? ' supplier' : ' suppliers'));
+  if (met) bits.push(met + (met === 1 ? ' meter' : ' meters'));
+  if (bil) bits.push(bil + (bil === 1 ? ' bill' : ' bills'));
+  return bits.join(', ');
+}
+
 function viewHub(){
   const hour = Math.floor(S.now / HOUR);
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const first = String(S.user.name || '').split(' ')[0];
   const mine = APPS.filter(mayOpenApp);
   return '<div class="hub">' +
-    /* What lands after the dove: the greeting and the day, and nothing else.
-       Ruth asked for "Welcome back to Kharis" under it on 30 December and
-       took it off again the same evening. */
+    /* What lands after the dove: the greeting, and nothing else. Ruth asked
+       for "Welcome back to Kharis" under it on 30 December and took it off
+       again the same evening, then the date after it. The day is in the
+       corner of the top bar already. */
     '<div class="hubhead">' +
       '<h1>' + esc(greet) + ', ' + esc(first) + '</h1>' +
-      '<p class="sub">' + esc(longDate(TODAY_ISO)) + '</p>' +
     '</div>' +
     '<div class="apps">' + mine.map((a, i) => appTileHTML(a, i)).join('') + '</div>' +
   '</div>';
@@ -1404,12 +1449,32 @@ const utilPill = k => '<span class="pill kind ' + esc(k) + '">' + esc(utilWord(k
 
 const kindOptionsHTML = (sel, blank) =>
   (blank ? '<option value="">' + esc(blank) + '</option>' : '') +
-  UTIL.kinds.map(k => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' +
-    esc(utilWord(k)) + '</option>').join('');
+  UTIL.kinds.map(k => '<option value="' + esc(k.slug) + '"' +
+    (k.slug === sel ? ' selected' : '') + '>' + esc(k.name) + '</option>').join('');
+
+/* A utility box, with the + beside it. Ruth, 30 December: "let them create
+   their own utility section by a + symbol." Pressing it asks for a name and
+   then picks the new one, so a form somebody is halfway through filling in
+   carries on from where they left it. */
+function kindFieldHTML(label, id, sel, hint){
+  const none = !UTIL.kinds.length;
+  return '<label class="field" for="' + id + '">' + esc(label) +
+    (hint ? '<span class="dim">' + esc(hint) + '</span>' : '') +
+    '<span class="kindpick">' +
+      /* Nothing in the list yet, so the box says so rather than being an
+         empty hole, and the + beside it is the thing to press. */
+      '<select id="' + id + '"' + (none ? ' disabled' : '') + '>' +
+        (none ? '<option value="">Nothing yet. Add one with +</option>'
+              : kindOptionsHTML(sel)) + '</select>' +
+      '<button type="button" class="btn ghost sm addkind" data-utilnewkind="' + id + '" ' +
+        'title="Add a utility of your own" aria-label="Add a utility of your own">+</button>' +
+    '</span></label>';
+}
 
 function utilBandHTML(title, sub, button){
   return '<div class="dashhead"><div class="band"><h1>' + esc(title) + '</h1>' +
-    '<p class="sub">' + esc(sub) + '</p></div>' + (button || '') + '</div>';
+    (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '</div>' +
+    (button || '') + '</div>';
 }
 
 /* The photograph that goes with a reading or a bill. Ruth asked for one with
@@ -1433,10 +1498,30 @@ const utilCancelHTML = '<button class="btn ghost" data-utilcancel="1">Cancel</bu
 
 /* ---- the overview -------------------------------------------------------- */
 
+/* Why the log is not on the screen, when it is not.
+ *
+ * Never a word that means "wait" with nothing behind it. Ruth, 30 December,
+ * sat looking at "Getting the log..." : the tables had not been made yet,
+ * the API was refusing and saying exactly why, and this screen was throwing
+ * that away. A screen that cannot say what went wrong is indistinguishable
+ * from one that has hung. */
+function utilWaitHTML(words){
+  if (!UTIL.problem) return '<div class="card plain"><p class="muted">' + esc(words) + '</p></div>';
+  return '<div class="card plain stack">' +
+    (UTIL.setup
+      ? '<h2>The log has not been set up yet</h2>' +
+        '<p class="muted">Its tables have not been made in the database. Somebody has to ' +
+        'run the step that makes them: the file 0030 in supabase/migrations, pasted into ' +
+        'Supabase and run. Nothing else in the Hub is affected by this.</p>' +
+        '<p class="dim">' + esc(UTIL.problem) + '</p>'
+      : '<h2>The log could not be read</h2>' +
+        '<p class="muted">' + esc(UTIL.problem) + '</p>') +
+    '<button class="btn ghost" data-utilagain="1" style="align-self:flex-start">Try again</button>' +
+  '</div>';
+}
+
 function utilEmptyHTML(){
   return '<div class="card plain stack"><h2>Nothing in the log yet</h2>' +
-    '<p class="muted">Start with who sends the bills, then the meters in the building. ' +
-    'After that a reading takes half a minute and the log does the sums.</p>' +
     '<div class="row"><button class="btn" data-nav="suppliers">Add a supplier</button>' +
     '<button class="btn ghost" data-nav="meters">Add a meter</button></div></div>';
 }
@@ -1466,9 +1551,8 @@ function billChartHTML(){
 }
 
 function viewUtility(){
-  if (!UTIL.loaded) return '<div class="card plain"><p class="muted">Getting the log…</p></div>';
-  const band = utilBandHTML('Utility log',
-    'What the building costs to run, and whether anybody has been near the meters.');
+  if (!UTIL.loaded || UTIL.problem) return utilWaitHTML('Getting the log…');
+  const band = utilBandHTML('Utility log', '');
   if (!UTIL.meters.length && !UTIL.bills.length && !UTIL.suppliers.length) {
     return '<div class="stack">' + band + utilEmptyHTML() + '</div>';
   }
@@ -1523,14 +1607,14 @@ function viewUtility(){
 /* ---- meters and readings ------------------------------------------------- */
 
 function meterFormHTML(m){
-  const kind = m ? m.utility : 'electricity';
+  const kind = m ? m.utility : (UTIL.kinds[0] || {}).slug || '';
   return '<div class="card stack formcard">' +
     '<h2>' + (m ? 'Change ' + esc(m.name) : 'Add a meter') + '</h2>' +
     '<label class="field">What it is called<span class="dim">The name the office uses. ' +
       '“Gas, main” or “Electricity, hall”.</span>' +
       '<input id="u-m-name" maxlength="120" value="' + esc(m ? m.name : '') + '"></label>' +
     '<div class="two">' +
-      '<label class="field">What it counts<select id="u-m-kind">' + kindOptionsHTML(kind) + '</select></label>' +
+      kindFieldHTML('What it counts', 'u-m-kind', kind) +
       '<label class="field">Unit<span class="dim">kWh, m³, litres.</span>' +
         '<input id="u-m-unit" maxlength="20" value="' +
           esc(m ? m.unit : (UTIL_UNITS[kind] || '')) + '"></label>' +
@@ -1632,13 +1716,11 @@ function meterCardHTML(m){
 
 function kindFilterHTML(){
   return '<label class="field">Utility<select id="u-kind">' +
-    '<option value="">Everything</option>' +
-    UTIL.kinds.map(k => '<option value="' + k + '"' + (k === S.utilKind ? ' selected' : '') + '>' +
-      esc(utilWord(k)) + '</option>').join('') + '</select></label>';
+    kindOptionsHTML(S.utilKind, 'Everything') + '</select></label>';
 }
 
 function viewMeters(){
-  if (!UTIL.loaded) return '<div class="card plain"><p class="muted">Getting the meters…</p></div>';
+  if (!UTIL.loaded || UTIL.problem) return utilWaitHTML('Getting the meters…');
   const adding = S.utilAdd === 'meter';
   return '<div class="stack">' +
     utilBandHTML('Meters and readings',
@@ -1648,20 +1730,17 @@ function viewMeters(){
     (adding ? meterFormHTML(null) : '') +
     (UTIL.meters.length
       ? UTIL.meters.map(meterCardHTML).join('')
-      : '<div class="card plain stack"><h2>No meters yet</h2>' +
-        '<p class="muted">Add the ones in the building: electricity, gas, water, ' +
-        'and anything else the church is billed for. Write down where each one is ' +
-        'while you are standing in front of it.</p></div>') +
+      : '<div class="card plain stack"><h2>No meters yet</h2></div>') +
   '</div>';
 }
 
 /* ---- bills --------------------------------------------------------------- */
 
 function billFormHTML(){
-  const kind = S.utilKind || 'electricity';
+  const kind = S.utilKind || (UTIL.kinds[0] || {}).slug || '';
   return '<div class="card stack formcard"><h2>Add a bill</h2>' +
     '<div class="two">' +
-      '<label class="field">What it is for<select id="u-b-kind">' + kindOptionsHTML(kind) + '</select></label>' +
+      kindFieldHTML('What it is for', 'u-b-kind', kind) +
       '<label class="field">Who sent it<select id="u-b-supplier">' +
         '<option value="">Pick a supplier</option>' +
         UTIL.suppliers.filter(sp => sp.status === 'current').map(sp =>
@@ -1722,7 +1801,7 @@ function billRowHTML(b){
 }
 
 function viewBills(){
-  if (!UTIL.loaded) return '<div class="card plain"><p class="muted">Getting the bills…</p></div>';
+  if (!UTIL.loaded || UTIL.problem) return utilWaitHTML('Getting the bills…');
   const only = S.utilBillShow === 'unpaid';
   const list = only ? billsUnpaid() : UTIL.bills;
   const owed = billsUnpaid();
@@ -1755,8 +1834,7 @@ function supplierFormHTML(sp){
     '<div class="two">' +
       '<label class="field">Who they are<input id="u-s-name" maxlength="120" value="' +
         esc(sp ? sp.name : '') + '"></label>' +
-      '<label class="field">What they supply<select id="u-s-kind">' +
-        kindOptionsHTML(sp ? sp.utility : 'electricity') + '</select></label>' +
+      kindFieldHTML('What they supply', 'u-s-kind', sp ? sp.utility : (UTIL.kinds[0] || {}).slug || '') +
     '</div>' +
     '<div class="two">' +
       '<label class="field">Account number<span class="dim">What to quote on the phone.</span>' +
@@ -1778,7 +1856,7 @@ function supplierFormHTML(sp){
 }
 
 function viewSuppliers(){
-  if (!UTIL.loaded) return '<div class="card plain"><p class="muted">Getting the suppliers…</p></div>';
+  if (!UTIL.loaded || UTIL.problem) return utilWaitHTML('Getting the suppliers…');
   return '<div class="stack">' +
     utilBandHTML('Suppliers', 'Who sends each bill, and the account number to quote.',
       '<button class="btn" data-utiladd="supplier">Add a supplier</button>') +
@@ -1798,9 +1876,7 @@ function viewSuppliers(){
           '</div>' +
           (sp.note ? '<p class="dim">' + esc(sp.note) + '</p>' : '') +
           '</article>').join('')
-      : '<div class="card plain stack"><h2>No suppliers yet</h2>' +
-        '<p class="muted">Start here. A bill has to come from somebody, so the log asks ' +
-        'for the supplier before it will take the bill.</p></div>') +
+      : '<div class="card plain stack"><h2>No suppliers yet</h2></div>') +
   '</div>';
 }
 

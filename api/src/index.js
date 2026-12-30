@@ -114,6 +114,7 @@ async function handle(request, env, ctx) {
       /* The Utility log — the second app on the Hub. The office only, every
          route of it. See routes_utilities.js. */
       case 'GET /utilities':           return utilities.all(sql, request, who, env);
+      case 'POST /utilities/kinds':     return utilities.addKind(sql, request, who, await bodyOf(request));
       case 'POST /utilities/suppliers': return utilities.addSupplier(sql, request, who, await bodyOf(request));
       case 'POST /utilities/meters':    return utilities.addMeter(sql, request, who, await bodyOf(request));
       case 'POST /utilities/readings':  return utilities.addReading(sql, request, who, await bodyOf(request), env);
@@ -228,6 +229,10 @@ async function handle(request, env, ctx) {
       return bookings.acceptInvite(sql, request, who, got);
     }
 
+    /* A utility kind is named by its slug, not by a number. */
+    const kind = /^\/utilities\/kinds\/([a-z0-9-]{1,30})$/.exec(route);
+    if (kind && method === 'DELETE') return utilities.removeKind(sql, request, who, kind[1]);
+
     const util = /^\/utilities\/(suppliers|meters|readings|bills)\/(\d+)$/.exec(route);
     if (util && method === 'PATCH') {
       const id = Number(util[2]);
@@ -292,7 +297,7 @@ async function health(env, ctx) {
                        inside one transaction, so either they are all here or
                        none of them is — which is why there are no utility
                        columns in the list below. */
-                    'utility_suppliers', 'utility_meters',
+                    'utility_kinds', 'utility_suppliers', 'utility_meters',
                     'utility_readings', 'utility_bills'];
     const missing = NEEDED.filter(t => !seen.tables.includes(t));
 

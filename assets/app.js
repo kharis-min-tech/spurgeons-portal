@@ -2311,6 +2311,7 @@ document.addEventListener('click', e => {
   const d = t.dataset;
 
   if (d.allapps){ showLauncher(); return; }
+  if (d.signout){ signOutNow(); return; }
   if (d.signin){ show('screen-signin'); resetSignin(); $('in-email').focus(); return; }
   /* A wrong address should not need a page reload */
   if (d.signinback){ resetSignin(); $('in-email').focus(); $('in-email').select(); return; }
@@ -2321,6 +2322,10 @@ document.addEventListener('click', e => {
   if (d.openapp){ showLauncher(false); openApp(d.openapp); return; }
   if (d.utiladd){ shutUtilForms(); S.utilAdd = d.utiladd; render(); return; }
   if (d.utilcancel){ shutUtilForms(); render(); return; }
+  if (d.utilagain){ refreshUtilities().then(render); return; }
+  if (d.utilnewkind){ askNewKind(d.utilnewkind); return; }
+  if (d.utildropkind){ dropKind(d.utildropkind); return; }
+  if (d.utilsavekind){ saveNewKind(d.utilsavekind); return; }
   if (d.utilreading){
     shutUtilForms();
     S.utilAdd = 'reading:' + d.utilreading;
@@ -2683,14 +2688,7 @@ document.addEventListener('click', e => {
     }
     case 'btn-seldel': confirmDelete(Object.keys(S.regSel).filter(k => S.regSel[k]).map(Number)); break;
     case 'btn-signout':
-      stopCamera(); closeDrawer();
-      API.signOut();                       // ends the pass where it matters
-      S.user = null; S.pendingEmail = null;
-      S.inviteBooking = null; location.hash = '';
-      BOOKINGS = []; LATER = []; REQUESTS = []; PEOPLE = []; SERIES = [];
-      PRAYER = []; PRAYER_EVER = null;
-      saveView();                          // only how you were looking at it
-      resetSignin(); show('screen-signin');
+      signOutNow();
       break;
     case 'btn-closecal':
       location.hash = '';
@@ -2898,6 +2896,23 @@ async function thenUtil(work, said){
   }
 }
 
+/* Going. One place that does it, because there are two ways to ask: the
+ * button at the foot of the menu, and the person's own corner of the top
+ * bar — which on the Hub's own screen is the only one there is, the menu
+ * being hidden there. Ruth, 30 December, pointing at her initials and then
+ * at the front door: "this should take you to this."
+ */
+function signOutNow(){
+  stopCamera(); closeDrawer(); showLauncher(false);
+  API.signOut();                       // ends the pass where it matters
+  S.user = null; S.pendingEmail = null;
+  S.inviteBooking = null; location.hash = '';
+  BOOKINGS = []; LATER = []; REQUESTS = []; PEOPLE = []; SERIES = [];
+  PRAYER = []; PRAYER_EVER = null;
+  saveView();                          // only how you were looking at it
+  resetSignin(); show('screen-signin');
+}
+
 /* The apps, from the waffle in the corner.
  *
  * Ruth, 30 December 2026: it should open where you are, "instead of taking
@@ -2955,6 +2970,11 @@ let arriveTimers = [];
 function arriveStop(){
   arriveTimers.forEach(clearTimeout);
   arriveTimers = [];
+  arriveTravels.forEach(a => { try { a.cancel(); } catch (e) {} });
+  arriveTravels = [];
+  /* the apps themselves hold animations too, not just the five below */
+  Array.prototype.slice.call(document.querySelectorAll('#arrive .arrive-app'))
+    .forEach(el => { if (el.getAnimations) el.getAnimations().forEach(a => a.cancel()); });
   ['arrive', 'arrive-sheet', 'arrive-halo', 'arrive-dove', 'arrive-orbit'].forEach(id => {
     const el = $(id);
     if (el && el.getAnimations) el.getAnimations().forEach(a => a.cancel());
@@ -3042,12 +3062,14 @@ function arrivePeel(flyer, tile, heart){
      position:fixed child of something with a transform on it is positioned
      against that thing rather than the window — it would go on spinning. */
   $('arrive').appendChild(flyer);
+  /* Off the path, or it would go on being put back onto it. */
+  if (flyer.getAnimations) flyer.getAnimations().forEach(a => a.cancel());
+  flyer.style.offsetPath = 'none';
   flyer.style.position = 'fixed';
   flyer.style.margin = '0';
   flyer.style.left = (at.x - at.w / 2) + 'px';
   flyer.style.top = (at.y - at.h / 2) + 'px';
   flyer.style.transform = 'none';
-  flyer.classList.add('landing');
   if (!tile) { flyer.style.opacity = '0'; return; }
   flyTo(flyer, middleOf(tile), { via: heart, viaScale: 1.5 });
 }
@@ -3114,12 +3136,61 @@ function arriveSettle(){
 }
 
 function arriveDone(){
+  arriveTravels.forEach(a => { try { a.cancel(); } catch (e) {} });
+  arriveTravels = [];
+  $('arrive-orbit').classList.remove('onpath');
   $('screen-app').classList.remove('arriving');
   $('arrive').hidden = true;
   $('arrive-orbit').innerHTML = '';
   /* the apps were moved out of the ring to fly, so they are swept up here */
   Array.prototype.slice.call(document.querySelectorAll('#arrive .arrive-app'))
     .forEach(el => el.remove());
+}
+
+/* Can this browser send a thing round a shape rather than a circle?
+   Where it cannot, the ring is used and nothing else changes. */
+function canFollowAPath(){
+  try {
+    return !!(window.CSS && CSS.supports && CSS.supports('offset-path', 'path("M 0 0 L 1 1")'));
+  } catch (e) { return false; }
+}
+
+/* One lap of the dove at ordinary speed. The apps start near this and wind
+   up to about five times it, so by the time they are taken off they are
+   going round the dove in under a second. See arriveWindUp. */
+const LAP_MS = 4400;
+let arriveTravels = [];
+
+/* Put each app on the dove's outline, spaced evenly along it. A negative
+   delay is what spaces them: it starts each one partway through the same
+   lap, so they are apart without any of them having to jump to get there. */
+function arriveTravel(apps){
+  arriveTravels = [];
+  apps.forEach((el, i) => {
+    if (!el.animate) return;
+    const run = el.animate(
+      [{ offsetDistance: '0%' }, { offsetDistance: '100%' }],
+      { duration: LAP_MS, iterations: Infinity, easing: 'linear',
+        delay: -(i * LAP_MS / apps.length) });
+    run.playbackRate = 1;
+    arriveTravels.push(run);
+  });
+}
+
+/* Slowly, and then quickly, without ever stopping. The speed is wound up
+   over the first second rather than the path being redrawn, so there is no
+   seam where one animation hands over to another. */
+function arriveWindUp(){
+  if (!arriveTravels.length || typeof requestAnimationFrame !== 'function') return;
+  const began = Date.now(), over = 900, from = 1, to = 4.9;
+  const step = () => {
+    const through = Math.min(1, (Date.now() - began) / over);
+    /* eased, so it gathers speed rather than ramping flatly */
+    const rate = from + (to - from) * through * through;
+    arriveTravels.forEach(a => { try { a.playbackRate = rate; } catch (e) {} });
+    if (through < 1 && arriveTravels.length) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 function showArrival(){
@@ -3140,6 +3211,16 @@ function showArrival(){
      the screen twice. */
   $('screen-app').classList.add('arriving');
   $('arrive').hidden = false;
+
+  /* Round the dove's own shape where the browser can do it, round a circle
+     where it cannot. Everything after this point is the same either way. */
+  if (canFollowAPath()){
+    $('arrive-orbit').classList.add('onpath');
+    arriveTravel(Array.prototype.slice.call($('arrive-orbit').children));
+    arriveWindUp();
+  } else {
+    $('arrive-orbit').classList.remove('onpath');
+  }
   arriveLater(ARRIVE.handOff, () => arriveGuard('taking the apps off the ring', arrivePlace));
   /* and whatever happens, it is gone by then */
   arriveLater(ARRIVE.handOff + (apps.length + 1) * ARRIVE.each + ARRIVE.show + ARRIVE.away + 400,
@@ -3168,6 +3249,52 @@ function openApp(key){
   }
   showSplash(app);
   go(app.opens());
+}
+
+/* Adding a utility of the church's own.
+ *
+ * Ruth, 30 December 2026: "let them create their own utility section by a +
+ * symbol." It is asked for in a box rather than on the form, because the
+ * form is usually half filled in by the time somebody finds the list does
+ * not have their thing on it — and whatever they have typed has to still be
+ * there afterwards. */
+function askNewKind(forWhich){
+  S.utilKindFor = forWhich || '';
+  openModal(kindsBoxHTML());
+  const box = $('u-kindname'); if (box && box.focus) box.focus();
+}
+
+/* Taking one off the list. It only reaches here for kinds nothing is using
+   — the ones in use have no button — but the API checks again, because a
+   screen is not what keeps anything safe. */
+async function dropKind(slug){
+  try {
+    await API.removeKind(slug);
+    await refreshUtilities();
+    keepingWhatIsTyped(render);
+    if (document.querySelector('.modal')) openModal(kindsBoxHTML());
+    toast('Taken off the list.', 'good');
+  } catch (e) { apiProblem(e); }
+}
+
+async function saveNewKind(forWhich){
+  const name = ($('u-kindname') && $('u-kindname').value || '').trim();
+  if (!name){ toast('What is it called?', 'bad'); $('u-kindname').focus(); return; }
+  try {
+    const out = await API.addKind(name);
+    await refreshUtilities();
+    /* Redrawn, and then the new one picked on the box the + was beside, with
+       everything else on the form left exactly as it was typed. */
+    keepingWhatIsTyped(render);
+    const box = $(forWhich);
+    if (box && out.kind) box.value = out.kind.slug;
+    if (forWhich === 'u-kind'){ S.utilKind = (out.kind || {}).slug || ''; }
+    /* The box stays open, with the new one now in the list under it, so
+       somebody writing down three utilities does it in one go. */
+    if (document.querySelector('.modal')) openModal(kindsBoxHTML());
+    toast(out.already ? (out.kind.name + ' was already on the list.')
+                      : (out.kind.name + ' added.'), 'good');
+  } catch (e) { apiProblem(e); }
 }
 
 function shutUtilForms(){
