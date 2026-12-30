@@ -1505,3 +1505,289 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
   .topbar .brand{gap:6px}
   .who{padding:0; border:0}
 }
+
+/* ===================== the Hub, and the apps on it =========================
+   Ruth, 29 December 2026, with the Microsoft 365 app grid beside her: "i want
+   you to create this like microsoft 365, the different apps... spurgeons
+   version." So: a coloured square per app, its name under it, and one line
+   saying what it is for. Nothing is boxed in a card, because the grid is the
+   thing being looked at and a border round each one only gets in the way.   */
+
+.waffle{background:none; border:0; color:var(--text); display:grid; place-items:center;
+  width:34px; height:34px; padding:0; cursor:pointer; flex:none; opacity:.72}
+.waffle svg{width:19px; height:19px}
+.waffle:hover{opacity:1; color:var(--accent-ink)}
+.waffle:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+
+/* The front screen has no menu: the grid takes the width. */
+.athub .navwrap,.athub .burger{display:none}
+.athub .shell{grid-template-columns:minmax(0,1fr)}
+
+.hub{display:flex; flex-direction:column; gap:24px; padding:14px 0 10px}
+.hubhead h1{font-family:var(--display); font-size:var(--t-page); font-weight:600;
+  letter-spacing:-.02em; margin:0}
+.hubhead .sub{margin:4px 0 0; color:var(--muted)}
+
+.apps{display:grid; gap:8px 4px; grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
+.app{display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;
+  background:none; border:1px solid transparent; font:inherit; color:var(--text);
+  padding:14px 8px 15px; cursor:pointer; position:relative}
+.app b{font-family:var(--display); font-weight:600; font-size:var(--t-lead); letter-spacing:-.01em}
+.app:hover{background:var(--surface-2); border-color:var(--line-soft)}
+.app:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+.app .badge{position:absolute; top:11px; right:50%; margin-right:-26px;
+  background:var(--gone); color:#fff; font-size:var(--t-note); font-weight:600;
+  min-width:21px; padding:0 6px; line-height:21px; text-align:center}
+
+/* The icon is the drawing itself, not a line on a coloured square: the
+   depth, the colour and the shine are in the SVG. See APP_ART in views.js. */
+/* No shadow under it. The real ones have none, and a soft shadow is what
+   makes a drawing look stuck on rather than printed. */
+.appicon{width:40px; height:40px; display:block; flex:none}
+.appicon svg{width:100%; height:100%; display:block}
+.app:hover .appicon{transform:translateY(-1px)}
+
+/* An app that is not built yet. It is told, not hidden: the office keeps
+   asking what else is coming, and the answer belongs on the screen. Its
+   colour is taken away rather than its picture, so it is plainly the same
+   app, later. */
+.app.soon{cursor:default}
+.app.soon .appicon{filter:grayscale(1); opacity:.42}
+.app.soon b{color:var(--muted); font-weight:500}
+.app.soon:hover{background:none; border-color:transparent}
+
+/* ---- the moment an app opens ---- */
+.splash{position:fixed; inset:0; z-index:80; display:grid; place-items:center;
+  background:var(--paper)}
+.splash[hidden]{display:none}
+.splashin{display:flex; flex-direction:column; align-items:center; gap:16px}
+.splashicon{width:84px; height:84px; display:block; animation:splashlift .34s ease both}
+.splashicon svg{width:100%; height:100%; display:block}
+.splashin b{font-family:var(--display); font-size:var(--t-title); font-weight:600;
+  letter-spacing:-.01em}
+.splashbar{width:140px; height:3px; background:var(--surface-3); overflow:hidden}
+.splashbar i{display:block; height:100%; width:34%; background:var(--brand);
+  animation:splashrun 1.1s linear infinite}
+@keyframes splashlift{from{opacity:0; transform:scale(.86)} to{opacity:1; transform:none}}
+@keyframes splashrun{from{transform:translateX(-110%)} to{transform:translateX(400%)}}
+
+/* ========================== the Utility log =============================== */
+
+.tiles{display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.tile{border:1px solid var(--line); padding:12px 14px; display:flex; flex-direction:column; gap:2px}
+.tile small{font-size:var(--t-note); color:var(--dim)}
+.tile b{font-family:var(--display); font-size:var(--t-big); font-weight:600; letter-spacing:-.02em}
+.tile .dim{font-size:var(--t-note)}
+.tile.warn{border-color:rgb(var(--held-rgb) / .45); background:rgb(var(--held-rgb) / .06)}
+
+/* Which utility a thing is, as a word with its own dot. Eight tints would be
+   eight more things to keep legible; one dot does the same job. */
+.pill.kind{color:var(--muted); border-color:var(--line); background:var(--surface-2)}
+.pill.kind::before{content:''; width:7px; height:7px; border-radius:50%; background:var(--k,var(--dim)); flex:none}
+.pill.kind.electricity{--k:#D4920A}
+.pill.kind.gas{--k:#C2456F}
+.pill.kind.water{--k:#1C86B8}
+.pill.kind.waste{--k:#5C7A3F}
+.pill.kind.oil{--k:#8A5A2B}
+.pill.kind.internet{--k:#5B4BC4}
+.pill.kind.phone{--k:#0E7C68}
+.pill.kind.other{--k:#62626C}
+
+.spendbars{display:flex; flex-direction:column; gap:8px}
+.spendbar{display:grid; grid-template-columns:110px minmax(0,1fr) 78px; gap:10px; align-items:center}
+.spendbar .nm{font-size:var(--t-small); color:var(--muted)}
+.spendbar .barwrap{height:9px; background:var(--surface-3); overflow:hidden}
+.spendbar i{display:block; height:100%; background:var(--brand)}
+.spendbar i.electricity{background:#D4920A} .spendbar i.gas{background:#C2456F}
+.spendbar i.water{background:#1C86B8} .spendbar i.waste{background:#5C7A3F}
+.spendbar i.oil{background:#8A5A2B} .spendbar i.internet{background:#5B4BC4}
+.spendbar i.phone{background:#0E7C68} .spendbar i.other{background:#62626C}
+.spendbar b{font-variant-numeric:tabular-nums; text-align:right; font-size:var(--t-small)}
+
+.billchart{display:flex; align-items:flex-end; gap:6px; height:132px; padding-top:8px}
+.bcol{flex:1 1 0; display:flex; flex-direction:column; justify-content:flex-end;
+  align-items:center; gap:6px; height:100%}
+.bcol i{display:block; width:100%; min-height:2px; background:var(--brand); opacity:.85}
+.bcol small{font-size:var(--t-note); color:var(--dim)}
+
+.utillist{display:flex; flex-direction:column}
+.utilrow{padding:12px 0; border-top:1px solid var(--line-soft); display:flex;
+  flex-direction:column; gap:6px}
+.utilrow:first-child{border-top:0}
+.utilrow p{margin:0}
+.utilrow .amount{font-family:var(--display); font-size:var(--t-lead); font-variant-numeric:tabular-nums}
+.utilrow.gone{opacity:.62}
+
+.meter .mname,.supplier .mname{font-family:var(--display); font-size:var(--t-title);
+  font-weight:600; letter-spacing:-.01em; min-width:0}
+.meter.gone,.supplier.gone{opacity:.6}
+.meterfacts{display:flex; flex-wrap:wrap; gap:6px 22px}
+.meterfacts span{display:flex; flex-direction:column; font-size:var(--t-small); color:var(--text-soft)}
+.meterfacts small{font-size:var(--t-note); color:var(--dim)}
+
+.lastread{display:flex; flex-direction:column; gap:1px; padding:10px 13px;
+  background:var(--surface-2); border-top:3px solid var(--brand)}
+.lastread b{font-family:var(--display); font-size:var(--t-big); font-weight:600;
+  letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+.lastread span{font-size:var(--t-small); color:var(--muted)}
+.lastread.warn{border-top-color:var(--held); background:rgb(var(--held-rgb) / .07)}
+
+.utiltable{display:flex; flex-direction:column; font-variant-numeric:tabular-nums}
+.utiltable .hd,.utiltable .rw{display:grid; gap:8px;
+  grid-template-columns:minmax(72px,1fr) minmax(76px,1fr) minmax(76px,1fr) minmax(70px,1fr) auto}
+.utiltable .hd{font-size:var(--t-note); color:var(--dim); padding-bottom:6px;
+  border-bottom:1px solid var(--line)}
+.utiltable .rw{padding:9px 0; border-bottom:1px solid var(--line-soft); align-items:baseline;
+  font-size:var(--t-small)}
+.utiltable .rw small{display:block; font-size:var(--t-note); color:var(--dim)}
+.utiltable .rw .end{display:flex; gap:6px; justify-content:flex-end; align-items:center}
+.utiltable .rw p{grid-column:1 / -1; margin:2px 0 0}
+.utiltable .rw .odd{font-size:var(--t-note); color:var(--held-ink)}
+.utiltable .rw.gone{opacity:.6; text-decoration-color:var(--dim)}
+.utiltable .rw.gone b{text-decoration:line-through}
+
+.formcard{background:var(--surface-2); padding:16px; border-top:3px solid var(--brand)}
+.formcard h2{margin-top:0}
+.two{display:grid; gap:var(--gap); grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.utilpic{display:flex; align-items:center; gap:12px}
+.utilpic img{width:92px; height:92px; object-fit:cover; border:1px solid var(--line)}
+
+@media (max-width:700px){
+  .apps{grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:2px}
+  .app{padding:13px 4px}
+  .appicon{width:38px; height:38px}
+  .utiltable .hd{display:none}
+  .utiltable .rw{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .utiltable .rw .end{grid-column:1 / -1; justify-content:flex-start}
+  .spendbar{grid-template-columns:84px minmax(0,1fr) 68px}
+}
+
+/* ===================== signing in: the dove ===============================
+   Ruth, 30 December 2026: "the apps need to be in the dove and circe
+   around", then "the apps need to move really fast and then display it
+   looks very unprofessional."
+
+   The first cut drifted for over a second before it did anything, and slow
+   is what read as cheap. This one does not dawdle: the apps are inside the
+   wings within half a second, they are turning fast almost at once, and the
+   whole thing is done in two and a half. They stay sharp nearly all the way
+   round — a blurred smear is not an app, and the point is that you see
+   which apps the platform has.
+
+   The ending is in app.js, because it lands on the real Hub: the apps pull
+   into the middle of the dove, the light opens out, and then each one goes
+   to where its own tile actually is.
+
+     0     white, and nothing else
+     250   the dove, and it begins to shine
+     600   the apps are inside the wings and turning
+     1300  the turn is flat out
+     1700  they pull in, the light opens, everything goes to its place
+     2500  landed; the greeting comes up                                    */
+
+.arrive{position:fixed; inset:0; z-index:90; display:grid; place-items:center; overflow:hidden}
+.arrive[hidden]{display:none}
+.arrive-sheet{position:absolute; inset:0; background:var(--paper)}
+.arrive-stage{position:relative; width:320px; height:320px; display:grid; place-items:center}
+
+/* The light the dove is in.
+   kharis-logo.png is a WHITE dove on nothing — which is why the top bar
+   inverts it. On a white screen it would be invisible, so it is lit from
+   behind instead of being recoloured: a violet glow with the dove inside
+   it, which is also what "bright and shining" asks for. */
+.arrive-halo{position:absolute; width:272px; height:272px; border-radius:50%;
+  background:radial-gradient(circle, rgb(var(--brand-rgb) / .97) 0%, rgb(var(--brand-rgb) / .82) 38%,
+    rgb(var(--brand-rgb) / .22) 60%, transparent 74%);
+  animation:arriveBloom 1.1s ease-out .2s both}
+
+/* Big enough to hold the apps: they turn inside its wingspan, not on a ring
+   outside it. */
+.arrive-dove{position:relative; z-index:2; width:196px; height:196px; object-fit:contain;
+  animation:arriveDove .45s cubic-bezier(.2,.9,.25,1) .2s both,
+            arriveShine 1.3s ease-in-out .3s both}
+
+/* The ring goes AROUND the dove, not across it. Ruth, 30 December: "the
+   apps are circling in a circle and not around the dove" — at 50px they
+   were going round in a little circle over its chest, which reads as a
+   separate thing happening on top of the dove rather than the dove being
+   the centre of it. At 112 they pass outside the wingtips, so the dove is
+   plainly what they are going round. */
+/* It never stops. Ruth, 30 December: "the apps paused during the circle, it
+   shouldnt pause."
+   The pause was the easing: a hard ease-in barely moves for its first third,
+   which looks like nothing happening. So the winding up is in the keyframes
+   and the timing is linear — it is turning properly from the first frame —
+   and when that run ends the ring carries straight on at speed while the
+   apps are taken off it one at a time. */
+.arrive-orbit{position:absolute; inset:0; z-index:3;
+  animation:arriveTurn .95s linear .45s both,
+            arriveStreak .95s linear .45s both,
+            arriveSpin .6s linear 1.4s infinite}
+/* Each one carries its own pool of light. Without it the violet app is
+   invisible against the violet glow, and a hard white chip behind it would
+   look like a sticker. It goes as they set off for the Hub. */
+.arrive-app{position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px;
+  padding:8px; box-sizing:border-box;
+  background:radial-gradient(circle, #FFFFFFF2 0%, #FFFFFFD9 48%, #FFFFFF59 66%, transparent 76%);
+  transform:rotate(var(--turn)) translateY(-112px) rotate(calc(-1 * var(--turn)));
+  transition:background .26s ease}
+.arrive-app.landing{background:none}
+/* The apps that are coming. They go round with the rest and are plainly
+   fainter, so the two that are ready are the ones the eye picks out. */
+.arrive-app.coming{opacity:.55}
+.arrive-app svg{width:100%; height:100%; display:block}
+
+@keyframes arriveDove{from{opacity:0; transform:scale(.72)} to{opacity:1; transform:scale(1)}}
+/* white on violet: the shine is the dove's own light, not a shadow */
+@keyframes arriveShine{
+  0%{filter:drop-shadow(0 0 4px #FFFFFF59)}
+  45%{filter:drop-shadow(0 0 26px #FFFFFFCC)}
+  100%{filter:drop-shadow(0 0 14px #FFFFFFA6)}}
+@keyframes arriveBloom{0%{opacity:0; transform:scale(.72)} 100%{opacity:.95; transform:scale(1)}}
+/* Three turns, winding up as it goes and moving from the first frame. The
+   acceleration is here rather than in the easing, so there is no dead
+   moment at the start. */
+@keyframes arriveTurn{0%{transform:rotate(0)} 30%{transform:rotate(150deg)}
+  62%{transform:rotate(430deg)} 100%{transform:rotate(1080deg)}}
+/* and straight on, at that speed, while the apps peel off it */
+@keyframes arriveSpin{from{transform:rotate(1080deg)} to{transform:rotate(1440deg)}}
+/* Sharp the whole way: each one is going to be picked out and shown, so it
+   has to be recognisable on the ring. */
+@keyframes arriveStreak{0%{opacity:0} 14%{opacity:1} 100%{opacity:1}}
+
+/* While the arrival is running the Hub is drawn but holds itself back, so
+   nothing is in two places at once: the tile appears as the app flying to
+   it lands on top of it. */
+.arriving .hub .app,.arriving .hubhead{opacity:0}
+
+/* and the Hub comes up after, whenever it is opened */
+@keyframes hubRise{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+.hubhead{animation:hubRise .5s ease both}
+.app{animation:hubRise .45s ease both; animation-delay:calc(.12s + var(--at,0) * .08s)}
+
+/* ---- the apps, from the waffle ----
+   Ruth, 30 December 2026, with the Microsoft 365 launcher beside her: the
+   squares in the corner should open the apps where you are, "instead of
+   taking me back to the other page". So it is a panel under the button,
+   with whatever you were doing still behind it. */
+.applauncher{position:fixed; z-index:60;
+  top:calc(env(safe-area-inset-top,0px) + 52px); left:12px; width:272px;
+  background:var(--surface); border:1px solid var(--line);
+  box-shadow:0 18px 42px rgb(var(--shade-rgb) / .16);
+  padding:14px; display:flex; flex-direction:column; gap:10px}
+.applauncher[hidden]{display:none}
+.launchhead{margin:0; font-size:var(--t-note); color:var(--dim)}
+.launchgrid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px}
+.launchapp{display:flex; flex-direction:column; align-items:center; gap:7px; text-align:center;
+  background:none; border:1px solid transparent; font:inherit; color:var(--text);
+  padding:12px 6px; cursor:pointer}
+.launchapp b{font-family:var(--display); font-weight:600; font-size:var(--t-note);
+  letter-spacing:-.01em; line-height:1.25}
+.launchapp:hover{background:var(--surface-2); border-color:var(--line-soft)}
+.launchapp:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+.launchapp .appicon{width:34px; height:34px}
+
+@media (max-width:700px){
+  .applauncher{left:8px; right:8px; width:auto}
+  .launchgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

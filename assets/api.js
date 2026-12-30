@@ -222,6 +222,19 @@ const API = (function () {
       (room ? '&room=' + encodeURIComponent(room) : '')),
 
    
+    /* ---- the Utility log --------------------------------------------------
+       The office only, every one of them. The API says so; this is only how
+       the screen asks. */
+    utilities: kind => call('GET', '/utilities' + (kind ? '?kind=' + encodeURIComponent(kind) : '')),
+    addSupplier: s => call('POST', '/utilities/suppliers', s),
+    editSupplier: (id, s) => call('PATCH', '/utilities/suppliers/' + id, s),
+    addMeter: m => call('POST', '/utilities/meters', m),
+    editMeter: (id, m) => call('PATCH', '/utilities/meters/' + id, m),
+    addReading: r => call('POST', '/utilities/readings', r),
+    editReading: (id, r) => call('PATCH', '/utilities/readings/' + id, r),
+    addBill: b => call('POST', '/utilities/bills', b),
+    editBill: (id, b) => call('PATCH', '/utilities/bills/' + id, b),
+
     shareCalendar: scope => call('POST', '/share/calendar', scope || {}),
     shareInvite: id => call('POST', '/bookings/' + id + '/invite', {}),
     myLinks: () => call('GET', '/share/links'),

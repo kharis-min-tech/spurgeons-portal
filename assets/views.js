@@ -1,4 +1,61 @@
 
+/* ===================== the Hub, and the apps on it =========================
+   Spurgeons Hub is a platform, not a room booking system with extras bolted
+   on. Ruth, 29 December 2026, with the Microsoft 365 app grid beside her: "i
+   want you to create this like microsoft 365, the different apps... spurgeons
+   version."
+
+   So the front screen of the Hub is the apps, and each app brings its own
+   menu with it. Which app you are in is worked out from the page you are on,
+   not kept in a second place — one thing to be wrong rather than two, and
+   Back on a phone keeps working without being told about any of it.         */
+/* Two lists in one, and the difference matters.
+ *
+ * THE GRID carries only what is actually built. Ruth, 30 December, at the
+ * three grey tiles: "remove these too." A door that does not open is not a
+ * door, so Inventory, Contracts and Find a room are not on it.
+ *
+ * THE CIRCLE on the way in carries all of them. Ruth, the same evening:
+ * "put like multiple apps around the circle and then highlight the booking
+ * system and utility log." Two things going round a dove looks thin; the
+ * whole platform going round it, with the two that are ready picked out of
+ * it and placed, says what the Hub is for.
+ *
+ * `soon` is what tells them apart. mayOpenApp refuses it, so it never
+ * reaches the grid, the launcher or anywhere it could be pressed. */
+const APPS = [
+  /* Called what it does on the grid. Ruth, 30 December: "this should rather
+     be named booking system." Kharis Seats is still its name everywhere
+     else; the tile is for somebody looking for the thing, not the brand. */
+  { key:'seats', name:'Booking system', tone:'seats', opens:() => homePageOf('seats') },
+  { key:'inventory', name:'Inventory', tone:'stock', soon:true },
+  { key:'utility', name:'Utility log', tone:'util', office:true, opens:() => 'utility' },
+  { key:'contracts', name:'Contracts', tone:'papers', soon:true },
+  { key:'map', name:'Find a room', tone:'map', soon:true },
+];
+
+/* Who goes round the dove: everything that is coming, and everything this
+   person may actually open. An office app somebody cannot open is not shown
+   to them even as a promise. */
+const appsInOrbit = () => APPS.filter(a => a.soon || mayOpenApp(a));
+
+/* Which app a page belongs to. Anything not named here is Kharis Seats,
+   which is where every page in the portal was until today. */
+const APP_OF = {
+  hub:'hub',
+  utility:'utility', meters:'utility', bills:'utility', suppliers:'utility',
+};
+const appOf = page => APP_OF[page] || 'seats';
+const appBy = key => APPS.find(a => a.key === key) || null;
+
+/* Whether this person may open an app at all. The office-only ones are shut
+   here so the tile does not appear, and shut again in the API so that hiding
+   the tile is not what keeps them out. */
+function mayOpenApp(app){
+  if (!app || app.soon) return false;
+  return app.office ? isAdmin() : true;
+}
+
 const NAVS = {
   person: [['pray','Come and pray','Prayer'],
            ['myday','My day','Mine'],['calendar','My calendar'],['mine','My bookings'],
@@ -13,7 +70,14 @@ const NAVS = {
            ['book','Book a room'],
            ['requests','Approvals','Decisions'],['codes','Door codes'],['scan','Check in'],
            ['foyer','Foyer screen','Setup'],
-           ['config','Configurations','Admin'],['logs','Logs']]
+           ['config','Configurations','Admin'],['logs','Logs']],
+
+  /* The Utility log. One app, four screens, and every one of them the
+     office's. */
+  utility: [['utility','Overview','Utility log'],
+            ['meters','Meters and readings'],
+            ['bills','Bills'],
+            ['suppliers','Suppliers']]
 };
 const ICONS = {
   rooms:'M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -40,7 +104,17 @@ const ICONS = {
 
   prayer:'M4 6h10M4 12h10M4 18h7M16.5 17.5l1.6 1.6 3.4-3.4',
 
-  lock:'M8 11V7.5a4 4 0 0 1 8 0V11M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z'
+  lock:'M8 11V7.5a4 4 0 0 1 8 0V11M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z',
+
+  /* The Hub itself, and the Utility log. */
+  hub:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  utility:'M12 21a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM12 13l3.5-3.5M12 13h.01',
+  meters:'M12 21a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM12 13l3.5-3.5M12 13h.01',
+  bills:'M6 3h12a1 1 0 0 1 1 1v17l-3-2-2 2-2-2-2 2-2-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6M9 16h3',
+  suppliers:'M3 8h11v9H3zM14 11h4l3 3v3h-7zM7.5 20a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 20a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+  stock:'M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5 12 12l9-4.5M12 12v9',
+  papers:'M8 3h7l4 4v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M5 7v13a1 1 0 0 0 1 1h10',
+  map:'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14'
 };
 const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
   'stroke-linecap="round" stroke-linejoin="round"><path d="' + (ICONS[k] || ICONS.rooms) + '"/></svg>';
@@ -138,7 +212,13 @@ function answerNoteHTML(attr, id, value, waitlist){
     esc(value || '') + '"></label>';
 }
 
+/* Where an app opens. Ruth, 29 December: everybody lands on the grid of
+   apps and picks one, the way Microsoft 365 does it. */
 function homePage(){
+  return 'hub';
+}
+function homePageOf(app){
+  if (app === 'utility') return 'utility';
   if (isAdmin()) return 'calendar';
   // A viewer has no day of their own, because they book nothing.
   return isViewer() ? 'calendar' : 'myday';
@@ -152,7 +232,13 @@ const LOCK_WHY = {
   codes:'There are no rooms to show a door code for.',
   foyer:'There are no rooms to put on the board.'
 };
+/* The menu is the menu of whichever app the page belongs to. The Hub's own
+   front screen has none at all: it is the grid, full width, and the way out
+   of every app is the same button in the corner. */
 function navFor(){
+  const app = appOf(S.page);
+  if (app === 'hub') return [];
+  if (app === 'utility') return NAVS.utility;
   return NAVS[isAdmin() ? 'admin' : isViewer() ? 'viewer' : 'person'];
 }
 
@@ -1105,12 +1191,628 @@ function viewLogs(){
     '</div>';
 }
 
+/* The app icons.
+ *
+ * Ruth, 30 December 2026: "make it more glassy, glossy, realistic... long
+ * exposure, filmic, gradient, dreamy."
+ *
+ * The forms stay as they were — a month for the booking system, readings as
+ * columns for the utility log — because those are what the icons mean, and
+ * they are abstract geometry rather than a picture of a thing, which is what
+ * keeps them out of emoji. What changes is the light on them.
+ *
+ * Every icon is now built in four layers, and the next one must be too:
+ *
+ *   BODY    the shape, filled with a gradient running down and slightly
+ *           right: light at the top, the colour in the middle, deep at the
+ *           foot. Three stops, one hue, no second colour anywhere.
+ *   GLOSS   white over the top half, strongest at the very top and gone by
+ *           the middle, with a curved lower edge. This is the whole of the
+ *           glass: a hard-edged white block looks like plastic.
+ *   RIM     a hairline of white around the outside, which is what an edge
+ *           of glass does to light.
+ *   MARK    whatever the icon has to say, in white, laid on last so it stays
+ *           crisp.
+ *
+ * Everything still lives between 6 and 42 in a 48 box, so two icons side by
+ * side carry the same weight.
+ */
+const APP_ART = (function () {
+  const T = {
+    seats:  { light:'#8B88F7', mid:'#3D3ADF', deep:'#262399' },
+    util:   { light:'#FFD166', mid:'#EF8E09', deep:'#A8470A' },
+    /* The three that are coming. They are only ever seen going round the
+       dove on the way in, never on the grid — but they are built to the
+       same four layers, so the day one of them is real its tile already
+       looks like the others. */
+    stock:  { light:'#5CE0A4', mid:'#0FA47A', deep:'#07614C' },
+    papers: { light:'#7DB9F5', mid:'#2F7FD6', deep:'#1B4E8F' },
+    map:    { light:'#F56F93', mid:'#D32F5B', deep:'#8E1839' },
+  };
+
+  /* The body gradient: light, the colour, deep. Down and slightly right,
+     which is where the light is coming from on every one of these. */
+  const body = (id, t) =>
+    '<linearGradient id="' + id + '" x1=".1" y1="0" x2=".75" y2="1">' +
+    '<stop offset="0" stop-color="' + t.light + '"/>' +
+    '<stop offset=".52" stop-color="' + t.mid + '"/>' +
+    '<stop offset="1" stop-color="' + t.deep + '"/></linearGradient>';
+  /* The gloss: white at the top, nothing by halfway. */
+  const gloss = id =>
+    '<linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#FFFFFF" stop-opacity=".46"/>' +
+    '<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>';
+  const svg = (defs, inner) =>
+    '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><defs>' + defs + '</defs>' + inner + '</svg>';
+
+  /* A day on the month grid, as a pane of the same glass. */
+  const cell = (col, row, lit) =>
+    '<rect x="' + (9 + col * 11) + '" y="' + (21 + row * 10) + '" width="8" height="7" rx="2" ' +
+    'fill="#FFFFFF" opacity="' + lit + '"/>';
+
+  /* A column of the reading chart: the glass tube, the light down its left
+     side, and the brighter cap where the top curves over. */
+  const column = (x, y, id) =>
+    '<rect x="' + x + '" y="' + y + '" width="9" height="' + (40 - y) + '" rx="3" fill="url(#' + id + ')"/>' +
+    '<rect x="' + (x + 1.6) + '" y="' + (y + 2) + '" width="2.6" height="' + (40 - y - 5) + '" rx="1.3" ' +
+      'fill="#FFFFFF" opacity=".3"/>' +
+    '<rect x="' + x + '" y="' + y + '" width="9" height="' + (40 - y) + '" rx="3" fill="none" ' +
+      'stroke="#FFFFFF" stroke-opacity=".3" stroke-width=".9"/>';
+
+  /* A rim of light round the edge of a shape, which is what glass does. */
+  const rim = (x, y, w, h, r) =>
+    '<rect x="' + (x + .5) + '" y="' + (y + .5) + '" width="' + (w - 1) + '" height="' + (h - 1) +
+    '" rx="' + r + '" fill="none" stroke="#FFFFFF" stroke-opacity=".32" stroke-width="1"/>';
+
+  return {
+    seats: svg(
+      body('seatsBody', T.seats) + gloss('seatsGloss') +
+      '<linearGradient id="seatsHead" x1=".1" y1="0" x2=".7" y2="1">' +
+        '<stop offset="0" stop-color="' + T.seats.mid + '"/>' +
+        '<stop offset="1" stop-color="' + T.seats.deep + '"/></linearGradient>',
+      '<rect x="6" y="8" width="36" height="32" rx="4" fill="url(#seatsBody)"/>' +
+      '<path d="M6 12a4 4 0 0 1 4-4h28a4 4 0 0 1 4 4v5H6z" fill="url(#seatsHead)"/>' +
+      /* the glass, curving away under the header */
+      '<path d="M6 12a4 4 0 0 1 4-4h28a4 4 0 0 1 4 4v7.5c-5.6 2.6-11.6 3.9-18 3.9S11.6 22.1 6 19.5z" ' +
+        'fill="url(#seatsGloss)"/>' +
+      cell(0, 0, '.5') + cell(1, 0, '.96') + cell(2, 0, '.5') +
+      cell(0, 1, '.42') + cell(1, 1, '.42') + cell(2, 1, '.42') +
+      '<rect x="6.5" y="8.5" width="35" height="31" rx="3.5" fill="none" stroke="#FFFFFF" ' +
+        'stroke-opacity=".34" stroke-width="1"/>'),
+
+    util: svg(
+      '<linearGradient id="utilA" x1=".1" y1="0" x2=".8" y2="1">' +
+        '<stop offset="0" stop-color="#FFE39B"/><stop offset=".5" stop-color="' + T.util.light + '"/>' +
+        '<stop offset="1" stop-color="' + T.util.mid + '"/></linearGradient>' +
+      '<linearGradient id="utilB" x1=".1" y1="0" x2=".8" y2="1">' +
+        '<stop offset="0" stop-color="' + T.util.light + '"/><stop offset=".5" stop-color="' + T.util.mid + '"/>' +
+        '<stop offset="1" stop-color="' + T.util.deep + '"/></linearGradient>' +
+      '<linearGradient id="utilC" x1=".1" y1="0" x2=".8" y2="1">' +
+        '<stop offset="0" stop-color="' + T.util.mid + '"/><stop offset=".5" stop-color="#C9650B"/>' +
+        '<stop offset="1" stop-color="' + T.util.deep + '"/></linearGradient>',
+      column(6, 26, 'utilA') + column(19.5, 18, 'utilB') + column(33, 8, 'utilC')),
+
+    /* Inventory: a stack of what the centre holds, each slab lit along its
+       top edge the way a shelf of glass would be. */
+    stock: svg(
+      body('stockBody', T.stock) + gloss('stockGloss'),
+      '<rect x="15" y="9" width="24" height="8" rx="2.5" fill="' + T.stock.light + '"/>' +
+      '<rect x="15" y="9" width="24" height="4" rx="2.5" fill="url(#stockGloss)"/>' +
+      '<rect x="10.5" y="20" width="28" height="8" rx="2.5" fill="url(#stockBody)"/>' +
+      '<rect x="10.5" y="20" width="28" height="4" rx="2.5" fill="url(#stockGloss)"/>' +
+      '<rect x="6" y="31" width="32" height="8" rx="2.5" fill="' + T.stock.deep + '"/>' +
+      rim(15, 9, 24, 8, 2.5) + rim(10.5, 20, 28, 8, 2.5) + rim(6, 31, 32, 8, 2.5)),
+
+    /* Contracts: sheets, the front one with its corner turned. */
+    papers: svg(
+      body('papersBody', T.papers) + gloss('papersGloss'),
+      '<rect x="19" y="6" width="23" height="29" rx="3" fill="' + T.papers.deep + '"/>' +
+      '<path d="M6 14a3 3 0 0 1 3-3h13l10 10v20a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z" fill="url(#papersBody)"/>' +
+      '<path d="M6 14a3 3 0 0 1 3-3h13l10 10v3.5c-5.2 2-10.7 3-16.5 3S10.6 25.5 6 23.6z" fill="url(#papersGloss)"/>' +
+      '<path d="M22 11l10 10H22z" fill="' + T.papers.light + '"/>' +
+      '<rect x="11" y="28" width="16" height="2.5" rx="1.25" fill="#FFFFFF"/>' +
+      '<rect x="11" y="34" width="11" height="2.5" rx="1.25" fill="#FFFFFF" opacity=".55"/>' +
+      rim(6, 11, 30, 33, 3)),
+
+    /* Find a room: a floor plan, three spaces and the walls between them. */
+    map: svg(
+      body('mapBody', T.map) + gloss('mapGloss'),
+      '<rect x="6" y="8" width="36" height="32" rx="3" fill="url(#mapBody)"/>' +
+      '<rect x="26.5" y="8" width="15.5" height="13.5" rx="3" fill="' + T.map.light + '"/>' +
+      '<rect x="26.5" y="26.5" width="15.5" height="13.5" rx="3" fill="' + T.map.deep + '"/>' +
+      '<rect x="22.5" y="8" width="4" height="32" fill="#FFFFFF"/>' +
+      '<rect x="26.5" y="21.5" width="15.5" height="5" fill="#FFFFFF"/>' +
+      '<path d="M6 11a3 3 0 0 1 3-3h30a3 3 0 0 1 3 3v6.5c-5.6 2.4-11.6 3.6-18 3.6S11.6 19.9 6 17.5z" ' +
+        'fill="url(#mapGloss)"/>' +
+      rim(6, 8, 36, 32, 3)),
+  };
+})();
+const appArt = tone => APP_ART[tone] || APP_ART.seats;
+
+
+
+
+
+/* ======================= the Hub's front screen ===========================
+   The apps, as a grid. Ruth, 29 December 2026, with the Microsoft 365 grid
+   beside her: the same idea, in the church's own colours.
+
+   A tile is a button and goes somewhere. An app that is not built yet is not
+   a button — it says when it is coming and cannot be pressed, because a tile
+   that does nothing when you press it is worse than no tile at all.        */
+function appTileHTML(app, at){
+  const soon = !!app.soon;
+  const badge = !soon && app.key === 'seats' && isAdmin()
+    ? openRequests().length + LATER.filter(b => b.status === 'pending').length : 0;
+  /* The icon and the name, and nothing else. Ruth, 30 December, at the line
+     of descriptions under the grid: "remove this." An app launcher is a
+     place you already know what you are looking for. What is not built yet
+     says so to anybody who hovers or presses it, which is where that
+     question is actually asked. */
+  const inside = '<span class="appicon ' + app.tone + '">' + appArt(app.tone) + '</span>' +
+    '<b>' + esc(app.name) + '</b>' +
+    (badge ? '<span class="badge">' + badge + '</span>' : '');
+  return soon
+    ? '<span class="app soon" aria-disabled="true" title="' + esc(app.name) + ' is being built">' +
+      inside + '<span class="vh"> (being built)</span></span>'
+    : '<button class="app" style="--at:' + (at || 0) + '" data-openapp="' + app.key + '">' +
+      inside + '</button>';
+}
+
+/* The apps, in a panel under the waffle.
+ *
+ * Ruth, 30 December 2026, pointing at the Microsoft 365 launcher: pressing
+ * the squares should open the apps where you are, "instead of taking me
+ * back to the other page". Somebody deep in the Register who wants the
+ * Utility log should not lose the Register to get there.
+ *
+ * Same tiles as the Hub's own screen, smaller, and the way to the Hub
+ * itself is at the foot of it. */
+function launcherHTML(){
+  const mine = APPS.filter(mayOpenApp);
+  return '<p class="launchhead">Your apps</p>' +
+    '<div class="launchgrid">' + mine.map(a =>
+      '<button class="launchapp" data-openapp="' + a.key + '">' +
+        '<span class="appicon ' + a.tone + '">' + appArt(a.tone) + '</span>' +
+        '<b>' + esc(a.name) + '</b>' +
+      '</button>').join('') + '</div>' +
+    '<button class="btn ghost sm wide" data-nav="hub">Hub home</button>';
+}
+
+function viewHub(){
+  const hour = Math.floor(S.now / HOUR);
+  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const first = String(S.user.name || '').split(' ')[0];
+  const mine = APPS.filter(mayOpenApp);
+  return '<div class="hub">' +
+    /* What lands after the dove: the greeting and the day, and nothing else.
+       Ruth asked for "Welcome back to Kharis" under it on 30 December and
+       took it off again the same evening. */
+    '<div class="hubhead">' +
+      '<h1>' + esc(greet) + ', ' + esc(first) + '</h1>' +
+      '<p class="sub">' + esc(longDate(TODAY_ISO)) + '</p>' +
+    '</div>' +
+    '<div class="apps">' + mine.map((a, i) => appTileHTML(a, i)).join('') + '</div>' +
+  '</div>';
+}
+
+/* ========================== the Utility log ===============================
+   The office only, every screen of it. The API says so; these screens are
+   drawn for somebody the API has already agreed to answer.                 */
+
+const utilPill = k => '<span class="pill kind ' + esc(k) + '">' + esc(utilWord(k)) + '</span>';
+
+const kindOptionsHTML = (sel, blank) =>
+  (blank ? '<option value="">' + esc(blank) + '</option>' : '') +
+  UTIL.kinds.map(k => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' +
+    esc(utilWord(k)) + '</option>').join('');
+
+function utilBandHTML(title, sub, button){
+  return '<div class="dashhead"><div class="band"><h1>' + esc(title) + '</h1>' +
+    '<p class="sub">' + esc(sub) + '</p></div>' + (button || '') + '</div>';
+}
+
+/* The photograph that goes with a reading or a bill. Ruth asked for one with
+   every reading: a number somebody typed is a number somebody can mistype,
+   and the picture of the dial settles it months later. */
+function photoFieldHTML(words){
+  if (!UTIL.canKeepPhotos) {
+    return '<p class="dim">The portal has nowhere to keep photographs at the moment, ' +
+      'so this one is being written down without a picture.</p>';
+  }
+  return '<label class="field">' + esc(words) +
+    '<span class="dim">A phone photograph is fine. It is shrunk before it is sent.</span>' +
+    '<input type="file" accept="image/*" capture="environment" data-utilpic="1"></label>' +
+    (S.utilPhoto
+      ? '<div class="utilpic"><img src="' + S.utilPhoto + '" alt="The picture about to be sent">' +
+        '<button type="button" class="btn ghost sm" data-utildroppic="1">Take it off</button></div>'
+      : '');
+}
+
+const utilCancelHTML = '<button class="btn ghost" data-utilcancel="1">Cancel</button>';
+
+/* ---- the overview -------------------------------------------------------- */
+
+function utilEmptyHTML(){
+  return '<div class="card plain stack"><h2>Nothing in the log yet</h2>' +
+    '<p class="muted">Start with who sends the bills, then the meters in the building. ' +
+    'After that a reading takes half a minute and the log does the sums.</p>' +
+    '<div class="row"><button class="btn" data-nav="suppliers">Add a supplier</button>' +
+    '<button class="btn ghost" data-nav="meters">Add a meter</button></div></div>';
+}
+
+function spendBarsHTML(spend){
+  const kinds = Object.keys(spend).sort((a, b) => spend[b] - spend[a]);
+  const most = kinds.length ? spend[kinds[0]] : 0;
+  if (!kinds.length) return '<p class="muted">No bills have been written down yet.</p>';
+  return '<div class="spendbars">' + kinds.map(k =>
+    '<div class="spendbar"><span class="nm">' + esc(utilWord(k)) + '</span>' +
+    '<span class="barwrap"><i class="' + esc(k) + '" style="width:' +
+      (most ? Math.max(2, Math.round(spend[k] / most * 100)) : 0) + '%"></i></span>' +
+    '<b>' + pounds(spend[k], true) + '</b></div>').join('') + '</div>';
+}
+
+function billChartHTML(){
+  const months = billMonths(12);
+  const most = months.reduce((n, m) => Math.max(n, m.pence), 0);
+  if (!most) return '';
+  return '<div class="card stack"><h2>What the last year cost</h2>' +
+    '<p class="muted">Each bill counted in the month it ends.</p>' +
+    '<div class="billchart">' + months.map(m =>
+      '<span class="bcol" title="' + esc(m.label + ' ' + m.year) + ': ' + pounds(m.pence, true) + '">' +
+      '<i style="height:' + Math.round(m.pence / most * 100) + '%"></i>' +
+      '<small>' + esc(m.label) + '</small></span>').join('') +
+    '</div></div>';
+}
+
+function viewUtility(){
+  if (!UTIL.loaded) return '<div class="card plain"><p class="muted">Getting the log…</p></div>';
+  const band = utilBandHTML('Utility log',
+    'What the building costs to run, and whether anybody has been near the meters.');
+  if (!UTIL.meters.length && !UTIL.bills.length && !UTIL.suppliers.length) {
+    return '<div class="stack">' + band + utilEmptyHTML() + '</div>';
+  }
+
+  const yearStart = shiftIso(TODAY_ISO, -365);
+  const spend = spendSince(yearStart);
+  const owed = billsUnpaid();
+  const due = metersToRead();
+  const late = owed.filter(b => b.due && b.due < TODAY_ISO);
+
+  return '<div class="stack">' + band +
+    '<div class="tiles">' +
+      '<div class="tile"><small>Billed in the last year</small><b>' + pounds(totalOf(spend), true) + '</b>' +
+        '<span class="dim">' + billsThatStand().length + ' bill' +
+        (billsThatStand().length === 1 ? '' : 's') + ' written down</span></div>' +
+      '<div class="tile' + (owed.length ? ' warn' : '') + '"><small>Not paid yet</small><b>' +
+        pounds(owed.reduce((n, b) => n + b.pence, 0), true) + '</b>' +
+        '<span class="dim">' + (owed.length ? owed.length + ' bill' + (owed.length === 1 ? '' : 's') +
+          (late.length ? ', ' + late.length + ' past the due date' : '') : 'Everything is paid') +
+        '</span></div>' +
+      '<div class="tile' + (due.length ? ' warn' : '') + '"><small>Meters to read</small><b>' +
+        due.length + '</b><span class="dim">' +
+        (due.length ? 'Nothing for over six weeks' : 'All read recently') + '</span></div>' +
+    '</div>' +
+
+    '<div class="card stack"><h2>Where the money went</h2>' +
+      '<p class="muted">The last twelve months, by utility.</p>' +
+      spendBarsHTML(spend) + '</div>' +
+
+    billChartHTML() +
+
+    (owed.length
+      ? '<div class="card stack"><h2>Waiting to be paid</h2>' +
+        '<div class="utillist">' + owed.slice(0, 5).map(billRowHTML).join('') + '</div>' +
+        (owed.length > 5 ? '<button class="btn ghost sm" data-nav="bills">See all the bills</button>' : '') +
+        '</div>'
+      : '') +
+
+    (due.length
+      ? '<div class="card stack"><h2>Nobody has read these</h2>' +
+        '<div class="utillist">' + due.map(m =>
+          '<article class="utilrow"><div class="row"><b>' + esc(m.name) + '</b>' + utilPill(m.utility) +
+          '<span class="spacer"></span><span class="dim">Last read ' +
+          esc(daysAgoWords(m.lastDaysAgo)) + '</span></div>' +
+          (m.where ? '<p class="dim">' + esc(m.where) + '</p>' : '') +
+          '<button class="btn sm" data-utilreading="' + m.id + '">Write down a reading</button>' +
+          '</article>').join('') + '</div></div>'
+      : '') +
+  '</div>';
+}
+
+/* ---- meters and readings ------------------------------------------------- */
+
+function meterFormHTML(m){
+  const kind = m ? m.utility : 'electricity';
+  return '<div class="card stack formcard">' +
+    '<h2>' + (m ? 'Change ' + esc(m.name) : 'Add a meter') + '</h2>' +
+    '<label class="field">What it is called<span class="dim">The name the office uses. ' +
+      '“Gas, main” or “Electricity, hall”.</span>' +
+      '<input id="u-m-name" maxlength="120" value="' + esc(m ? m.name : '') + '"></label>' +
+    '<div class="two">' +
+      '<label class="field">What it counts<select id="u-m-kind">' + kindOptionsHTML(kind) + '</select></label>' +
+      '<label class="field">Unit<span class="dim">kWh, m³, litres.</span>' +
+        '<input id="u-m-unit" maxlength="20" value="' +
+          esc(m ? m.unit : (UTIL_UNITS[kind] || '')) + '"></label>' +
+    '</div>' +
+    '<label class="field">Where it is<span class="dim">The whole reason half of this app exists. ' +
+      '“Boiler room, left of the door.”</span>' +
+      '<input id="u-m-where" maxlength="200" value="' + esc(m ? m.where : '') + '"></label>' +
+    '<div class="two">' +
+      '<label class="field">Serial number<span class="dim">MPAN, MPRN, or whatever is on the front.</span>' +
+        '<input id="u-m-serial" maxlength="60" value="' + esc(m ? m.serial : '') + '"></label>' +
+      '<label class="field">Who supplies it<select id="u-m-supplier">' +
+        '<option value="">Nobody written down yet</option>' +
+        UTIL.suppliers.map(sp => '<option value="' + sp.id + '"' +
+          (m && m.supplier === sp.id ? ' selected' : '') + '>' + esc(sp.name) +
+          ' · ' + esc(utilWord(sp.utility)) + '</option>').join('') +
+      '</select></label>' +
+    '</div>' +
+    (m ? '<label class="field">Is it still there<select id="u-m-status">' +
+        '<option value="in-use"' + (m.status === 'in-use' ? ' selected' : '') + '>In use</option>' +
+        '<option value="gone"' + (m.status === 'gone' ? ' selected' : '') + '>Gone</option>' +
+      '</select></label>' : '') +
+    '<div class="row"><button class="btn" data-utilsavemeter="' + (m ? m.id : 'new') + '">' +
+      (m ? 'Save the changes' : 'Add the meter') + '</button>' + utilCancelHTML + '</div>' +
+  '</div>';
+}
+
+function readingFormHTML(m){
+  return '<div class="card stack formcard">' +
+    '<h2>A reading of ' + esc(m.name) + '</h2>' +
+    (m.last ? '<p class="muted">Last read ' + esc(longDate(m.last.on)) + ' at ' +
+      esc(units(m.last.value, m.unit)) + '.</p>' : '<p class="muted">The first reading of this meter.</p>') +
+    '<div class="two">' +
+      '<label class="field">The day<input id="u-r-on" type="date" max="' + TODAY_ISO +
+        '" value="' + TODAY_ISO + '"></label>' +
+      '<label class="field">What the meter says' +
+        (m.unit ? '<span class="dim">In ' + esc(m.unit) + '.</span>' : '') +
+        '<input id="u-r-value" inputmode="decimal" autocomplete="off" placeholder="0"></label>' +
+    '</div>' +
+    photoFieldHTML('A photograph of the dial') +
+    '<label class="field">A note<span class="dim">Only if there is something to say.</span>' +
+      '<input id="u-r-note" maxlength="200"></label>' +
+    '<div class="row"><button class="btn" data-utilsavereading="' + m.id + '">Write it down</button>' +
+      utilCancelHTML + '</div>' +
+  '</div>';
+}
+
+function readingsTableHTML(m){
+  const list = readingsOf(m.id);
+  if (!list.length) return '<p class="muted">No readings yet.</p>';
+  return '<div class="utiltable readings">' +
+    '<div class="hd"><span>Day</span><span>Reading</span><span>Used</span><span>A day</span><span></span></div>' +
+    list.map(r => '<div class="rw' + (r.status !== 'ok' ? ' gone' : '') + '">' +
+      '<span>' + esc(shortDate(r.on)) + '<small>' + esc(r.by || '') + '</small></span>' +
+      '<span><b>' + esc(units(r.value, '')) + '</b></span>' +
+      '<span>' + (r.used === null || r.used === undefined ? '—' : esc(units(r.used, m.unit))) + '</span>' +
+      '<span>' + (r.perDay === null || r.perDay === undefined ? '—' : esc(units(r.perDay, m.unit))) + '</span>' +
+      '<span class="end">' +
+        (r.photo ? '<a class="linkbtn sm" href="' + esc(r.photo) + '" target="_blank" rel="noopener">Photo</a>' : '') +
+        (r.status === 'ok' ? '<button class="btn ghost sm" data-utildropreading="' + r.id + '">Take out</button>' : '') +
+      '</span>' +
+      (r.odd ? '<p class="odd">Worth a look: ' + esc(r.odd) + '.</p>' : '') +
+      (r.note ? '<p class="dim">' + esc(r.note) + '</p>' : '') +
+      (r.status !== 'ok' ? '<p class="dim">Taken out' + (r.removedWhy ? ': ' + esc(r.removedWhy) : '') + '.</p>' : '') +
+    '</div>').join('') + '</div>';
+}
+
+function meterCardHTML(m){
+  const open = S.utilOpen === m.id;
+  const changing = S.utilEdit === 'meter:' + m.id;
+  if (changing) return meterFormHTML(m);
+  return '<article class="card stack meter' + (m.status === 'gone' ? ' gone' : '') + '">' +
+    '<div class="row"><b class="mname">' + esc(m.name) + '</b>' + utilPill(m.utility) +
+      (m.status === 'gone' ? '<span class="pill flat">Gone</span>' : '') +
+      '<span class="spacer"></span>' +
+      '<button class="btn ghost sm" data-utileditmeter="' + m.id + '">Change</button></div>' +
+    '<div class="meterfacts">' +
+      (m.where ? '<span><small>Where</small>' + esc(m.where) + '</span>' : '') +
+      (m.serial ? '<span><small>Serial</small>' + esc(m.serial) + '</span>' : '') +
+      (m.supplierName ? '<span><small>Supplier</small>' + esc(m.supplierName) + '</span>' : '') +
+    '</div>' +
+    '<div class="lastread' + (m.lastDaysAgo === null || m.lastDaysAgo >= READING_OVERDUE_DAYS ? ' warn' : '') + '">' +
+      (m.last
+        ? '<b>' + esc(units(m.last.value, m.unit)) + '</b><span>Read ' + esc(daysAgoWords(m.lastDaysAgo)) +
+          ', ' + esc(longDate(m.last.on)) + '</span>' +
+          (m.last.perDay != null ? '<span class="dim">About ' + esc(units(m.last.perDay, m.unit)) +
+            ' a day since the reading before</span>' : '')
+        : '<b>No readings</b><span>Nobody has written this meter down yet</span>') +
+    '</div>' +
+    '<div class="row">' +
+      '<button class="btn sm" data-utilreading="' + m.id + '">Write down a reading</button>' +
+      (m.readings ? '<button class="btn ghost sm" data-utilopen="' + m.id + '" aria-expanded="' +
+        (open ? 'true' : 'false') + '">' + (open ? 'Hide the readings' : m.readings +
+        ' reading' + (m.readings === 1 ? '' : 's')) + '</button>' : '') +
+    '</div>' +
+    (S.utilAdd === 'reading:' + m.id ? readingFormHTML(m) : '') +
+    (open ? readingsTableHTML(m) : '') +
+  '</article>';
+}
+
+function kindFilterHTML(){
+  return '<label class="field">Utility<select id="u-kind">' +
+    '<option value="">Everything</option>' +
+    UTIL.kinds.map(k => '<option value="' + k + '"' + (k === S.utilKind ? ' selected' : '') + '>' +
+      esc(utilWord(k)) + '</option>').join('') + '</select></label>';
+}
+
+function viewMeters(){
+  if (!UTIL.loaded) return '<div class="card plain"><p class="muted">Getting the meters…</p></div>';
+  const adding = S.utilAdd === 'meter';
+  return '<div class="stack">' +
+    utilBandHTML('Meters and readings',
+      'Every meter in the building, where it is, and what it last said.',
+      '<button class="btn" data-utiladd="meter">Add a meter</button>') +
+    '<div class="logfilters">' + kindFilterHTML() + '</div>' +
+    (adding ? meterFormHTML(null) : '') +
+    (UTIL.meters.length
+      ? UTIL.meters.map(meterCardHTML).join('')
+      : '<div class="card plain stack"><h2>No meters yet</h2>' +
+        '<p class="muted">Add the ones in the building: electricity, gas, water, ' +
+        'and anything else the church is billed for. Write down where each one is ' +
+        'while you are standing in front of it.</p></div>') +
+  '</div>';
+}
+
+/* ---- bills --------------------------------------------------------------- */
+
+function billFormHTML(){
+  const kind = S.utilKind || 'electricity';
+  return '<div class="card stack formcard"><h2>Add a bill</h2>' +
+    '<div class="two">' +
+      '<label class="field">What it is for<select id="u-b-kind">' + kindOptionsHTML(kind) + '</select></label>' +
+      '<label class="field">Who sent it<select id="u-b-supplier">' +
+        '<option value="">Pick a supplier</option>' +
+        UTIL.suppliers.filter(sp => sp.status === 'current').map(sp =>
+          '<option value="' + sp.id + '" data-kind="' + esc(sp.utility) + '">' + esc(sp.name) +
+          ' · ' + esc(utilWord(sp.utility)) + '</option>').join('') +
+      '</select></label>' +
+    '</div>' +
+    '<div class="two">' +
+      '<label class="field">From<input id="u-b-from" type="date"></label>' +
+      '<label class="field">To<input id="u-b-to" type="date"></label>' +
+    '</div>' +
+    '<div class="two">' +
+      '<label class="field">How much<span class="dim">Pounds and pence.</span>' +
+        '<input id="u-b-amount" inputmode="decimal" placeholder="0.00"></label>' +
+      '<label class="field">Units used<span class="dim">If the bill says. Leave it empty if not.</span>' +
+        '<input id="u-b-used" inputmode="decimal"></label>' +
+    '</div>' +
+    '<div class="two">' +
+      '<label class="field">Due by<input id="u-b-due" type="date"></label>' +
+      '<label class="field">Reference<span class="dim">The number on the bill.</span>' +
+        '<input id="u-b-ref" maxlength="60"></label>' +
+    '</div>' +
+    '<label class="field">Which meter<span class="dim">Only if it is for one. A standing ' +
+      'charge for the whole site is for none.</span>' +
+      '<select id="u-b-meter"><option value="">No meter in particular</option>' +
+      UTIL.meters.map(m => '<option value="' + m.id + '" data-kind="' + esc(m.utility) + '">' +
+        esc(m.name) + '</option>').join('') + '</select></label>' +
+    photoFieldHTML('A photograph of the bill') +
+    '<label class="field">A note<input id="u-b-note" maxlength="200"></label>' +
+    '<div class="row"><button class="btn" data-utilsavebill="1">Add the bill</button>' +
+      utilCancelHTML + '</div>' +
+  '</div>';
+}
+
+function billRowHTML(b){
+  const late = !b.paid && b.due && b.due < TODAY_ISO;
+  const m = b.meter ? meterById(b.meter) : null;
+  return '<article class="utilrow' + (b.status !== 'ok' ? ' gone' : '') + '">' +
+    '<div class="row"><b>' + esc(b.supplierName || 'A supplier') + '</b>' + utilPill(b.utility) +
+      '<span class="spacer"></span><b class="amount">' + pounds(b.pence) + '</b></div>' +
+    '<p class="muted">' + esc(shortDate(b.from)) + ' to ' + esc(longDate(b.to)) +
+      (b.used != null ? ' · ' + esc(units(b.used, m ? m.unit : '')) : '') +
+      (b.reference ? ' · ' + esc(b.reference) : '') + '</p>' +
+    '<div class="row">' +
+      (b.status !== 'ok'
+        ? '<span class="pill flat">Taken out' + (b.removedWhy ? ': ' + esc(b.removedWhy) : '') + '</span>'
+        : b.paid
+          ? '<span class="pill free">Paid ' + esc(shortDate(b.paid)) + '</span>'
+          : '<span class="pill ' + (late ? 'gone' : 'held') + '">' +
+            (b.due ? (late ? 'Was due ' : 'Due ') + esc(shortDate(b.due)) : 'Not paid') + '</span>') +
+      '<span class="spacer"></span>' +
+      (b.photo ? '<a class="linkbtn sm" href="' + esc(b.photo) + '" target="_blank" rel="noopener">Photo</a>' : '') +
+      (b.status === 'ok' && !b.paid ? '<button class="btn sm" data-utilpaid="' + b.id + '">Mark it paid</button>' : '') +
+      (b.status === 'ok' ? '<button class="btn ghost sm" data-utildropbill="' + b.id + '">Take out</button>' : '') +
+    '</div>' +
+    (b.note ? '<p class="dim">' + esc(b.note) + '</p>' : '') +
+  '</article>';
+}
+
+function viewBills(){
+  if (!UTIL.loaded) return '<div class="card plain"><p class="muted">Getting the bills…</p></div>';
+  const only = S.utilBillShow === 'unpaid';
+  const list = only ? billsUnpaid() : UTIL.bills;
+  const owed = billsUnpaid();
+  return '<div class="stack">' +
+    utilBandHTML('Bills', 'What the church was charged, and whether it has been paid.',
+      '<button class="btn" data-utiladd="bill">Add a bill</button>') +
+    '<div class="logfilters">' + kindFilterHTML() +
+      '<label class="field">Show<select id="u-billshow">' +
+        '<option value="all"' + (only ? '' : ' selected') + '>Every bill</option>' +
+        '<option value="unpaid"' + (only ? ' selected' : '') + '>Not paid yet</option>' +
+      '</select></label></div>' +
+    (S.utilAdd === 'bill' ? billFormHTML() : '') +
+    (owed.length && !only
+      ? '<p class="muted">' + owed.length + ' bill' + (owed.length === 1 ? '' : 's') +
+        ' still to pay, ' + pounds(owed.reduce((n, b) => n + b.pence, 0), true) + ' in all.</p>'
+      : '') +
+    (list.length
+      ? '<div class="utillist">' + list.map(billRowHTML).join('') + '</div>'
+      : '<div class="card plain"><p class="muted">' +
+        (only ? 'Every bill in the log has been paid.' : 'No bills written down yet.') +
+        '</p></div>') +
+  '</div>';
+}
+
+/* ---- suppliers ----------------------------------------------------------- */
+
+function supplierFormHTML(sp){
+  return '<div class="card stack formcard">' +
+    '<h2>' + (sp ? 'Change ' + esc(sp.name) : 'Add a supplier') + '</h2>' +
+    '<div class="two">' +
+      '<label class="field">Who they are<input id="u-s-name" maxlength="120" value="' +
+        esc(sp ? sp.name : '') + '"></label>' +
+      '<label class="field">What they supply<select id="u-s-kind">' +
+        kindOptionsHTML(sp ? sp.utility : 'electricity') + '</select></label>' +
+    '</div>' +
+    '<div class="two">' +
+      '<label class="field">Account number<span class="dim">What to quote on the phone.</span>' +
+        '<input id="u-s-account" maxlength="60" value="' + esc(sp ? sp.account : '') + '"></label>' +
+      '<label class="field">Phone<input id="u-s-phone" maxlength="40" value="' +
+        esc(sp ? sp.phone : '') + '"></label>' +
+    '</div>' +
+    '<label class="field">Email<input id="u-s-email" maxlength="120" value="' +
+      esc(sp ? sp.email : '') + '"></label>' +
+    '<label class="field">A note<input id="u-s-note" maxlength="200" value="' +
+      esc(sp ? sp.note : '') + '"></label>' +
+    (sp ? '<label class="field">Are they still the supplier<select id="u-s-status">' +
+        '<option value="current"' + (sp.status === 'current' ? ' selected' : '') + '>Yes, current</option>' +
+        '<option value="ended"' + (sp.status === 'ended' ? ' selected' : '') + '>No, ended</option>' +
+      '</select></label>' : '') +
+    '<div class="row"><button class="btn" data-utilsavesupplier="' + (sp ? sp.id : 'new') + '">' +
+      (sp ? 'Save the changes' : 'Add the supplier') + '</button>' + utilCancelHTML + '</div>' +
+  '</div>';
+}
+
+function viewSuppliers(){
+  if (!UTIL.loaded) return '<div class="card plain"><p class="muted">Getting the suppliers…</p></div>';
+  return '<div class="stack">' +
+    utilBandHTML('Suppliers', 'Who sends each bill, and the account number to quote.',
+      '<button class="btn" data-utiladd="supplier">Add a supplier</button>') +
+    '<div class="logfilters">' + kindFilterHTML() + '</div>' +
+    (S.utilAdd === 'supplier' ? supplierFormHTML(null) : '') +
+    (UTIL.suppliers.length
+      ? UTIL.suppliers.map(sp => S.utilEdit === 'supplier:' + sp.id ? supplierFormHTML(sp) :
+          '<article class="card stack supplier' + (sp.status === 'ended' ? ' gone' : '') + '">' +
+          '<div class="row"><b class="mname">' + esc(sp.name) + '</b>' + utilPill(sp.utility) +
+            (sp.status === 'ended' ? '<span class="pill flat">Ended</span>' : '') +
+            '<span class="spacer"></span>' +
+            '<button class="btn ghost sm" data-utileditsupplier="' + sp.id + '">Change</button></div>' +
+          '<div class="meterfacts">' +
+            (sp.account ? '<span><small>Account</small>' + esc(sp.account) + '</span>' : '') +
+            (sp.phone ? '<span><small>Phone</small>' + esc(sp.phone) + '</span>' : '') +
+            (sp.email ? '<span><small>Email</small>' + esc(sp.email) + '</span>' : '') +
+          '</div>' +
+          (sp.note ? '<p class="dim">' + esc(sp.note) + '</p>' : '') +
+          '</article>').join('')
+      : '<div class="card plain stack"><h2>No suppliers yet</h2>' +
+        '<p class="muted">Start here. A bill has to come from somebody, so the log asks ' +
+        'for the supplier before it will take the bill.</p></div>') +
+  '</div>';
+}
+
 const VIEWS = {
+  hub:viewHub,
   invite:viewInvite, ask:viewAsk, calendar:viewCalendar,
   pray:viewPray, prayer:viewPrayer,
   register:viewRegister, myday:viewMyRegister,
   rooms:viewRooms, mine:viewMine, book:viewBook, scan:viewScan,
-  requests:viewRequests, codes:viewCodes, config:viewConfig, logs:viewLogs
+  requests:viewRequests, codes:viewCodes, config:viewConfig, logs:viewLogs,
+  /* The Utility log. */
+  utility:viewUtility, meters:viewMeters, bills:viewBills, suppliers:viewSuppliers
 };
 
 /* ================= the calendar ===========================================

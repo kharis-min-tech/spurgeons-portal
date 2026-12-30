@@ -119,6 +119,17 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
         <path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
+    <!-- All the apps. The same square of squares Microsoft 365 uses, because
+         it is the one everybody in the office already knows the meaning of.
+         It goes to the Hub's front screen from anywhere in any app. -->
+    <button class="waffle" data-allapps="1" aria-label="All the apps" title="All the apps">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <rect x="3" y="3" width="5" height="5" rx="1.2"/><rect x="9.5" y="3" width="5" height="5" rx="1.2"/>
+        <rect x="16" y="3" width="5" height="5" rx="1.2"/><rect x="3" y="9.5" width="5" height="5" rx="1.2"/>
+        <rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><rect x="16" y="9.5" width="5" height="5" rx="1.2"/>
+        <rect x="3" y="16" width="5" height="5" rx="1.2"/><rect x="9.5" y="16" width="5" height="5" rx="1.2"/>
+        <rect x="16" y="16" width="5" height="5" rx="1.2"/></svg>
+    </button>
     <div class="brand">
       <img src="kharis-logo.png" alt="">
       <div><b>Spurgeons Hub</b><small>Kharis Ministries</small></div>
@@ -132,6 +143,10 @@
     </button>
     <div class="who"><span class="nm" id="whoname"></span><span class="avatar" id="whoinit"></span></div>
   </header>
+  <!-- The apps, from the waffle. Ruth, 30 December, with the Microsoft 365
+       launcher beside her: it opens where you are, "instead of taking me
+       back to the other page". -->
+  <div class="applauncher" id="applauncher" hidden></div>
   <p class="staleword" id="stale" role="status" hidden></p>
   <div class="shell">
     <div class="navwrap" id="navwrap">
@@ -180,6 +195,39 @@
     <span class="dim">Spurgeons Hub · read-only calendar link</span>
   </div>
 </section>
+
+<!-- Signing in.
+     Ruth, 30 December: "the minute a user logins in they should see a dove
+     the kharis dove... it should be bright and shining like moving but the
+     dove should contain the different apps all together, and then it moves
+     in a cirle slowly and then very fast and then thats when it hits the
+     page... but first the screen should be white and then the dove and then
+     the good morning."
+     So: white, the dove, the apps turning round it, slow then fast enough to
+     streak, and the Hub underneath as it clears. Somebody who has asked
+     their device for less movement never sees it. -->
+<div class="arrive" id="arrive" hidden aria-hidden="true">
+  <!-- The white is its own layer, so it can clear while the dove and the
+       apps are still moving over the Hub underneath. -->
+  <span class="arrive-sheet" id="arrive-sheet"></span>
+  <div class="arrive-stage">
+    <span class="arrive-halo" id="arrive-halo"></span>
+    <span class="arrive-orbit" id="arrive-orbit"></span>
+    <img class="arrive-dove" id="arrive-dove" src="kharis-logo.png" alt="">
+  </div>
+</div>
+
+<!-- The moment an app is opened. Ruth, 30 December: "the minute you click on
+     it for the loading part there icon needs to show up for just seconds."
+     The app behind it is already being drawn and fetched; this covers the
+     half second where it would otherwise flicker into place. -->
+<div class="splash" id="splash" hidden aria-hidden="true">
+  <div class="splashin">
+    <span class="splashicon" id="splash-art"></span>
+    <b id="splash-name"></b>
+    <span class="splashbar"><i></i></span>
+  </div>
+</div>
 
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="modal-root"></div>

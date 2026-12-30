@@ -248,6 +248,20 @@ const REFUSALS = {
     'Taking a link back has to say who did it.',
   share_links_expires_after_making:
     'A link has to last longer than no time at all.',
+
+  // The Utility log.
+  utility_readings_one_a_day:
+    'That meter already has a reading for that day. Change that one rather than adding a second.',
+  utility_reading_photo_whole:
+    'A photograph of a meter has to say what kind of picture it is.',
+  utility_reading_removed_paired:
+    'A reading taken out has to say who took it out and when.',
+  utility_bill_period:
+    'A bill cannot end before it starts.',
+  utility_bill_photo_whole:
+    'A photograph of a bill has to say what kind of picture it is.',
+  utility_bill_removed_paired:
+    'A bill taken out has to say who took it out and when.',
   share_links_points_somewhere:
     'A link has to point at something.',
   people_demo_is_never_an_owner:

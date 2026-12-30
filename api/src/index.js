@@ -21,6 +21,7 @@ import * as requests from './routes_requests.js';
 import * as prayer from './routes_prayer.js';
 import * as series from './routes_recurring.js';
 import * as admin from './routes_admin.js';
+import * as utilities from './routes_utilities.js';
 import { sweep } from './sweep.js';
 import { serve as servePhoto, canStorePhotos } from './photos.js';
 import * as share from './routes_share.js';
@@ -109,6 +110,14 @@ async function handle(request, env, ctx) {
       case 'POST /share/calendar':  return share.shareCalendar(sql, request, who, await bodyOf(request), env);
       case 'GET /emails':           return admin.emails(sql, request, who);
       case 'GET /logs':             return admin.logs(sql, request, who);
+
+      /* The Utility log — the second app on the Hub. The office only, every
+         route of it. See routes_utilities.js. */
+      case 'GET /utilities':           return utilities.all(sql, request, who, env);
+      case 'POST /utilities/suppliers': return utilities.addSupplier(sql, request, who, await bodyOf(request));
+      case 'POST /utilities/meters':    return utilities.addMeter(sql, request, who, await bodyOf(request));
+      case 'POST /utilities/readings':  return utilities.addReading(sql, request, who, await bodyOf(request), env);
+      case 'POST /utilities/bills':     return utilities.addBill(sql, request, who, await bodyOf(request), env);
       case 'GET /logs/days':        return admin.logDays(sql, request, who);
       case 'GET /register.csv':     return registerCsv(sql, request, who);
 
@@ -219,6 +228,17 @@ async function handle(request, env, ctx) {
       return bookings.acceptInvite(sql, request, who, got);
     }
 
+    const util = /^\/utilities\/(suppliers|meters|readings|bills)\/(\d+)$/.exec(route);
+    if (util && method === 'PATCH') {
+      const id = Number(util[2]);
+      switch (util[1]) {
+        case 'suppliers': return utilities.editSupplier(sql, request, who, id, body);
+        case 'meters':    return utilities.editMeter(sql, request, who, id, body);
+        case 'readings':  return utilities.editReading(sql, request, who, id, body, env);
+        case 'bills':     return utilities.editBill(sql, request, who, id, body, env);
+      }
+    }
+
     const dept = /^\/departments\/(\d+)$/.exec(route);
     if (dept && method === 'PATCH') return admin.editDepartment(sql, request, who, Number(dept[1]), body);
 
@@ -267,7 +287,13 @@ async function health(env, ctx) {
                     'booking_events', 'emails', 'settings',
                     'auth_codes', 'sessions', 'sso_handshakes', 'room_photos',
                     'share_links', 'door_cards', 'remembered_devices',
-                    'prayer_signups'];
+                    'prayer_signups',
+                    /* The Utility log. All four arrive in one migration
+                       inside one transaction, so either they are all here or
+                       none of them is — which is why there are no utility
+                       columns in the list below. */
+                    'utility_suppliers', 'utility_meters',
+                    'utility_readings', 'utility_bills'];
     const missing = NEEDED.filter(t => !seen.tables.includes(t));
 
     /* Tables are not enough. A migration that adds a column to a table that

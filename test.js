@@ -557,6 +557,10 @@ section('Everybody who books, books the same way');
   ok('and no list for a role the church does not have',
      !/^\s*member: \[/m.test(vsrc) && !/^\s*leader: \[/m.test(vsrc));
 
+  /* The menu belongs to whichever app the page is in, so these are asked
+     from inside Kharis Seats. On the Hub's own front screen there is no menu
+     for anybody, which is checked where the Hub is. */
+  run("S.page = 'rooms'; true");
   as('Esther Nwosu', 'user', 8);
   const user = run('navFor().map(n => n[0]).join()');
   as('Joy Mensah', 'member', 2);
@@ -572,8 +576,8 @@ section('Everybody who books, books the same way');
   ok('the onsite team get the calendar and the rooms', viewer === 'calendar,rooms', viewer);
   ok('and nothing that books anything',
      !/book|scan|mine|myday|pray/.test(viewer));
-  ok('so they land on the calendar, not on a day of their own',
-     run('homePage()') === 'calendar');
+  ok('so inside Seats they land on the calendar, not on a day of their own',
+     run("homePageOf('seats')") === 'calendar');
   ok('and the portal knows they do not book',
      run('String(canBook())') === 'false' && run('String(isViewer())') === 'true');
   as('Esther Nwosu', 'user', 8);
@@ -1123,10 +1127,11 @@ ok('and where people go to book one',
 /* Prayer sits at the top of the menu. The screen somebody lands on did not
    move with it, which is the thing that would have been easy to get wrong. */
 ok('Prayer is the first thing in the menu',         run('navFor()[0][0]') === 'prayer');
-ok('and the office still lands on the calendar',    run('homePage()') === 'calendar');
+ok('and the office still lands on the calendar inside Seats',
+   run("homePageOf('seats')") === 'calendar');
 as('Esther Nwosu', 'member', 8);
 ok('a member\u2019s menu starts with prayer too',        run('navFor()[0][0]') === 'pray');
-ok('and she still lands on her day',                run('homePage()') === 'myday');
+ok('and she still lands on her day inside Seats',  run("homePageOf('seats')") === 'myday');
 
 /* Prayer is the first group and nothing more. It had a panel with a light
    travelling round it for a day; Ruth, 11 December: "remove the moving
@@ -2309,9 +2314,13 @@ section('Buttons wear the soft wash');
    lilac. */
 ok('the wash is named once, and is one flat colour',
    /--wash:#ECD9FA/.test(CSS) && !/--wash[a-z-]*-far/.test(CSS));
+/* The two hour lines, and the light behind the dove on the way in. Ruth
+   asked for that one to be "bright and shining... dreamy", which is a glow,
+   and a glow is a gradient. Everything behind the front door stays flat. */
 ok('nothing fades from one colour to another',
-   (CSS.match(/gradient\([^;]*/g) || []).every(g => /2px,transparent 2px\)/.test(g)),
-   'the only two left draw the thin line at each hour');
+   CSS_RULES.filter(r => /gradient\(/.test(r))
+     .every(r => /2px,transparent 2px\)/.test(r) || /\.arrive/.test(selOf(r))),
+   'the hour lines, and the light behind the dove');
 /* The one exception, and it is a deliberate one. Ruth drew the front door
    twice, for a desk and for a phone, and the buttons on it are pills both
    times. Everything behind the front door stays square. The check now says
@@ -4249,6 +4258,457 @@ ok('no meaning is written out as numbers further down',
 ok('the thumb size is said once', (RAW_CSS.match(/\b44px\b/g) || []).length === 1 && SHARED['--tap'] === '44px');
 ok('and so is the end of the day', !/\b1440\b/.test(['data.js','views.js','app.js']
    .map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('')));
+
+
+/* =================== the Hub, and the Utility log on it ====================
+   Ruth, 29 December 2026: the portal is a hub of apps, like Microsoft 365,
+   and the second app on it is the Utility log, "for admin only, admin can
+   only have access to see this".
+
+   The API is what actually keeps the log shut, and api/test/routes.utilities
+   insists on that for every address it has. These are the screens: that the
+   grid offers nobody an app they cannot open, and that the Utility log draws
+   from what the API said rather than from anything this browser decided.   */
+
+section('The Hub is a grid of apps');
+const APPS_TONES = 15;   // three tones each, across five apps, none shared
+
+as('Ruth Hilary', 'owner', 1);
+ok('everybody lands on the grid, whatever their role', run('homePage()') === 'hub');
+as('Esther Nwosu', 'user', 8);
+ok('including somebody who only books a room',   run('homePage()') === 'hub');
+
+ok('the grid has no menu beside it, so it has the width',
+   run("S.page = 'hub'; navFor().length") === 0);
+ok('and every other page keeps the menu its app brings',
+   run("S.page = 'rooms'; navFor().length") > 0);
+
+as('Samuel Boateng', 'admin', 9);
+run("S.page = 'hub'; true");
+const HUB = run('viewHub()');
+ok('the office is offered the booking system and the Utility log',
+   /data-openapp="seats"/.test(HUB) && /data-openapp="utility"/.test(HUB));
+ok('and the booking tile is called what it does, not what it is branded',
+   /Booking system/.test(HUB) && !/Kharis Seats/.test(HUB));
+/* Ruth, 30 December, at the three grey tiles: "remove these too." A door
+   that does not open is not a door. */
+ok('and nothing on the grid is a door that will not open',
+   !/class="app soon"/.test(HUB) && !/Being built/.test(HUB) &&
+   run("APPS.filter(mayOpenApp).every(a => !a.soon)") === true &&
+   run("APPS.filter(a => a.soon).length") === 3,
+   'the three that are coming exist, and are kept off every screen');
+ok('the apps that are coming are not on it at all',
+   !/Inventory/.test(HUB) && !/Contracts/.test(HUB) && !/Find a room/.test(HUB));
+
+as('Esther Nwosu', 'user', 8);
+const HUB_HERS = run('viewHub()');
+ok('somebody who books a room is not shown the Utility log at all',
+   !/data-openapp="utility"/.test(HUB_HERS) && /data-openapp="seats"/.test(HUB_HERS));
+ok('and cannot open it by asking for it',
+   run("String(mayOpenApp(appBy('utility')))") === 'false');
+ok('nor can the onsite team',
+   run("S.user.role='viewer'; String(mayOpenApp(appBy('utility')))") === 'false');
+ok('the office can',
+   run("S.user.role='admin'; String(mayOpenApp(appBy('utility')))") === 'true');
+ok('and an Owner, who is above the office',
+   run("S.user.role='owner'; String(mayOpenApp(appBy('utility')))") === 'true');
+
+/* Ruth, 30 December, at the grid: "the icons need to be more real, 3d and
+   brighter and much smaller", and the line under it: "remove this". */
+ok('nothing is explained under the grid any more',
+   !/More apps are being built/.test(HUB) && !/hubfoot/.test(VIEWS_SRC + CSS));
+/* Ruth, 30 December, at the line of descriptions under the tiles: "remove
+   this." A launcher is a place you already know what you are looking for. */
+ok('a tile is its picture and its name, and nothing else',
+   !/<small>/.test(HUB) && !/Being built/.test(HUB) && !/\bwhat:/.test(VIEWS_SRC));
+
+ok('every app is drawn as a picture of itself, not a line glyph on a square',
+   run("Object.keys(APP_ART).sort().join()") === 'map,papers,seats,stock,util' &&
+   run("APPS.every(a => !!APP_ART[a.tone])") === true &&
+   /class="appicon seats">/.test(HUB) && /class="appicon util">/.test(HUB),
+   'including the three that are only ever seen going round the dove');
+ok('each one is built from shapes lying over each other, which is where the depth is',
+   run("APPS.every(a => (APP_ART[a.tone].match(/<(path|rect|circle|ellipse)/g) || []).length >= 3)") === true);
+ok('and they are much smaller than they were',
+   /\.appicon\{width:40px; height:40px/.test(CSS));
+
+/* Ruth, 30 December: "make it more glassy, glossy, realistic... long
+   exposure, filmic, gradient, dreamy." Glass is three things, and an icon
+   missing any one of them goes back to looking like plastic: a tone running
+   down the body, white over the top half only, and a hairline round the
+   edge where an edge of glass catches the light. */
+ok('every icon is glass: a tone down the body, a gloss on top, a rim round it',
+   run("APPS.every(a => {" +
+       " const art = APP_ART[a.tone];" +
+       " const body = /<stop[^>]*\\/><stop[^>]*\\/><stop[^>]*\\/>/.test(art.replace(/\\s+/g, ''));" +
+       " const gloss = /stop-opacity=\"\\.?\\d/.test(art) || /fill=\"#FFFFFF\" opacity=\"\\./.test(art);" +
+       " const rim = /stroke=\"#FFFFFF\"|stroke-opacity/.test(art);" +
+       " return body && gloss && rim; })") === true);
+ok('and the light comes from the same place on all of them',
+   run("APPS.every(a => (APP_ART[a.tone].match(/<linearGradient[^>]*/g) || [])" +
+       ".every(g => /x1=\"\\.?0?\\.?1?\"/.test(g) || /x1=\"0\"/.test(g)))") === true);
+ok('everything still sits inside the one live area, so two icons weigh the same',
+   run("APPS.every(a => (APP_ART[a.tone].match(/[xy]=\"(-?[\\d.]+)\"/g) || [])" +
+       ".every(v => { const n = +v.slice(3, -1); return n >= 0 && n <= 42; }))") === true);
+ok('no two apps share a colour, so the grid is read by colour before it is read',
+   run("(function(){ const seen = {};" +
+       " for (const a of APPS) for (const c of (APP_ART[a.tone].match(/#[0-9A-F]{6}/gi) || [])) {" +
+       "   const k = c.toUpperCase(); if (k === '#FFFFFF') continue;" +
+       "   if (seen[k] && seen[k] !== a.key) return false; seen[k] = a.key; }" +
+       " return true; })()") === true);
+/* The glow lives in one place: the keyframes that make the dove shine. */
+const SHINE = (function(){
+  const at = CSS.indexOf('@keyframes arriveShine');
+  if (at < 0) return '';
+  const next = CSS.indexOf('@keyframes', at + 10);
+  return CSS.slice(at, next < 0 ? CSS.length : next);
+})();
+ok('nothing behind the front door wears a glow except the dove',
+   (SHINE.match(/drop-shadow/g) || []).length > 0 &&
+   (CSS.match(/drop-shadow/g) || []).length === (SHINE.match(/drop-shadow/g) || []).length);
+
+
+/* Ruth: "the minute you click on it for the loading part there icon needs to
+   show up for just seconds." */
+ok('opening an app shows that app\u2019s own icon while it comes',
+   /showSplash\(app\);\s*\n\s*go\(app\.opens\(\)\)/.test(APP_SRC) &&
+   /\$\('splash-art'\)\.innerHTML = appArt\(app\.tone\)/.test(APP_SRC));
+ok('and the app is drawn underneath while it is up, so nothing is waiting on it',
+   /const SPLASH_MS = \d+;/.test(APP_SRC) &&
+   /splashTimer = setTimeout\(\(\) => \{ \$\('splash'\)\.hidden = true; \}, SPLASH_MS\)/.test(APP_SRC));
+ok('it takes itself away, and is not something to be dismissed',
+   /id="splash" hidden aria-hidden="true"/.test(INDEX_HTML) &&
+   !/data-closesplash|splash[^}]*cursor:pointer/.test(APP_SRC + CSS));
+
+ok('every page of the log belongs to the log, and nothing else does',
+   run("['utility','meters','bills','suppliers'].every(p => appOf(p) === 'utility')") === true &&
+   run("appOf('calendar')") === 'seats' && run("appOf('hub')") === 'hub');
+
+ok('the screens never decide it for themselves: the API is asked every time',
+   /appOf\(p\) === 'utility'\) refreshUtilities\(\)/.test(APP_SRC));
+ok('and somebody who is not the office is put back on the grid',
+   /appOf\(S\.page\) === 'utility' && !isAdmin\(\)\) S\.page = 'hub'/.test(APP_SRC));
+
+/* ---- the dove, on the way in ----
+   Ruth, 30 December: "the minute a user logins in they should see a dove
+   the kharis dove... bright and shining like moving but the dove should
+   contain the different apps all together, and then it moves in a cirle
+   slowly and then very fast and then thats when it hits the page... but
+   first the screen should be white and then the dove and then the good
+   morning." Every beat of that is checked here, in the order she said it. */
+section('Signing in: the dove');
+
+const ARR = (function(){
+  const at = CSS.indexOf('/* ===================== signing in: the dove');
+  return at < 0 ? '' : CSS.slice(at);
+})();
+
+ok('first the screen is white, and nothing is on it',
+   /\.arrive-sheet\{[^}]*background:var\(--paper\)/.test(ARR) &&
+   /\.arrive-dove\{[^}]*animation:arriveDove [^;}]*\s\.2s both/.test(ARR),
+   'the dove is held back two tenths of a second, so the white is seen');
+ok('and the white is its own layer, so it can clear while things are still moving',
+   /class="arrive-sheet"/.test(INDEX_HTML) &&
+   /sheet\.animate\(\[\{ opacity:1 \}, \{ opacity:0 \}\]/.test(APP_SRC));
+ok('then the dove, and it is the Kharis dove and not a drawing of one',
+   /class="arrive-dove" id="arrive-dove" src="kharis-logo\.png"/.test(INDEX_HTML));
+
+/* Ruth, 30 December, watching the apps go round and round and never land.
+   Three of these carried a class and no id, so $('arrive-dove') was null,
+   measuring it threw, and the step that throws is the step that schedules
+   every step after it \u2014 so the ring span on for ever and nobody reached
+   the Hub. The checks never saw it: the fake browser they run in hands back
+   an element for any id you ask for, so a missing one is invisible to them.
+   This reads the page itself. */
+ok('every piece of the arrival the code reaches for is actually on the page',
+   (function(){
+     const code = APP_SRC.slice(APP_SRC.indexOf('/* ---------- signing in: the dove'),
+                                APP_SRC.indexOf('/* How long the app'));
+     const want = (code.match(/\$\('([a-z-]+)'\)/g) || [])
+       .map(m => m.slice(3, -2))
+       .filter(id => id.indexOf('arrive') === 0);
+     const missing = [...new Set(want)].filter(id => INDEX_HTML.indexOf('id="' + id + '"') < 0);
+     return missing.length === 0;
+   })(), 'a class is not an id, and getElementById does not care how pretty the class is');
+
+ok('and one piece failing cannot leave anybody on a white screen',
+   /function arriveGuard/.test(APP_SRC) &&
+   /catch \(e\) \{[\s\S]{0,200}?arriveDone\(\);/.test(APP_SRC) &&
+   /and whatever happens, it is gone by then/.test(APP_SRC),
+   'every step runs inside it, and a last timer clears the screen regardless');
+ok('and it shines rather than sitting there',
+   /animation:[^;]*arriveShine/.test(ARR) && /@keyframes arriveShine/.test(ARR));
+/* Ruth, 30 December, twice. First: "the apps need to be in the dove and
+   circe around" \u2014 so not on a wide ring away from it. Then, when they were
+   turning at 50px: "the apps are circling in a circle and not around the
+   dove" \u2014 at that radius they went round in a little circle over its
+   chest, which reads as something happening on top of the dove rather than
+   the dove being the centre of it.
+   Both at once means a ring that hugs the dove: outside the wingtips, so it
+   plainly goes round the dove, and close enough that the two are one thing
+   and not an app in each corner of the screen. */
+ok('the ring goes round the dove: outside its wings, and still hugging it',
+   (function(){
+     const r = /translateY\(-(\d+)px\)/.exec(ARR);
+     const dove = /\.arrive-dove\{[^}]*width:(\d+)px/.exec(ARR);
+     const stage = /\.arrive-stage\{[^}]*width:(\d+)px/.exec(ARR);
+     const app = /\.arrive-app\{[^}]*width:(\d+)px/.exec(ARR);
+     if (!r || !dove || !stage || !app) return false;
+     const radius = +r[1], half = +dove[1] / 2;
+     return radius > half &&                      // outside the dove
+            radius < half * 1.5 &&                // and not off on its own
+            radius + +app[1] / 2 <= +stage[1] / 2; // and it fits on the stage
+   })() && /\.arrive-orbit\{[^}]*z-index:3/.test(ARR));
+ok('and each carries its own light, or the violet one is lost in the violet',
+   /\.arrive-app\{[^}]*radial-gradient/.test(ARR) && /\.arrive-app\.landing\{background:none\}/.test(ARR) &&
+   /flyer\.classList\.add\('landing'\)/.test(APP_SRC),
+   'and it goes as it sets off, because the Hub is not violet');
+
+/* Ruth, 30 December: "put like multiple apps around the circle and then
+   highlight the booking system and utility log and thats it back to the hub
+   page." Two things going round a dove looked thin; the whole platform
+   going round it, with the two that are ready picked out, says what the Hub
+   is for. */
+ok('every app the platform has goes round the dove, built and coming alike',
+   /const apps = appsInOrbit\(\);/.test(APP_SRC) &&
+   run('appsInOrbit().length') === 5 &&
+   /--turn:' \+ Math\.round\(i \* 360 \/ apps\.length\)/.test(APP_SRC),
+   'spaced evenly round the ring, however many there are');
+ok('the ones that are coming are plainly fainter, so the ready ones stand out',
+   /\.arrive-app\.coming\{opacity:\.55\}/.test(ARR) &&
+   /\(a\.soon \? ' coming' : ''\)/.test(APP_SRC));
+ok('and only the ones that exist come off the ring',
+   /const flyers = all\.filter\(f => f\.dataset\.real === '1'\);/.test(APP_SRC) &&
+   /\(a\.soon \? '' : ' data-real="1"'\)/.test(APP_SRC));
+ok('the rest go with the dove rather than landing anywhere',
+   /Array\.prototype\.slice\.call\(\$\('arrive-orbit'\)\.children\)\.forEach/.test(APP_SRC) &&
+   /opacity:0, transform:'scale\(\.7\)'/.test(APP_SRC));
+/* Ruth, 30 December: "the apps need to move really fast." The first cut
+   drifted for over a second before it did anything, and slow is what read
+   as cheap. Three whole turns, inside a second and a tenth, winding up as
+   it goes. */
+/* Ruth, 30 December: "the apps paused during the circle, it shouldnt
+   pause." The pause was the easing \u2014 a hard ease-in barely moves for its
+   first third. The winding up is in the keyframes now and the timing is
+   linear, so it turns from the first frame; and when that run ends the ring
+   carries straight on while the apps are taken off it. */
+ok('they are turning from the first frame, and never stop',
+   /animation:arriveTurn \.95s linear/.test(ARR) &&
+   /@keyframes arriveTurn\{0%\{transform:rotate\(0\)\} 30%\{transform:rotate\(150deg\)\}/.test(ARR) &&
+   /arriveSpin \.6s linear 1\.4s infinite/.test(ARR) &&
+   /@keyframes arriveSpin\{from\{transform:rotate\(1080deg\)\} to\{transform:rotate\(1440deg\)\}\}/.test(ARR),
+   'the second one picks the first one up where it left off, at its speed');
+/* Ruth, 30 December: "only 5 seconds or 3 seconds thats it nothing more." */
+ok('and the whole thing is over inside three seconds',
+   (function(){
+     const spin = /animation:arriveTurn ([\d.]+)s [^;]*?\s([\d.]+)s both/.exec(ARR);
+     const n = k => +(new RegExp(k + ': (\\d+)').exec(APP_SRC) || [])[1];
+     if (!spin) return false;
+     // rounded: .45 + .95 is not 1.4 in binary, and this is a check about
+     // choreography, not about floating point
+     const turnEnds = Math.round((+spin[1] + +spin[2]) * 1000);
+     const built = run('APPS.filter(mayOpenApp).length');
+     const whole = n('handOff') + (built - 1) * n('each') + n('show') + n('away');
+     return turnEnds <= n('handOff') && whole <= 3000;
+   })(), 'the turn ends exactly as the first one is taken off it');
+/* They stay sharp the whole way round. Each one is going to be picked out
+   and held up, so it has to be recognisable on the ring \u2014 and a blurred
+   smear is not an app. */
+ok('and they stay sharp the whole way round',
+   /@keyframes arriveStreak\{0%\{opacity:0\} 14%\{opacity:1\} 100%\{opacity:1\}\}/.test(ARR) &&
+   !/blur/.test(ARR.slice(ARR.indexOf('@keyframes arriveStreak'))));
+/* The part Ruth asked for in the most detail: "a soft, elegant explosion",
+   and then "the dove and the applications transition naturally into their
+   correct positions within the dashboard". Nothing fades out and lets a Hub
+   fade in behind it — each app is moved to where its own tile really is. */
+ok('the light gathers, opens out and is gone, and nothing flashes',
+   /function arriveDoveAway/.test(APP_SRC) &&
+   /transform:'scale\(\.88\)', opacity:\.85/.test(APP_SRC) &&
+   /transform:'scale\(2\.2\)', opacity:0/.test(APP_SRC));
+/* Ruth, 30 December: "you could maybe like pick one app from the circle
+   dove and show it and put it in the place and then the other app." So
+   they are taken off one at a time, each held up in the middle of the dove
+   where it can be seen, then put in its place \u2014 and the ring goes on
+   turning behind whichever ones are left. */
+ok('one app is taken off at a time, not all of them at once',
+   /arriveLater\(i \* ARRIVE\.each, \(\) => arriveGuard\('placing an app', \(\) => arrivePeel\(f, tiles\[i\], heart\)\)\)/.test(APP_SRC) &&
+   /each: 350/.test(APP_SRC));
+ok('each is held up in the middle of the dove, big enough to be seen',
+   /\{ via: heart, viaScale: 1\.5 \}/.test(APP_SRC) &&
+   /offset: \.32[\s\S]{0,160}offset: \.5/.test(APP_SRC),
+   'in, shown for a moment, then placed');
+ok('and then it goes to where its own tile actually is, measured off the real screen',
+   /querySelectorAll\('#view \.app \.appicon'\)/.test(APP_SRC) &&
+   /flyTo\(flyer, middleOf\(tile\), \{ via: heart/.test(APP_SRC));
+/* A position:fixed child of an element with a transform on it is placed
+   against that element, not the window. The ring has a rotation on it, so
+   an app pinned while still inside it would go on spinning. */
+ok('it is lifted out of the ring first, or it would go on spinning',
+   /\$\('arrive'\)\.appendChild\(flyer\);/.test(APP_SRC) &&
+   APP_SRC.indexOf("$('arrive').appendChild(flyer);") <
+     APP_SRC.indexOf("flyer.style.position = 'fixed';"));
+ok('and the dove goes to the dove in the top bar',
+   /querySelector\('\.topbar \.brand img'\)/.test(APP_SRC) &&
+   /flyTo\(\$\('arrive-dove'\), middleOf\(perch\)/.test(APP_SRC));
+ok('the Hub is the real one, drawn before any of it starts',
+   /render\(\);[\s\S]{0,300}?if \(S\.page === 'hub'\) showArrival\(\)/.test(APP_SRC) &&
+   /\.arriving \.hub \.app,\.arriving \.hubhead\{opacity:0\}/.test(CSS),
+   'held back only so no tile is on the screen twice');
+ok('and the greeting comes up after it',
+   /@keyframes hubRise/.test(CSS) && /\.hubhead\{animation:hubRise/.test(CSS) &&
+   /\.app\{animation:hubRise[^}]*var\(--at,0\)/.test(CSS),
+   'the greeting first, then each tile in turn');
+ok('it takes itself away once the last one has landed',
+   /arriveLater\(last \+ ARRIVE\.away, arriveDone\)/.test(APP_SRC) &&
+   /\$\('arrive'\)\.hidden = true;/.test(APP_SRC) &&
+   /\$\('screen-app'\)\.classList\.remove\('arriving'\)/.test(APP_SRC));
+/* Each is picked up from exactly where it is on the ring that instant, so
+   the handover is invisible: nothing jumps, and it carries its speed into
+   the flight. The ring is never stopped \u2014 it is still turning. */
+ok('and each is picked up from exactly where it is on the ring',
+   /const at = middleOf\(flyer\);/.test(APP_SRC) &&
+   /flyer\.style\.left = \(at\.x - at\.w \/ 2\)/.test(APP_SRC) &&
+   !/orbit\.style\.animation = 'none'/.test(APP_SRC),
+   'the ring is never stopped, so the ones still on it keep going');
+/* Signing out and back in without the page reloading is ordinary. Every
+   flight holds its last frame, so the second arrival has to clear them. */
+ok('signing in twice in one sitting starts the dove over, not where it landed',
+   /function arriveStop\(\)\{[\s\S]{0,500}?getAnimations\(\)\.forEach\(a => a\.cancel\(\)\)/.test(APP_SRC) &&
+   /arriveStop\(\);/.test(APP_SRC.slice(APP_SRC.indexOf('function showArrival'))));
+
+ok('nothing about it can stop somebody getting in',
+   /if \(S\.page === 'hub'\) showArrival\(\)/.test(APP_SRC) &&
+   !/await showArrival|showArrival\(\)\.then/.test(APP_SRC),
+   'it is the last thing the sign-in does, and nothing waits on it');
+ok('somebody who has asked for less movement is simply signed in',
+   /function showArrival\(\)\{[\s\S]{0,400}?if \(stillPictures\(\)\) return;/.test(APP_SRC));
+ok('and it is the way in, not something seen on every page',
+   (APP_SRC.match(/showArrival\(\)/g) || []).length === 2,
+   'written once, called once, where somebody has just signed in');
+
+section('The Utility log');
+
+as('Samuel Boateng', 'admin', 9);
+/* A log with a gas meter in it, read twice, and one bill. Written here the
+   way the API hands it over, so the screens are checked against the shape
+   they will really be given. */
+run(`UTIL = {
+  kinds:['electricity','gas','water','waste','oil','internet','phone','other'],
+  canKeepPhotos:true, loaded:true,
+  suppliers:[{ id:1, name:'British Gas', utility:'gas', account:'8842 1190',
+               phone:'0333 202 9802', email:'', note:'', status:'current' }],
+  meters:[{ id:7, name:'Gas, main', utility:'gas', unit:'m\\u00b3', serial:'G4 889201',
+            where:'Boiler room, left of the door', supplier:1, supplierName:'British Gas',
+            status:'in-use', readings:2, lastDaysAgo:30,
+            last:{ id:3, on:shiftIso(TODAY_ISO,-30), value:12300.5, perDay:10 } }],
+  readings:[
+    { id:2, meter:7, on:shiftIso(TODAY_ISO,-60), value:12000.5, note:'', photo:null,
+      by:'Samuel Boateng', status:'ok', used:null, perDay:null, days:null, odd:'' },
+    { id:3, meter:7, on:shiftIso(TODAY_ISO,-30), value:12300.5, note:'', photo:'https://api.test/photos/'+'a'.repeat(32),
+      by:'Samuel Boateng', status:'ok', used:300, perDay:10, days:30, odd:'' }],
+  bills:[{ id:5, utility:'gas', supplier:1, supplierName:'British Gas', meter:7, meterName:'Gas, main',
+           reference:'INV-20991', from:shiftIso(TODAY_ISO,-60), to:shiftIso(TODAY_ISO,-30),
+           pence:120437, used:300, due:shiftIso(TODAY_ISO,-2), paid:null, note:'', photo:null,
+           by:'Samuel Boateng', status:'ok', removedWhy:'' }]
+}; true`);
+
+ok('money is written in pounds and pence, and a thousand has its comma',
+   run('pounds(120437)') === '£1,204.37');
+ok('and rounded only where it is asked to be',
+   run('pounds(120437, true)') === '£1,204');
+ok('a long reading is written the way a person writes one',
+   run("units(12300.5, 'm\\u00b3')") === '12,300.5 m³');
+ok('and nothing at all is a mark, not a nought',
+   run('units(null)') === '—');
+ok('how long ago is said in words, not in days for ever',
+   run('daysAgoWords(0)') === 'today' && run('daysAgoWords(1)') === 'yesterday' &&
+   run('daysAgoWords(30)') === '30 days ago' && run('daysAgoWords(95)') === 'about 3 months ago' &&
+   run('daysAgoWords(null)') === 'never');
+
+const OVER = run("S.page='utility'; viewUtility()");
+ok('the overview leads with what the year cost',    /£1,204/.test(OVER));
+ok('and says what is still to be paid',             /Not paid yet/.test(OVER));
+ok('a bill past its due date is red, not amber',
+   /class="pill gone">Was due/.test(run('billRowHTML(UTIL.bills[0])')));
+ok('and one that is paid is green',
+   /class="pill free">Paid/.test(run("billRowHTML(Object.assign({}, UTIL.bills[0], { paid:TODAY_ISO }))")));
+
+const METERS = run("S.page='meters'; viewMeters()");
+ok('the meters screen says where the meter actually is',
+   /Boiler room, left of the door/.test(METERS));
+ok('and what it last said, and how long ago',
+   /12,300.5 m³/.test(METERS) && /30 days ago/.test(METERS));
+ok('a reading can be written down from there',
+   /data-utilreading="7"/.test(METERS));
+
+ok('the log works out what was used between two readings',
+   /300 m³/.test(run('readingsTableHTML(UTIL.meters[0])')));
+ok('a reading that looks wrong is flagged on the row, never hidden',
+   /Worth a look: lower than the reading before it/.test(
+     run("UTIL.readings[1].odd = 'lower than the reading before it'; " +
+         'readingsTableHTML(UTIL.meters[0])')));
+run("UTIL.readings[1].odd = ''; true");
+
+ok('a meter nobody has read for six weeks is the thing the overview leads with',
+   run("UTIL.meters[0].lastDaysAgo = 60; metersToRead().length") === 1);
+ok('and one read last month is not',
+   run("UTIL.meters[0].lastDaysAgo = 30; metersToRead().length") === 0);
+
+ok('a removed reading is still shown, and counts towards nothing',
+   /Taken out: Read the wrong meter/.test(
+     run("UTIL.readings.push({ id:9, meter:7, on:TODAY_ISO, value:99999, note:'', photo:null," +
+         " by:'Samuel Boateng', status:'removed', removedWhy:'Read the wrong meter'," +
+         ' used:null, perDay:null, days:null, odd:\'\' }); readingsTableHTML(UTIL.meters[0])')));
+ok('and taking one out asks why before it goes',
+   /data-utildropreading=/.test(run('readingsTableHTML(UTIL.meters[0])')) &&
+   /askWhy\(/.test(APP_SRC));
+
+/* The button is on two screens and the form it opens is on one of them.
+   Pressed on the overview it used to set a flag nothing drew, which is a
+   button that does nothing — the thing Ruth has been shown twice. */
+ok('the reading button on the overview goes to the meter rather than nowhere',
+   /if \(S\.page !== 'meters'\) go\('meters'\); else render\(\);/.test(APP_SRC));
+
+ok('a supplier screen carries the number to quote on the phone',
+   /8842 1190/.test(run("S.page='suppliers'; viewSuppliers()")));
+
+ok('every screen of the log is in the menu of the log',
+   run("NAVS.utility.map(n => n[0]).join()") === 'utility,meters,bills,suppliers');
+/* Ruth, 30 December, at the waffle: it should open the apps where you are,
+   "instead of taking me back to the other page". So the squares open a
+   panel over whatever you were doing, and the Hub's own screen is a line at
+   the foot of it rather than somewhere you are sent. */
+ok('the waffle opens the apps where you are, and takes you nowhere',
+   /data-allapps="1"/.test(INDEX_HTML) &&
+   /d\.allapps\)\{ showLauncher\(\); return; \}/.test(APP_SRC) &&
+   !/d\.allapps\)\{ go\(/.test(APP_SRC));
+ok('and whatever you were doing is still behind it',
+   /\.applauncher\{position:fixed/.test(CSS) &&
+   /if \(d\.openapp\)\{ showLauncher\(false\); openApp/.test(APP_SRC),
+   'a panel, not a screen');
+ok('it shuts the way every other menu shuts',
+   /launcherOpen\(\) && !e\.target\.closest\('#applauncher'\)/.test(APP_SRC) &&
+   /e\.key === 'Escape'\)\{ closeModal\(\); closeDrawer\(\); showLauncher\(false\); \}/.test(APP_SRC),
+   'a press outside it, or Escape');
+ok('and the Hub itself is still one press away from inside it',
+   /data-nav="hub">Hub home/.test(run('launcherHTML()')));
+
+/* The bug class Ruth found the hard way in December: a button that changes
+   an array in this browser, shows a toast, and sends nothing anywhere. */
+ok('nothing in the log changes a number without asking the API',
+   !/UTIL\.(bills|readings|meters|suppliers)\[[^\]]*\]\s*\.\s*[a-z]+\s*=/.test(APP_SRC) &&
+   /thenUtil\(\(\) => API\.addReading/.test(APP_SRC) &&
+   /thenUtil\(\(\) => API\.addBill/.test(APP_SRC) &&
+   /thenUtil\(\(\) => API\.editBill\(\+d\.utilpaid/.test(APP_SRC));
+ok('and what ends up on the screen is what the API now holds',
+   /const out = await work\(\);\s*\n\s*await refreshUtilities\(\);/.test(APP_SRC));
+
+ok('a half-filled form survives the screen being redrawn',
+   /function keepingWhatIsTyped/.test(APP_SRC) &&
+   /keepingWhatIsTyped\(render\)/.test(APP_SRC));
+
+run("S.page = 'calendar'; UTIL.loaded = false; UTIL.meters = []; UTIL.bills = []; " +
+    'UTIL.readings = []; UTIL.suppliers = []; true');
 
 /* ------------------------------------------------------- and the API's own */
 

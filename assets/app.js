@@ -1,6 +1,6 @@
 
 
-S.page = 'calendar'; S.openRoom = null; S.bookResult = null; S.pendingEmail = null;
+S.page = 'hub'; S.openRoom = null; S.bookResult = null; S.pendingEmail = null;
 S.openMail = null; S.openInvite = null; S.inviteBooking = null; S.roomsFilter = 'all'; S.askResult = null;
 S.pendingScan = null; S.openCode = null; S.showShare = false; S.pickOpen = false; S.calEarlier = false;
 S.photoRoom = null; S.photoAt = 0;
@@ -187,12 +187,19 @@ function sayStale(){
 function render(){
   if (!S.user) return;
   pruneRequests();                 // answered more than a fortnight ago: gone
+  /* The Utility log is the office's, and so is every page of it. The API
+     refuses anybody else, and this is the screen keeping up with that rather
+     than being what enforces it. */
+  if (appOf(S.page) === 'utility' && !isAdmin()) S.page = 'hub';
   const nav = navFor();
+  /* On the Hub's own front screen there is no menu at all: the grid has the
+     width to itself, the way Microsoft's does. */
+  $('screen-app').classList.toggle('athub', appOf(S.page) === 'hub');
   /* Standing on a page whose last room has just gone: moved off it, and told
      why. Silently landing somewhere else is the thing Ruth asked me not to
      do — "not just dissapear without explanation". */
   if (lockedPage(S.page)){ toast(lockedWhy(S.page), 'bad'); S.page = homePage(); }
-  if (!nav.some(([k]) => k === S.page)) S.page = homePage();
+  if (nav.length && !nav.some(([k]) => k === S.page)) S.page = homePage();
 
   $('daychip').textContent = S.dayLabel + ' · ' + hhmm(S.now);
   $('whoname').textContent = S.user.name + ' · ' + ROLE_LABEL[S.user.role];
@@ -418,6 +425,11 @@ function go(p, at){
   // looked at rather than carried about.
   if (p === 'mail') refreshEmails().then(render);
   if (p === 'logs') refreshLogs().then(render);
+  /* The Utility log lives in the database like everything else, so it is
+     fetched when somebody looks at it rather than carried about. Leaving the
+     app puts its half-filled forms away. */
+  if (appOf(p) === 'utility') refreshUtilities().then(render);
+  else shutUtilForms();
   if (p === 'book'){
     openOnAnHourThatIsLeft();
    
@@ -2260,6 +2272,9 @@ async function doSignIn(person){
   armDeadlines();
   show('screen-app');
   render();                     // their name is in the corner; nothing needs announcing
+  /* The dove, once, on the way in. The Hub is already drawn underneath it:
+     when it clears there is nothing left to wait for. */
+  if (S.page === 'hub') showArrival();
 }
 
 /* ---------- events ---------- */
@@ -2275,6 +2290,10 @@ document.addEventListener('click', e => {
     return;
   }
   const t = e.target.closest('button');
+  /* A press anywhere but inside it, or on the waffle itself, shuts it. */
+  if (launcherOpen() && !e.target.closest('#applauncher') && !e.target.closest('[data-allapps]')) {
+    showLauncher(false);
+  }
   if (e.target.id === 'navscrim'){ closeDrawer(); return; }
   if (e.target.dataset && e.target.dataset.backdrop){ closeModal(); return; }
   /* Pressing a register row anywhere opens it. There are two buttons inside
@@ -2291,11 +2310,52 @@ document.addEventListener('click', e => {
   }
   const d = t.dataset;
 
+  if (d.allapps){ showLauncher(); return; }
   if (d.signin){ show('screen-signin'); resetSignin(); $('in-email').focus(); return; }
   /* A wrong address should not need a page reload */
   if (d.signinback){ resetSignin(); $('in-email').focus(); $('in-email').select(); return; }
   if (d.usemeant){ $('in-email').value = d.usemeant; signinMsg(''); $('btn-send').click(); return; }
   if (d.toggleshare){ S.showShare = !S.showShare; render(); return; }
+
+  /* ---- the Hub, and the Utility log on it ---- */
+  if (d.openapp){ showLauncher(false); openApp(d.openapp); return; }
+  if (d.utiladd){ shutUtilForms(); S.utilAdd = d.utiladd; render(); return; }
+  if (d.utilcancel){ shutUtilForms(); render(); return; }
+  if (d.utilreading){
+    shutUtilForms();
+    S.utilAdd = 'reading:' + d.utilreading;
+    /* The button is on the overview too, and the form it opens lives on the
+       meters screen. Pressing it there takes you to the meter rather than
+       appearing to do nothing. */
+    if (S.page !== 'meters') go('meters'); else render();
+    return;
+  }
+  if (d.utilopen){
+    const id = +d.utilopen;
+    S.utilOpen = S.utilOpen === id ? null : id;
+    render(); return;
+  }
+  if (d.utileditmeter){ shutUtilForms(); S.utilEdit = 'meter:' + d.utileditmeter; render(); return; }
+  if (d.utileditsupplier){ shutUtilForms(); S.utilEdit = 'supplier:' + d.utileditsupplier; render(); return; }
+  if (d.utilsavemeter){ saveMeter(d.utilsavemeter); return; }
+  if (d.utilsavesupplier){ saveSupplier(d.utilsavesupplier); return; }
+  if (d.utilsavereading){ saveReading(d.utilsavereading); return; }
+  if (d.utilsavebill){ saveBill(); return; }
+  if (d.utilpaid){
+    thenUtil(() => API.editBill(+d.utilpaid, { paid: true }), 'Marked paid.');
+    return;
+  }
+  if (d.utildropbill){ takeOutOfLog('bill', +d.utildropbill); return; }
+  if (d.utildropreading){ takeOutOfLog('reading', +d.utildropreading); return; }
+  if (d.utildroppic){ S.utilPhoto = null; keepingWhatIsTyped(render); return; }
+  if (d.utilwhy){
+    const why = ($('u-why') && $('u-why').value || '').trim();
+    if (!why){ toast('Say why, in a few words.', 'bad'); $('u-why').focus(); return; }
+    const then = whyThen; whyThen = null;
+    closeModal();
+    if (then) then(why);
+    return;
+  }
   if (d.sharecal){ shareCalendar(); return; }
   if (d.copycal){ copyCalendar(); return; }
   if (d.opencal){ showPublicCalendar(calendarScope()); return; }
@@ -2308,7 +2368,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (d.lanebook){ askFromLane(t, e); return; }
-  if (d.nav){ go(d.nav); return; }
+  if (d.nav){ showLauncher(false); go(d.nav); return; }
   if (d.locked){ pressLocked(d.locked); return; }
   // the whole day of a room is an admin's view of the building, nobody else's
   if (d.open){ if (!isAdmin()) return; S.openRoom = d.open; render(); return; }
@@ -2747,6 +2807,30 @@ document.addEventListener('change', e => {
   }
   if (e.target.id === 'r-mark'){ S.reg.mark = e.target.value; S.reg.limit = PAGE; render(); return; }
   if (e.target.id === 'r-room'){ S.reg.room = e.target.value; S.reg.limit = PAGE; render(); return; }
+  /* The Utility log. */
+  if (e.target.dataset && e.target.dataset.utilpic){
+    const file = (e.target.files || [])[0];
+    e.target.value = '';
+    if (!file) return;
+    shrinkPhoto(file)
+      .then(picture => { S.utilPhoto = picture; keepingWhatIsTyped(render); })
+      .catch(err => toast('That photograph ' + (err.message || 'could not be used') + '.', 'bad'));
+    return;
+  }
+  if (e.target.id === 'u-kind'){
+    S.utilKind = e.target.value;
+    S.utilOpen = null;
+    refreshUtilities().then(() => keepingWhatIsTyped(render));
+    return;
+  }
+  if (e.target.id === 'u-billshow'){ S.utilBillShow = e.target.value; keepingWhatIsTyped(render); return; }
+  /* The unit that goes with what the meter counts, offered once and never
+     argued with: a gas meter in hundreds of cubic feet is a real thing. */
+  if (e.target.id === 'u-m-kind'){
+    const unit = $('u-m-unit');
+    if (unit && !unit.value) unit.value = UTIL_UNITS[e.target.value] || '';
+    return;
+  }
   if (e.target.id === 'f-logkind' || e.target.id === 'f-logroom'){
     S.logKind = ($('f-logkind') && $('f-logkind').value) || 'all';
     S.logRoom = ($('f-logroom') && $('f-logroom').value) || '';
@@ -2757,6 +2841,430 @@ document.addEventListener('change', e => {
     return;
   }
 });
+
+
+/* ======================= the Utility log ==================================
+   The Hub's second app. Everything it does goes through the API, which is
+   the only thing standing between the log and somebody who is not the
+   office — so there is no handler here that changes a number in memory and
+   shows a toast. Ruth has been bitten by exactly that once already.        */
+
+/* A box asking why, before something is taken out of the log. What it does
+   next is held here rather than written into the button, because a function
+   will not fit in an attribute. */
+let whyThen = null;
+function askWhy(title, explain, done){
+  whyThen = done;
+  openModal('<h2>' + esc(title) + '</h2><p class="dim">' + esc(explain) + '</p>' +
+    '<label class="field">Why<input id="u-why" maxlength="200" autocomplete="off"></label>' +
+    '<div class="row"><button class="btn danger" data-utilwhy="1">Take it out</button>' +
+    '<button class="btn ghost" data-closemodal="1">Leave it</button></div>');
+  const box = $('u-why'); if (box && box.focus) box.focus();
+}
+
+/* Redraw without emptying a half-filled form.
+ *
+ * render() builds every screen from what the API last said, which is right
+ * for a list and wrong for a box somebody is still typing in. Anything the
+ * Utility log asks for is held, the screen is redrawn, and whatever came
+ * back blank is filled in again. What the API now says always wins. */
+function keepingWhatIsTyped(redraw){
+  const held = {};
+  document.querySelectorAll('#view [id^="u-"]').forEach(el => {
+    if (el.type !== 'file') held[el.id] = el.value;
+  });
+  redraw();
+  Object.keys(held).forEach(id => {
+    const el = $(id);
+    if (el && !el.value && held[id]) el.value = held[id];
+  });
+}
+
+/* Do something to the log, then read the log back and redraw. The pair is
+   the point: what ends up on the screen is what the API now holds, not what
+   this browser hoped it would hold. */
+async function thenUtil(work, said){
+  try {
+    const out = await work();
+    await refreshUtilities();
+    shutUtilForms();
+    render();
+    if (said) toast(typeof said === 'function' ? said(out) : said, 'good');
+    return out || true;
+  } catch (e) {
+    await refreshUtilities().catch(() => {});
+    render();
+    return apiProblem(e);
+  }
+}
+
+/* The apps, from the waffle in the corner.
+ *
+ * Ruth, 30 December 2026: it should open where you are, "instead of taking
+ * me back to the other page". So this is a panel, not a screen: whatever
+ * you were doing is still behind it, and closing it leaves you there.
+ */
+function launcherOpen(){ return !$('applauncher').hidden; }
+function showLauncher(open){
+  const el = $('applauncher');
+  const want = open === undefined ? !launcherOpen() : !!open;
+  el.innerHTML = want ? launcherHTML() : '';
+  el.hidden = !want;
+  const button = document.querySelector('[data-allapps]');
+  if (button) button.setAttribute('aria-expanded', String(want));
+}
+
+/* Pressing a tile on the Hub. Which page an app opens on is the app's own
+   business — Kharis Seats opens somewhere different for the office than for
+   somebody who books one room a month. */
+/* ---------- signing in: the dove ----------
+ *
+ * Ruth, 30 December 2026: white first, then the Kharis dove, "bright,
+ * luminous and shining"; the apps "orbiting the dove in a circular
+ * formation... like planets", slowly and then faster; then "a soft, elegant
+ * explosion" and "the dove and the applications transition naturally into
+ * their correct positions within the dashboard".
+ *
+ * The last part is the whole point, and it is why this is in JavaScript
+ * rather than only in the stylesheet. Nothing here fades out and lets the
+ * Hub fade in behind it. Each app flying round the dove is MOVED to where
+ * its own tile actually is, measured off the real screen at the moment it
+ * sets off, and the dove is moved to the dove in the top bar. The Hub is
+ * never a picture of a Hub: it is the real one, drawn before any of this
+ * starts, with the arrival landing on it.
+ *
+ * Nothing here touches signing in, the routing or any screen. If every line
+ * of it failed the person would simply be on the Hub, which is where they
+ * were going.
+ */
+/* The whole thing, start to finish, is under three seconds. Ruth, 30
+   December: "the apps are circling for like 2 minutes — only 5 seconds or 3
+   seconds thats it nothing more." */
+const ARRIVE = {
+  handOff: 1400,   // when the first real app is taken off the ring
+  each: 350,       // and the next
+  show: 560,       // one app: in to the middle, held up, then placed
+  away: 440,       // the dove going to its corner once they have gone
+};
+let arriveTimers = [];
+
+/* Signing out and straight back in, without the page ever reloading, is an
+   ordinary thing to do. Every flight above finishes holding its last frame,
+   so without this the dove would start the second arrival already landed in
+   the corner and the white would never come back. */
+function arriveStop(){
+  arriveTimers.forEach(clearTimeout);
+  arriveTimers = [];
+  ['arrive', 'arrive-sheet', 'arrive-halo', 'arrive-dove', 'arrive-orbit'].forEach(id => {
+    const el = $(id);
+    if (el && el.getAnimations) el.getAnimations().forEach(a => a.cancel());
+    if (el && el.style) el.style.animation = '';
+  });
+}
+const arriveLater = (ms, fn) => { arriveTimers.push(setTimeout(fn, ms)); };
+
+/* Where something is now, and where it has to end up: the middle of each.
+   Nothing here is worth a thrown error — see arriveGuard below. */
+const middleOf = el => {
+  if (!el || !el.getBoundingClientRect) return { x: 0, y: 0, w: 0, h: 0 };
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+};
+
+/* Nothing in the arrival may trap anybody on a white screen.
+ *
+ * Ruth, 30 December 2026, watching the apps go round and round and never
+ * land: three of these elements carried a class and no id, so $('arrive-dove')
+ * was null, measuring it threw, and the step that throws is the step that
+ * schedules every step after it. The ring span on for ever.
+ *
+ * Two things stop that happening again. The ids are checked by test.js now.
+ * And this: every piece of the arrival runs inside it, so if one of them
+ * fails the rest still run and the person still ends up on the Hub, which
+ * is where they were going. */
+function arriveGuard(what, fn){
+  try { fn(); }
+  catch (e) {
+    if (typeof console !== 'undefined' && console.error) console.error('arrival: ' + what, e);
+    arriveDone();
+  }
+}
+
+/* Move one thing from where it is to where it belongs. Returns false if the
+   browser cannot animate like this, so the caller can simply stop. */
+function flyTo(el, to, opts){
+  if (!el || !el.animate) return false;
+  const o = opts || {};
+  const from = middleOf(el);
+  if (!from.w || !to.w) return false;
+  const step = (pt, scale) =>
+    'translate(' + (pt.x - from.x).toFixed(1) + 'px,' + (pt.y - from.y).toFixed(1) + 'px) ' +
+    'scale(' + scale.toFixed(3) + ')';
+  const frames = [{ transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 }];
+  if (o.via) {
+    /* Held up in the middle for a moment, which is the whole of Ruth's
+       "pick one app from the circle and show it": in, shown, placed. */
+    frames.push({ transform: step(o.via, o.viaScale || 1), opacity: 1, offset: .32,
+                  easing: 'cubic-bezier(.3,0,.2,1)' });
+    frames.push({ transform: step(o.via, o.viaScale || 1), opacity: 1, offset: .5 });
+  }
+  frames.push({ transform: step(to, to.w / from.w), opacity: o.fade ? 0 : 1, offset: 1 });
+  el.animate(frames, {
+    duration: o.ms || ARRIVE.show,
+    /* and out into place without overshooting: finding its place, not a bounce */
+    easing: 'cubic-bezier(.22,.9,.26,1)',
+    fill: 'forwards',
+  });
+  return true;
+}
+
+/* The white goes first, so every app lands on the real Hub rather than on a
+   blank screen, and the glow softens because it is over the Hub now. */
+function arriveUncover(){
+  const sheet = $('arrive-sheet');
+  if (sheet && sheet.animate) {
+    sheet.animate([{ opacity:1 }, { opacity:0 }],
+      { duration: 360, easing:'ease', fill:'forwards' });
+  }
+  const halo = $('arrive-halo');
+  if (halo && halo.animate) {
+    halo.animate([{ opacity:.95 }, { opacity:.72 }],
+      { duration: 360, easing:'ease', fill:'forwards' });
+  }
+}
+
+/* One app: taken off the ring, held up in the middle of the dove so it can
+   be seen, then put where its own tile is on the Hub underneath. */
+function arrivePeel(flyer, tile, heart){
+  if (!flyer) return;
+  const at = middleOf(flyer);
+  /* Out of the ring before anything else. The ring is turning, and a
+     position:fixed child of something with a transform on it is positioned
+     against that thing rather than the window — it would go on spinning. */
+  $('arrive').appendChild(flyer);
+  flyer.style.position = 'fixed';
+  flyer.style.margin = '0';
+  flyer.style.left = (at.x - at.w / 2) + 'px';
+  flyer.style.top = (at.y - at.h / 2) + 'px';
+  flyer.style.transform = 'none';
+  flyer.classList.add('landing');
+  if (!tile) { flyer.style.opacity = '0'; return; }
+  flyTo(flyer, middleOf(tile), { via: heart, viaScale: 1.5 });
+}
+
+/* The dove sees them all placed, then goes to its own place: the dove in
+   the corner of the top bar. The light opens out as it goes. */
+function arriveDoveAway(){
+  /* Whatever is still going round goes with it: the apps that are coming
+     are a promise, not a place to land. */
+  Array.prototype.slice.call($('arrive-orbit').children).forEach(el => {
+    if (el.animate) {
+      el.animate([{ opacity:1 }, { opacity:0, transform:'scale(.7)' }],
+        { duration: ARRIVE.away - 80, easing:'ease', fill:'forwards' });
+    }
+  });
+  const halo = $('arrive-halo');
+  if (halo && halo.animate) {
+    halo.animate([
+      { transform:'scale(1)', opacity:.72, offset:0 },
+      { transform:'scale(.88)', opacity:.85, offset:.28 },
+      { transform:'scale(2.2)', opacity:0, offset:1 },
+    ], { duration: ARRIVE.away, easing:'cubic-bezier(.2,.7,.3,1)', fill:'forwards' });
+  }
+  const perch = document.querySelector('.topbar .brand img');
+  if (perch) flyTo($('arrive-dove'), middleOf(perch), { fade: true, ms: ARRIVE.away });
+}
+
+/* Each app in turn, while the ring goes on turning behind them. */
+function arrivePlace(){
+  const orbit = $('arrive-orbit');
+  const all = orbit ? Array.prototype.slice.call(orbit.children) : [];
+  /* Only the apps that exist come off the ring. The ones that are coming go
+     round with them and go with the dove — Ruth, 30 December: "put like
+     multiple apps around the circle and then highlight the booking system
+     and utility log." */
+  const flyers = all.filter(f => f.dataset.real === '1');
+  const tiles = Array.prototype.slice.call(document.querySelectorAll('#view .app .appicon'));
+  const heart = middleOf($('arrive-dove'));
+
+  arriveUncover();
+  flyers.forEach((f, i) =>
+    arriveLater(i * ARRIVE.each, () => arriveGuard('placing an app', () => arrivePeel(f, tiles[i], heart))));
+
+  const last = Math.max(0, flyers.length - 1) * ARRIVE.each + ARRIVE.show;
+  arriveLater(last, () => arriveGuard('the dove leaving', arriveDoveAway));
+  arriveLater(last + 60, () => arriveGuard('the greeting', arriveSettle));
+  /* The last word, whatever happened before it. */
+  arriveLater(last + ARRIVE.away, arriveDone);
+}
+
+/* It has landed. The tiles take over from the things that flew to them, and
+   the greeting comes up. */
+function arriveSettle(){
+  $('screen-app').classList.remove('arriving');
+  const show = (el, wait) => {
+    if (el && el.animate) {
+      el.animate([{ opacity:0, transform:'translateY(8px)' }, { opacity:1, transform:'none' }],
+        { duration: 420, delay: wait, easing:'ease', fill:'backwards' });
+    }
+  };
+  show(document.querySelector('.hubhead'), 0);
+  Array.prototype.slice.call(document.querySelectorAll('#view .app'))
+    .forEach((t, i) => show(t, i * 70));
+}
+
+function arriveDone(){
+  $('screen-app').classList.remove('arriving');
+  $('arrive').hidden = true;
+  $('arrive-orbit').innerHTML = '';
+  /* the apps were moved out of the ring to fly, so they are swept up here */
+  Array.prototype.slice.call(document.querySelectorAll('#arrive .arrive-app'))
+    .forEach(el => el.remove());
+}
+
+function showArrival(){
+  /* Somebody who has asked their device for less movement is shown none of
+     it. They are simply in. */
+  if (stillPictures()) return;
+  /* Everything the platform has goes round the dove, built and coming
+     alike; only the built ones are marked, and only they come off it. */
+  const apps = appsInOrbit();
+  if (!apps.length) return;
+  arriveStop();
+  $('arrive-orbit').innerHTML = apps.map((a, i) =>
+    '<span class="arrive-app' + (a.soon ? ' coming' : '') + '"' +
+    (a.soon ? '' : ' data-real="1"') +
+    ' style="--turn:' + Math.round(i * 360 / apps.length) + 'deg">' +
+    appArt(a.tone) + '</span>').join('');
+  /* The Hub holds itself back until the flight lands on it, so no tile is on
+     the screen twice. */
+  $('screen-app').classList.add('arriving');
+  $('arrive').hidden = false;
+  arriveLater(ARRIVE.handOff, () => arriveGuard('taking the apps off the ring', arrivePlace));
+  /* and whatever happens, it is gone by then */
+  arriveLater(ARRIVE.handOff + (apps.length + 1) * ARRIVE.each + ARRIVE.show + ARRIVE.away + 400,
+    arriveDone);
+}
+
+/* How long the app's own icon stands on the screen while it opens. Long
+   enough to see which app is coming, short enough that nobody waits for it:
+   the app itself is drawn and its data asked for underneath, so when this
+   lifts the screen behind it is ready. */
+const SPLASH_MS = 1100;
+let splashTimer = 0;
+function showSplash(app){
+  $('splash-art').innerHTML = appArt(app.tone);
+  $('splash-name').textContent = app.name;
+  $('splash').hidden = false;
+  clearTimeout(splashTimer);
+  splashTimer = setTimeout(() => { $('splash').hidden = true; }, SPLASH_MS);
+}
+
+function openApp(key){
+  const app = appBy(key);
+  if (!app || !mayOpenApp(app)){
+    toast(app && app.soon ? app.name + ' is not built yet.' : 'That is not yours to open.', 'bad');
+    return;
+  }
+  showSplash(app);
+  go(app.opens());
+}
+
+function shutUtilForms(){
+  S.utilAdd = ''; S.utilEdit = null; S.utilPhoto = null;
+}
+
+/* A number a person typed. Commas and a stray £ are how people write them. */
+const typedNumber = v => String(v == null ? '' : v).replace(/[,\s£]/g, '');
+
+function saveMeter(which){
+  const name = ($('u-m-name') && $('u-m-name').value || '').trim();
+  if (!name){ toast('What is the meter called?', 'bad'); $('u-m-name').focus(); return; }
+  const body = {
+    name,
+    utility: $('u-m-kind').value,
+    unit: ($('u-m-unit') && $('u-m-unit').value || '').trim(),
+    serial: ($('u-m-serial') && $('u-m-serial').value || '').trim(),
+    where: ($('u-m-where') && $('u-m-where').value || '').trim(),
+    supplier: ($('u-m-supplier') && $('u-m-supplier').value) || null,
+  };
+  if ($('u-m-status')) body.status = $('u-m-status').value;
+  if (which === 'new') return thenUtil(() => API.addMeter(body), name + ' added.');
+  return thenUtil(() => API.editMeter(+which, body), 'Saved.');
+}
+
+function saveSupplier(which){
+  const name = ($('u-s-name') && $('u-s-name').value || '').trim();
+  if (!name){ toast('Who are they?', 'bad'); $('u-s-name').focus(); return; }
+  const body = {
+    name,
+    utility: $('u-s-kind').value,
+    account: ($('u-s-account') && $('u-s-account').value || '').trim(),
+    phone: ($('u-s-phone') && $('u-s-phone').value || '').trim(),
+    email: ($('u-s-email') && $('u-s-email').value || '').trim(),
+    note: ($('u-s-note') && $('u-s-note').value || '').trim(),
+  };
+  if ($('u-s-status')) body.status = $('u-s-status').value;
+  if (which === 'new') return thenUtil(() => API.addSupplier(body), name + ' added.');
+  return thenUtil(() => API.editSupplier(+which, body), 'Saved.');
+}
+
+function saveReading(meterId){
+  const m = meterById(+meterId);
+  if (!m) return;
+  const value = typedNumber($('u-r-value') && $('u-r-value').value);
+  if (!value){ toast('What does the meter say?', 'bad'); $('u-r-value').focus(); return; }
+  const body = {
+    meter: +meterId,
+    on: ($('u-r-on') && $('u-r-on').value) || TODAY_ISO,
+    value,
+    note: ($('u-r-note') && $('u-r-note').value || '').trim(),
+  };
+  if (S.utilPhoto) body.photo = S.utilPhoto;
+  return thenUtil(() => API.addReading(body), out => {
+    /* A reading that looks wrong is said out loud rather than quietly
+       accepted. It is still written down: the office decides, not the log. */
+    if (out && out.odd) return m.name + ' written down. ' + out.odd;
+    return m.name + ' written down.';
+  });
+}
+
+function saveBill(){
+  const supplier = ($('u-b-supplier') && $('u-b-supplier').value) || '';
+  if (!supplier){ toast('Who sent the bill?', 'bad'); $('u-b-supplier').focus(); return; }
+  const amount = typedNumber($('u-b-amount') && $('u-b-amount').value);
+  if (!amount){ toast('How much is the bill?', 'bad'); $('u-b-amount').focus(); return; }
+  const from = ($('u-b-from') && $('u-b-from').value) || '';
+  const to = ($('u-b-to') && $('u-b-to').value) || '';
+  if (!from || !to){ toast('What period does the bill cover?', 'bad'); return; }
+  const body = {
+    utility: $('u-b-kind').value,
+    supplier: +supplier,
+    meter: ($('u-b-meter') && $('u-b-meter').value) || null,
+    reference: ($('u-b-ref') && $('u-b-ref').value || '').trim(),
+    from, to, amount,
+    used: ($('u-b-used') && typedNumber($('u-b-used').value)) || '',
+    due: ($('u-b-due') && $('u-b-due').value) || '',
+    note: ($('u-b-note') && $('u-b-note').value || '').trim(),
+  };
+  if (S.utilPhoto) body.photo = S.utilPhoto;
+  return thenUtil(() => API.addBill(body), 'Bill added.');
+}
+
+/* Taking something out of the log. It keeps the row and asks why, because
+   'what did we think the meter said in March' has to stay answerable. */
+function takeOutOfLog(what, id){
+  const reading = what === 'reading';
+  askWhy(reading ? 'Take this reading out' : 'Take this bill out',
+    reading
+      ? 'It stays in the log, marked as taken out, and stops counting towards ' +
+        'what was used. Say why, so the next person reading this knows.'
+      : 'It stays in the log, marked as taken out, and stops counting towards ' +
+        'what the building cost. Say why.',
+    why => thenUtil(() => reading ? API.editReading(id, { remove: true, why })
+                                  : API.editBill(id, { remove: true, why }),
+                    'Taken out.'));
+}
 
 function saveConfig(){
   const grace = +($('f-grace') && $('f-grace').value);
@@ -2812,7 +3320,7 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape'){ closeModal(); closeDrawer(); }
+  if (e.key === 'Escape'){ closeModal(); closeDrawer(); showLauncher(false); }
   /* Tab goes round the open box and does not wander off behind it. */
   const box = e.key === 'Tab' && document.querySelector('.modal');
   if (box){

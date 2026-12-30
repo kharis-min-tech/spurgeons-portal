@@ -56,7 +56,15 @@ const S = {
   regSel: {},              // the bookings an admin has picked
   mailLimit: 15,
   logKind: 'all',          // which part of the record the logs screen is showing
-  logRoom: ''              // one room, or every room
+  logRoom: '',             // one room, or every room
+
+  /* The Utility log, the Hub's second app. */
+  utilKind: '',            // one utility, or all of them
+  utilOpen: null,          // the meter whose readings are open
+  utilAdd: '',             // which 'add' form is open: meter, supplier, bill, or a reading
+  utilEdit: null,          // the supplier or meter being changed
+  utilPhoto: null,         // the picture waiting to go with what is being added
+  utilBillShow: 'all'      // all bills, or only the ones nobody has paid
 };
 const PAGE = 40;
 /* Times here are minutes since midnight. */
@@ -1563,6 +1571,136 @@ async function refreshEmails(limit){
     return true;
   } catch (e) {
     S.problem = e.message;
+    return false;
+  }
+}
+
+/* ---- the Utility log -------------------------------------------------------
+   The Hub's second app: what the building costs to run. Meters, the numbers
+   off them, who sends the bill and what it came to.
+
+   The office only. That is the API's rule, not this file's — everything here
+   is just what the API last said, and asking as anybody else gets nothing
+   back to hold.                                                             */
+
+let UTIL = {
+  kinds: ['electricity','gas','water','waste','oil','internet','phone','other'],
+  suppliers: [], meters: [], readings: [], bills: [],
+  canKeepPhotos: true,
+  loaded: false,
+};
+
+const UTIL_WORDS = {
+  electricity:'Electricity', gas:'Gas', water:'Water', waste:'Waste',
+  oil:'Heating oil', internet:'Internet', phone:'Phone', other:'Something else'
+};
+const utilWord = k => UTIL_WORDS[k] || k;
+
+/* The usual unit for each, offered when a meter is added. The office can
+   type anything over it — a gas meter in hundreds of cubic feet is a real
+   thing and not one to argue with. */
+const UTIL_UNITS = {
+  electricity:'kWh', gas:'m³', water:'m³', oil:'litres',
+  waste:'collections', internet:'', phone:'', other:''
+};
+
+/* Money. Kept everywhere as whole pence, written out once, here. */
+function pounds(pence, round){
+  const neg = pence < 0, n = Math.abs(Number(pence) || 0);
+  const whole = round ? Math.round(n / 100) : Math.floor(n / 100);
+  const out = '£' + whole.toLocaleString('en-GB') +
+    (round ? '' : '.' + pad2(n % 100));
+  return (neg ? '−' : '') + out;
+}
+
+/* A meter reading, written the way a person writes a long number. */
+const units = (n, unit) => (n === null || n === undefined ? '—'
+  : Number(n).toLocaleString('en-GB', { maximumFractionDigits: 3 }) +
+    (unit ? ' ' + unit : ''));
+
+const meterById   = id => UTIL.meters.find(m => m.id === id) || null;
+const supplierById = id => UTIL.suppliers.find(s => s.id === id) || null;
+
+/* One meter's readings, newest first, with the removed ones last. */
+const readingsOf = id => UTIL.readings.filter(r => r.meter === id)
+  .sort((a, b) => (a.status === b.status ? (a.on < b.on ? 1 : -1)
+                                         : a.status === 'ok' ? -1 : 1));
+
+const billsThatStand = () => UTIL.bills.filter(b => b.status === 'ok');
+const billsUnpaid = () => billsThatStand().filter(b => !b.paid)
+  .sort((a, b) => String(a.due || a.to) < String(b.due || b.to) ? -1 : 1);
+
+/* How many days ago, in words a person would use. */
+function daysAgoWords(n){
+  if (n === null || n === undefined) return 'never';
+  if (n <= 0) return 'today';
+  if (n === 1) return 'yesterday';
+  if (n < 31) return n + ' days ago';
+  const months = Math.round(n / 30);
+  return months <= 1 ? 'about a month ago' : 'about ' + months + ' months ago';
+}
+
+/* A meter nobody has been near for this long is the thing the overview
+   leads with. A church reads its meters monthly at best. */
+const READING_OVERDUE_DAYS = 45;
+const metersToRead = () => UTIL.meters.filter(m => m.status === 'in-use' &&
+  (m.lastDaysAgo === null || m.lastDaysAgo >= READING_OVERDUE_DAYS));
+
+/* What the church has been billed for a stretch of days, by utility. Removed
+   bills are not money anybody paid, so they count for nothing. */
+function spendSince(iso){
+  const out = {};
+  billsThatStand().forEach(b => {
+    if (iso && b.to < iso) return;
+    out[b.utility] = (out[b.utility] || 0) + b.pence;
+  });
+  return out;
+}
+const totalOf = spend => Object.keys(spend).reduce((n, k) => n + spend[k], 0);
+
+/* The twelve months back from today, oldest first, as a bill chart reads
+   them. A bill is counted in the month it finishes, which is the month the
+   church was billed for it. */
+function billMonths(back){
+  const months = [];
+  const d = dateOf(TODAY_ISO);
+  d.setDate(1);
+  for (let i = (back || 12) - 1; i >= 0; i--){
+    const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
+    months.push({
+      key: m.getFullYear() + '-' + pad2(m.getMonth() + 1),
+      label: MONTHS[m.getMonth()].slice(0, 3),
+      year: m.getFullYear(),
+      pence: 0,
+    });
+  }
+  const at = {};
+  months.forEach(m => { at[m.key] = m; });
+  billsThatStand().forEach(b => {
+    const key = String(b.to).slice(0, 7);
+    if (at[key]) at[key].pence += b.pence;
+  });
+  return months;
+}
+
+async function refreshUtilities(){
+  try {
+    const out = await API.utilities(S.utilKind || '');
+    UTIL = {
+      kinds: out.kinds || UTIL.kinds,
+      suppliers: out.suppliers || [],
+      meters: out.meters || [],
+      readings: out.readings || [],
+      bills: out.bills || [],
+      canKeepPhotos: out.canKeepPhotos !== false,
+      loaded: true,
+    };
+    return true;
+  } catch (e) {
+    S.problem = e.message;
+    /* Not emptied. A screen that loses everything the moment the network
+       hiccups is worse than one showing a number a minute old. */
+    UTIL.loaded = true;
     return false;
   }
 }

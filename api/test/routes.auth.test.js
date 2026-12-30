@@ -51,10 +51,11 @@ test('the sign-in routes', { skip: havePostgres() ? false : 'No Postgres on this
       const res = await call('GET', '/health');
       const body = await res.json();
       assert.equal(body.database, 'answering');
-      assert.equal(body.tables, 19,
+      assert.equal(body.tables, 23,
         'two fewer for departments, one more for the cards by the doors, ' +
         'one more for the devices that have already answered a code, ' +
-        'one more for the people coming in to pray');
+        'one more for the people coming in to pray, ' +
+        'and four for the Utility log');
       assert.equal(body.email, 'not set up');
       assert.ok(body.warnings.some(w => /SEATS_SHOW_CODES is on/.test(w)),
         'it must say out loud that codes are being handed back');
@@ -487,7 +488,8 @@ test('a database that is not finished being set up says so', { skip: havePostgre
       assert.equal(body.set_up, false);
       assert.deepEqual(body.missing,
         ['auth_codes', 'sessions', 'sso_handshakes', 'room_photos', 'share_links',
-         'door_cards', 'remembered_devices', 'prayer_signups']);
+         'door_cards', 'remembered_devices', 'prayer_signups',
+         'utility_suppliers', 'utility_meters', 'utility_readings', 'utility_bills']);
       assert.ok(body.warnings.some(w => /not finished being set up/.test(w)));
     });
 
