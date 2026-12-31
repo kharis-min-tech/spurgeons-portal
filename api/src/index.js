@@ -234,6 +234,11 @@ async function handle(request, env, ctx) {
     if (kind && method === 'DELETE') return utilities.removeKind(sql, request, who, kind[1]);
 
     const util = /^\/utilities\/(suppliers|meters|readings|bills)\/(\d+)$/.exec(route);
+    if (util && method === 'DELETE') {
+      const id = Number(util[2]);
+      if (util[1] === 'meters')    return utilities.removeMeter(sql, request, who, id);
+      if (util[1] === 'suppliers') return utilities.removeSupplier(sql, request, who, id);
+    }
     if (util && method === 'PATCH') {
       const id = Number(util[2]);
       switch (util[1]) {

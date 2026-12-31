@@ -373,6 +373,34 @@ export async function editSupplier(sql, request, who, id, body) {
   return json({ ok: true, supplier: supplierFor(row) });
 }
 
+/* Taking a supplier back off.
+ *
+ * Only one nothing points at. A supplier that has sent a bill is protected
+ * by the schema; one that is named on a meter is not, so it is counted here
+ * and refused in words rather than being quietly detached. */
+export async function removeSupplier(sql, request, who, id) {
+  const no = office(who, 'take a supplier off'); if (no) return no;
+
+  const [row] = await sql`select name from public.utility_suppliers where id = ${id}`;
+  if (!row) return refuse('There is no such supplier.', 404);
+
+  const [{ meters, bills }] = await sql`
+    select (select count(*) from public.utility_meters where supplier_id = ${id})::int as meters,
+           (select count(*) from public.utility_bills  where supplier_id = ${id})::int as bills`;
+  const used = [
+    meters && meters + (meters === 1 ? ' meter' : ' meters'),
+    bills && bills + (bills === 1 ? ' bill' : ' bills'),
+  ].filter(Boolean);
+  if (used.length) {
+    return refuse(row.name + ' cannot go: ' + used.join(' and ') + ' ' +
+      (used.length === 1 && !/s$/.test(used[0]) ? 'is' : 'are') + ' down against them. ' +
+      'If they are simply no longer the supplier, mark them ended instead.');
+  }
+
+  await sql`delete from public.utility_suppliers where id = ${id}`;
+  return json({ ok: true, gone: id });
+}
+
 /* ---------------------------------------------------------------- meters */
 
 async function readMeter(sql, id) {
@@ -445,6 +473,34 @@ export async function editMeter(sql, request, who, id, body) {
       status = ${status}
      where id = ${id}`;
   return json({ ok: true, meter: meterFor(await readMeter(sql, id)) });
+}
+
+/* Taking a meter back off.
+ *
+ * Ruth, 31 December: "now if i make a mistake i need to find a way to edit
+ * or remove it." A meter that has been read belongs to its readings and is
+ * marked gone instead; one typed in wrong leaves no trace. */
+export async function removeMeter(sql, request, who, id) {
+  const no = office(who, 'take a meter off'); if (no) return no;
+
+  const row = await readMeter(sql, id);
+  if (!row) return refuse('There is no such meter.', 404);
+
+  const [{ readings, bills }] = await sql`
+    select (select count(*) from public.utility_readings where meter_id = ${id})::int as readings,
+           (select count(*) from public.utility_bills    where meter_id = ${id})::int as bills`;
+  const used = [
+    readings && readings + (readings === 1 ? ' reading' : ' readings'),
+    bills && bills + (bills === 1 ? ' bill' : ' bills'),
+  ].filter(Boolean);
+  if (used.length) {
+    return refuse(row.name + ' cannot go: ' + used.join(' and ') + ' belong to it. ' +
+      'If the meter itself has gone from the building, mark it gone instead \u2014 ' +
+      'that keeps what it said.');
+  }
+
+  await sql`delete from public.utility_meters where id = ${id}`;
+  return json({ ok: true, gone: id });
 }
 
 /* -------------------------------------------------------------- readings */

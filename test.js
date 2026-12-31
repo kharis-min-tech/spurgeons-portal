@@ -4684,6 +4684,26 @@ ok('and what it last said, and how long ago',
 ok('a reading can be written down from there',
    /data-utilreading="7"/.test(METERS));
 
+/* Ruth, 31 December: "this meter bit we need to add readings." Somebody
+   adding a meter is standing in front of it with a torch, so the first
+   reading is asked for on the same form. */
+ok('the form that adds a meter asks for its first reading too',
+   (function(){
+     const adding = run('meterFormHTML(null)');
+     return /What it says now/.test(adding) && /id="u-r-value"/.test(adding) &&
+            /id="u-r-on"/.test(adding) && /Leave it empty and write a reading later/.test(adding);
+   })());
+ok('and the form that changes one does not, because it is already written down',
+   !/id="u-r-value"/.test(run('meterFormHTML(UTIL.meters[0])')));
+ok('the same boxes are used in both places, so a reading is asked for one way',
+   /function readingFieldsHTML/.test(VIEWS_SRC) &&
+   (VIEWS_SRC.match(/readingFieldsHTML\(/g) || []).length === 3 &&
+   /function readingTyped/.test(APP_SRC));
+ok('the meter goes in first, and a refused reading does not take it with it',
+   /const out = await API\.addMeter\(body\);[\s\S]{0,400}?out\.readProblem = e\.message/.test(APP_SRC) &&
+   /name \+ ' added\. The reading was not: ' \+ out\.readProblem, tone: 'bad'/.test(APP_SRC),
+   'and the words say which half happened rather than leaving somebody to guess');
+
 ok('the log works out what was used between two readings',
    /300 m³/.test(run('readingsTableHTML(UTIL.meters[0])')));
 ok('a reading that looks wrong is flagged on the row, never hidden',
@@ -4817,6 +4837,40 @@ ok('the log explains itself less, and shows itself more',
      return words.every(w => VIEWS_SRC.indexOf(w) < 0);
    })());
 
+/* Ruth, 31 December, at a meter she had just typed wrong: "now if i make a
+   mistake i need to find a way to edit or remove it." Changing one was
+   always there; removing one was not, and they are different jobs. A meter
+   that has been read belongs to its readings and is marked gone; one typed
+   in wrong should leave no trace. */
+ok('a meter nobody has read can be taken off, from the meters screen',
+   (function(){
+     run("UTIL.meters.push({id:77,name:'Typo',utility:'gas',unit:'',where:'',serial:''," +
+         "supplier:null,supplierName:'',status:'in-use',readings:0,last:null,lastDaysAgo:null}); true");
+     const card = run('meterCardHTML(UTIL.meters[UTIL.meters.length - 1])');
+     return /data-utildropmeter="77"/.test(card) && /data-utileditmeter="77"/.test(card);
+   })());
+ok('and from the overview, where an unread meter is usually first noticed',
+   (function(){
+     const over = run("S.page='utility'; viewUtility()");
+     run('UTIL.meters.pop(); true');
+     return /data-utildropmeter="77"/.test(over) && /data-utileditmeter="77"/.test(over);
+   })());
+ok('but one that has been read has no Remove on it, only Change',
+   (function(){
+     const card = run('meterCardHTML(UTIL.meters[0])');
+     return !/data-utildropmeter/.test(card) && /data-utileditmeter/.test(card);
+   })(), 'a meter out of the wall is marked gone, which keeps what it said');
+ok('and taking one off asks first, because a press should not delete',
+   /function askWhy2/.test(APP_SRC) && /data-utilsure="1"/.test(APP_SRC) &&
+   /API\.removeMeter/.test(APP_SRC) && /API\.removeSupplier/.test(APP_SRC));
+ok('the API refuses both as well, and names the other way of doing it',
+   (function(){
+     const src = fs.readFileSync(path.join(dir, '..', 'api', 'src', 'routes_utilities.js'), 'utf8');
+     return /export async function removeMeter/.test(src) &&
+            /export async function removeSupplier/.test(src) &&
+            /mark it gone instead/.test(src) && /mark them ended instead/.test(src);
+   })());
+
 ok('a supplier screen carries the number to quote on the phone',
    /8842 1190/.test(run("S.page='suppliers'; viewSuppliers()")));
 
@@ -4829,6 +4883,12 @@ ok('every screen of the log is in the menu of the log',
 /* Ruth, 30 December: "this shouldnt be here when we are on this section,
    only when we enter the apps." You are looking at the apps; a button that
    opens the apps is noise. */
+/* Ruth, 31 December, at the speaker in the top bar while in the Utility
+   log: "utility log shouldnt be included with this." The chime is for
+   somebody checking in at a door. A meter does not check in. */
+ok('the chime switch is only there in the app the chime belongs to',
+   /\$\('btn-sound'\)\.hidden = appOf\(S\.page\) !== 'seats';/.test(APP_SRC));
+
 ok('the squares in the corner are not there when you are already on the grid',
    /\.athub \.navwrap,\.athub \.burger,\.athub \.waffle\{display:none\}/.test(CSS));
 

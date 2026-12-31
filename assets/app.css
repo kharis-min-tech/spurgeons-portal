@@ -1861,3 +1861,11 @@ textarea{resize:vertical; min-height:72px; line-height:1.5}
 .kindrow{display:flex; align-items:center; gap:10px; padding:9px 0;
   border-top:1px solid var(--line-soft)}
 .kindrow .dim{font-size:var(--t-note)}
+
+/* The first reading, at the foot of the form that adds a meter. Set apart,
+   because it is the one part somebody may leave empty. */
+.alsoread{display:flex; flex-direction:column; gap:var(--gap);
+  border-top:1px solid var(--line); padding-top:14px; margin-top:2px}
+.alsoread h3{font-family:var(--display); font-size:var(--t-lead); font-weight:600;
+  letter-spacing:-.01em; margin:0}
+.alsoread p{margin:-6px 0 0}

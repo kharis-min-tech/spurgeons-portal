@@ -1252,12 +1252,14 @@ const APP_ART = (function () {
 
   /* A column of the reading chart: the glass tube, the light down its left
      side, and the brighter cap where the top curves over. */
-  const column = (x, y, id) =>
-    '<rect x="' + x + '" y="' + y + '" width="9" height="' + (40 - y) + '" rx="3" fill="url(#' + id + ')"/>' +
-    '<rect x="' + (x + 1.6) + '" y="' + (y + 2) + '" width="2.6" height="' + (40 - y - 5) + '" rx="1.3" ' +
-      'fill="#FFFFFF" opacity=".3"/>' +
-    '<rect x="' + x + '" y="' + y + '" width="9" height="' + (40 - y) + '" rx="3" fill="none" ' +
-      'stroke="#FFFFFF" stroke-opacity=".3" stroke-width=".9"/>';
+  const column = (x, y, id, floor) => {
+    const foot = floor || 40, h = foot - y;
+    return '<rect x="' + x + '" y="' + y + '" width="9" height="' + h + '" rx="3" fill="url(#' + id + ')"/>' +
+      '<rect x="' + (x + 1.6) + '" y="' + (y + 2) + '" width="2.6" height="' + (h - 5) + '" rx="1.3" ' +
+        'fill="#FFFFFF" opacity=".3"/>' +
+      '<rect x="' + x + '" y="' + y + '" width="9" height="' + h + '" rx="3" fill="none" ' +
+        'stroke="#FFFFFF" stroke-opacity=".3" stroke-width=".9"/>';
+  };
 
   /* A rim of light round the edge of a shape, which is what glass does. */
   const rim = (x, y, w, h, r) =>
@@ -1265,21 +1267,49 @@ const APP_ART = (function () {
     '" rx="' + r + '" fill="none" stroke="#FFFFFF" stroke-opacity=".32" stroke-width="1"/>';
 
   return {
+    /* A diary with its rings, and the tick that means the room is yours.
+       Ruth, 31 December, with a drawing of it: the booking system is not a
+       calendar, it is a calendar somebody has said yes to. */
     seats: svg(
       body('seatsBody', T.seats) + gloss('seatsGloss') +
       '<linearGradient id="seatsHead" x1=".1" y1="0" x2=".7" y2="1">' +
         '<stop offset="0" stop-color="' + T.seats.mid + '"/>' +
+        '<stop offset="1" stop-color="' + T.seats.deep + '"/></linearGradient>' +
+      '<linearGradient id="seatsTick" x1=".1" y1="0" x2=".8" y2="1">' +
+        '<stop offset="0" stop-color="#6A5BF2"/>' +
         '<stop offset="1" stop-color="' + T.seats.deep + '"/></linearGradient>',
-      '<rect x="6" y="8" width="36" height="32" rx="4" fill="url(#seatsBody)"/>' +
-      '<path d="M6 12a4 4 0 0 1 4-4h28a4 4 0 0 1 4 4v5H6z" fill="url(#seatsHead)"/>' +
-      /* the glass, curving away under the header */
-      '<path d="M6 12a4 4 0 0 1 4-4h28a4 4 0 0 1 4 4v7.5c-5.6 2.6-11.6 3.9-18 3.9S11.6 22.1 6 19.5z" ' +
-        'fill="url(#seatsGloss)"/>' +
-      cell(0, 0, '.5') + cell(1, 0, '.96') + cell(2, 0, '.5') +
-      cell(0, 1, '.42') + cell(1, 1, '.42') + cell(2, 1, '.42') +
-      '<rect x="6.5" y="8.5" width="35" height="31" rx="3.5" fill="none" stroke="#FFFFFF" ' +
-        'stroke-opacity=".34" stroke-width="1"/>'),
+      /* the two rings, standing above the head of it */
+      '<rect x="15.5" y="3.5" width="4.4" height="10" rx="2.2" fill="#FFFFFF" ' +
+        'stroke="' + T.seats.deep + '" stroke-width="1.5"/>' +
+      '<rect x="28.1" y="3.5" width="4.4" height="10" rx="2.2" fill="#FFFFFF" ' +
+        'stroke="' + T.seats.deep + '" stroke-width="1.5"/>' +
+      '<rect x="7" y="8" width="34" height="31" rx="4.5" fill="url(#seatsBody)"/>' +
+      '<path d="M7 12.5a4.5 4.5 0 0 1 4.5-4.5h25a4.5 4.5 0 0 1 4.5 4.5V18H7z" fill="url(#seatsHead)"/>' +
+      '<path d="M7 12.5a4.5 4.5 0 0 1 4.5-4.5h25a4.5 4.5 0 0 1 4.5 4.5v7.8c-5.3 2.4-11 3.6-17 3.6' +
+        'S12.3 22.7 7 20.3z" fill="url(#seatsGloss)"/>' +
+      /* the days: three, then two, because the tick sits where the sixth was */
+      '<rect x="11" y="21" width="7" height="6.6" rx="2" fill="#FFFFFF" opacity=".92"/>' +
+      '<rect x="20.5" y="21" width="7" height="6.6" rx="2" fill="#FFFFFF" opacity=".92"/>' +
+      '<rect x="30" y="21" width="7" height="6.6" rx="2" fill="#FFFFFF" opacity=".92"/>' +
+      '<rect x="11" y="29.6" width="7" height="6.6" rx="2" fill="#FFFFFF" opacity=".72"/>' +
+      '<rect x="20.5" y="29.6" width="7" height="6.6" rx="2" fill="#FFFFFF" opacity=".72"/>' +
+      '<rect x="7.6" y="8.6" width="32.8" height="29.8" rx="4" fill="none" ' +
+        'stroke="#FFFFFF" stroke-opacity=".3" stroke-width="1.1"/>' +
+      /* said yes to */
+      '<circle cx="34" cy="33.4" r="8" fill="#FFFFFF"/>' +
+      '<circle cx="34" cy="33.4" r="6.9" fill="url(#seatsTick)"/>' +
+      '<path d="M30.6 33.5 33.1 36.1 37.5 30.8" stroke="#FFFFFF" stroke-width="2.3" fill="none" ' +
+        'stroke-linecap="round" stroke-linejoin="round"/>'),
 
+    /* The readings, as columns, with the app's own letters on a badge at
+       the foot of it. Ruth, 31 December, holding up Word and OneNote: the
+       W and the N are how you tell one from another across a grid, so the
+       Utility log gets UL.
+
+       The letters are drawn rather than typed. A letter set in a font is a
+       letter that changes when the font has not loaded yet, and an icon
+       that flickers into its right shape is worse than one that never
+       had a letter at all. U and L are two strokes each; nothing is lost. */
     util: svg(
       '<linearGradient id="utilA" x1=".1" y1="0" x2=".8" y2="1">' +
         '<stop offset="0" stop-color="#FFE39B"/><stop offset=".5" stop-color="' + T.util.light + '"/>' +
@@ -1289,8 +1319,19 @@ const APP_ART = (function () {
         '<stop offset="1" stop-color="' + T.util.deep + '"/></linearGradient>' +
       '<linearGradient id="utilC" x1=".1" y1="0" x2=".8" y2="1">' +
         '<stop offset="0" stop-color="' + T.util.mid + '"/><stop offset=".5" stop-color="#C9650B"/>' +
+        '<stop offset="1" stop-color="' + T.util.deep + '"/></linearGradient>' +
+      '<linearGradient id="utilBadge" x1=".1" y1="0" x2=".8" y2="1">' +
+        '<stop offset="0" stop-color="#C9650B"/>' +
         '<stop offset="1" stop-color="' + T.util.deep + '"/></linearGradient>',
-      column(6, 26, 'utilA') + column(19.5, 18, 'utilB') + column(33, 8, 'utilC')),
+      /* the columns, shifted up and left to make room for the badge */
+      column(6, 22, 'utilA', 34) + column(16.5, 14, 'utilB', 34) + column(27, 5, 'utilC', 34) +
+      /* and the badge over the foot of them, on the right */
+      '<rect x="16" y="23" width="26" height="19" rx="4.5" fill="url(#utilBadge)"/>' +
+      '<rect x="16" y="23" width="26" height="9.5" rx="4.5" fill="#FFFFFF" opacity=".16"/>' +
+      '<path d="M21 28v4.9a3.5 3.5 0 0 0 7 0V28" fill="none" stroke="#FFFFFF" ' +
+        'stroke-width="2.9" stroke-linecap="round"/>' +
+      '<path d="M31.6 28v9.3h5.6" fill="none" stroke="#FFFFFF" stroke-width="2.9" ' +
+        'stroke-linecap="round" stroke-linejoin="round"/>'),
 
     /* Inventory: a stack of what the centre holds, each slab lit along its
        top edge the way a shelf of glass would be. */
@@ -1413,6 +1454,26 @@ function kindsBoxHTML(){
 
 /* What is down as this utility, in words, or '' if nothing is. Worked out
    from what the screen already has, so the list can say it without asking. */
+/* What belongs to a meter, in words, or '' if nothing does. A meter that
+   has been read is kept and marked gone instead; one typed in wrong two
+   minutes ago should leave no trace, so only that one gets a Remove. */
+function meterIsUsed(id){
+  const bits = [];
+  const r = UTIL.readings.filter(x => x.meter === id).length;
+  const b = UTIL.bills.filter(x => x.meter === id).length;
+  if (r) bits.push(r + (r === 1 ? ' reading' : ' readings'));
+  if (b) bits.push(b + (b === 1 ? ' bill' : ' bills'));
+  return bits.join(', ');
+}
+function supplierIsUsed(id){
+  const bits = [];
+  const m = UTIL.meters.filter(x => x.supplier === id).length;
+  const b = UTIL.bills.filter(x => x.supplier === id).length;
+  if (m) bits.push(m + (m === 1 ? ' meter' : ' meters'));
+  if (b) bits.push(b + (b === 1 ? ' bill' : ' bills'));
+  return bits.join(', ');
+}
+
 function kindIsUsed(slug){
   const bits = [];
   const sup = UTIL.suppliers.filter(x => x.utility === slug).length;
@@ -1598,7 +1659,14 @@ function viewUtility(){
           '<span class="spacer"></span><span class="dim">Last read ' +
           esc(daysAgoWords(m.lastDaysAgo)) + '</span></div>' +
           (m.where ? '<p class="dim">' + esc(m.where) + '</p>' : '') +
-          '<button class="btn sm" data-utilreading="' + m.id + '">Write down a reading</button>' +
+          '<div class="row">' +
+            '<button class="btn sm" data-utilreading="' + m.id + '">Write down a reading</button>' +
+            /* A meter nobody has read is often a meter somebody typed wrong,
+               so it can be put right from here rather than hunted for. */
+            '<button class="btn ghost sm" data-utileditmeter="' + m.id + '">Change</button>' +
+            (meterIsUsed(m.id) ? '' :
+              '<button class="btn ghost sm" data-utildropmeter="' + m.id + '">Remove</button>') +
+          '</div>' +
           '</article>').join('') + '</div></div>'
       : '') +
   '</div>';
@@ -1636,9 +1704,34 @@ function meterFormHTML(m){
         '<option value="in-use"' + (m.status === 'in-use' ? ' selected' : '') + '>In use</option>' +
         '<option value="gone"' + (m.status === 'gone' ? ' selected' : '') + '>Gone</option>' +
       '</select></label>' : '') +
+    /* And its first reading, here, while somebody is standing in front of
+       it with a torch. Leaving it empty adds the meter and nothing else. */
+    (m ? '' :
+      '<div class="alsoread">' +
+        '<h3>What it says now</h3>' +
+        '<p class="dim">If you are at the meter. Leave it empty and write a reading later.</p>' +
+        readingFieldsHTML('') +
+      '</div>') +
     '<div class="row"><button class="btn" data-utilsavemeter="' + (m ? m.id : 'new') + '">' +
       (m ? 'Save the changes' : 'Add the meter') + '</button>' + utilCancelHTML + '</div>' +
   '</div>';
+}
+
+/* The day, the number, the photograph and the note. Written once, because
+   a reading is asked for in two places: on its own, and at the foot of the
+   form that adds the meter — Ruth, 31 December: "this meter bit we need to
+   add readings." Somebody adding a meter is standing in front of it. */
+function readingFieldsHTML(unit){
+  return '<div class="two">' +
+      '<label class="field">The day<input id="u-r-on" type="date" max="' + TODAY_ISO +
+        '" value="' + TODAY_ISO + '"></label>' +
+      '<label class="field">What the meter says' +
+        (unit ? '<span class="dim">In ' + esc(unit) + '.</span>' : '') +
+        '<input id="u-r-value" inputmode="decimal" autocomplete="off" placeholder="0"></label>' +
+    '</div>' +
+    photoFieldHTML('A photograph of the dial') +
+    '<label class="field">A note<span class="dim">Only if there is something to say.</span>' +
+      '<input id="u-r-note" maxlength="200"></label>';
 }
 
 function readingFormHTML(m){
@@ -1646,16 +1739,7 @@ function readingFormHTML(m){
     '<h2>A reading of ' + esc(m.name) + '</h2>' +
     (m.last ? '<p class="muted">Last read ' + esc(longDate(m.last.on)) + ' at ' +
       esc(units(m.last.value, m.unit)) + '.</p>' : '<p class="muted">The first reading of this meter.</p>') +
-    '<div class="two">' +
-      '<label class="field">The day<input id="u-r-on" type="date" max="' + TODAY_ISO +
-        '" value="' + TODAY_ISO + '"></label>' +
-      '<label class="field">What the meter says' +
-        (m.unit ? '<span class="dim">In ' + esc(m.unit) + '.</span>' : '') +
-        '<input id="u-r-value" inputmode="decimal" autocomplete="off" placeholder="0"></label>' +
-    '</div>' +
-    photoFieldHTML('A photograph of the dial') +
-    '<label class="field">A note<span class="dim">Only if there is something to say.</span>' +
-      '<input id="u-r-note" maxlength="200"></label>' +
+    readingFieldsHTML(m.unit) +
     '<div class="row"><button class="btn" data-utilsavereading="' + m.id + '">Write it down</button>' +
       utilCancelHTML + '</div>' +
   '</div>';
@@ -1689,7 +1773,10 @@ function meterCardHTML(m){
     '<div class="row"><b class="mname">' + esc(m.name) + '</b>' + utilPill(m.utility) +
       (m.status === 'gone' ? '<span class="pill flat">Gone</span>' : '') +
       '<span class="spacer"></span>' +
-      '<button class="btn ghost sm" data-utileditmeter="' + m.id + '">Change</button></div>' +
+      '<button class="btn ghost sm" data-utileditmeter="' + m.id + '">Change</button>' +
+      (meterIsUsed(m.id) ? '' :
+        '<button class="btn ghost sm" data-utildropmeter="' + m.id + '">Remove</button>') +
+      '</div>' +
     '<div class="meterfacts">' +
       (m.where ? '<span><small>Where</small>' + esc(m.where) + '</span>' : '') +
       (m.serial ? '<span><small>Serial</small>' + esc(m.serial) + '</span>' : '') +
@@ -1868,7 +1955,10 @@ function viewSuppliers(){
           '<div class="row"><b class="mname">' + esc(sp.name) + '</b>' + utilPill(sp.utility) +
             (sp.status === 'ended' ? '<span class="pill flat">Ended</span>' : '') +
             '<span class="spacer"></span>' +
-            '<button class="btn ghost sm" data-utileditsupplier="' + sp.id + '">Change</button></div>' +
+            '<button class="btn ghost sm" data-utileditsupplier="' + sp.id + '">Change</button>' +
+            (supplierIsUsed(sp.id) ? '' :
+              '<button class="btn ghost sm" data-utildropsupplier="' + sp.id + '">Remove</button>') +
+            '</div>' +
           '<div class="meterfacts">' +
             (sp.account ? '<span><small>Account</small>' + esc(sp.account) + '</span>' : '') +
             (sp.phone ? '<span><small>Phone</small>' + esc(sp.phone) + '</span>' : '') +

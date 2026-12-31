@@ -195,6 +195,11 @@ function render(){
   /* On the Hub's own front screen there is no menu at all: the grid has the
      width to itself, the way Microsoft's does. */
   $('screen-app').classList.toggle('athub', appOf(S.page) === 'hub');
+  /* The sound is the chime when somebody checks in at a door, which is a
+     booking and nothing to do with meters. Ruth, 31 December: "utility log
+     shouldnt be included with this." It is still on, and still audible —
+     the switch for it simply lives where the thing it switches happens. */
+  $('btn-sound').hidden = appOf(S.page) !== 'seats';
   /* Standing on a page whose last room has just gone: moved off it, and told
      why. Silently landing somewhere else is the thing Ruth asked me not to
      do — "not just dissapear without explanation". */
@@ -2325,6 +2330,22 @@ document.addEventListener('click', e => {
   if (d.utilagain){ refreshUtilities().then(render); return; }
   if (d.utilnewkind){ askNewKind(d.utilnewkind); return; }
   if (d.utildropkind){ dropKind(d.utildropkind); return; }
+  if (d.utildropmeter){
+    const m = meterById(+d.utildropmeter);
+    askWhy2('Take ' + (m ? m.name : 'this meter') + ' off?',
+      'Nothing has been read on it, so nothing is lost. A meter that has been ' +
+      'read is marked gone instead, which keeps what it said.',
+      () => thenUtil(() => API.removeMeter(+d.utildropmeter), 'Taken off.'));
+    return;
+  }
+  if (d.utildropsupplier){
+    const sp = supplierById(+d.utildropsupplier);
+    askWhy2('Take ' + (sp ? sp.name : 'this supplier') + ' off?',
+      'Nothing points at them, so nothing is lost. A supplier who has sent a bill ' +
+      'is marked ended instead.',
+      () => thenUtil(() => API.removeSupplier(+d.utildropsupplier), 'Taken off.'));
+    return;
+  }
   if (d.utilsavekind){ saveNewKind(d.utilsavekind); return; }
   if (d.utilreading){
     shutUtilForms();
@@ -2353,6 +2374,12 @@ document.addEventListener('click', e => {
   if (d.utildropbill){ takeOutOfLog('bill', +d.utildropbill); return; }
   if (d.utildropreading){ takeOutOfLog('reading', +d.utildropreading); return; }
   if (d.utildroppic){ S.utilPhoto = null; keepingWhatIsTyped(render); return; }
+  if (d.utilsure){
+    const then = sureThen; sureThen = null;
+    closeModal();
+    if (then) then();
+    return;
+  }
   if (d.utilwhy){
     const why = ($('u-why') && $('u-why').value || '').trim();
     if (!why){ toast('Say why, in a few words.', 'bad'); $('u-why').focus(); return; }
@@ -2847,6 +2874,17 @@ document.addEventListener('change', e => {
    office — so there is no handler here that changes a number in memory and
    shows a toast. Ruth has been bitten by exactly that once already.        */
 
+/* A box asking whether, before something goes. No reason is wanted — there
+   is nothing to explain about a thing nobody has used — but a press that
+   deletes should take two presses, not one. */
+let sureThen = null;
+function askWhy2(title, explain, done){
+  sureThen = done;
+  openModal('<h2>' + esc(title) + '</h2><p class="dim">' + esc(explain) + '</p>' +
+    '<div class="row"><button class="btn danger" data-utilsure="1">Take it off</button>' +
+    '<button class="btn ghost" data-closemodal="1">Keep it</button></div>');
+}
+
 /* A box asking why, before something is taken out of the log. What it does
    next is held here rather than written into the button, because a function
    will not fit in an attribute. */
@@ -2887,7 +2925,11 @@ async function thenUtil(work, said){
     await refreshUtilities();
     shutUtilForms();
     render();
-    if (said) toast(typeof said === 'function' ? said(out) : said, 'good');
+    /* What it says back is usually good news. Where it is half good — the
+       meter went in and the reading did not — the words say which and the
+       colour agrees with them. */
+    const words = typeof said === 'function' ? said(out) : said;
+    if (words) toast(words.words || words, words.tone || 'good');
     return out || true;
   } catch (e) {
     await refreshUtilities().catch(() => {});
@@ -3304,6 +3346,19 @@ function shutUtilForms(){
 /* A number a person typed. Commas and a stray £ are how people write them. */
 const typedNumber = v => String(v == null ? '' : v).replace(/[,\s£]/g, '');
 
+/* What the reading boxes hold, wherever they are being shown. */
+function readingTyped(){
+  const value = typedNumber($('u-r-value') && $('u-r-value').value);
+  if (!value) return null;
+  const body = {
+    on: ($('u-r-on') && $('u-r-on').value) || TODAY_ISO,
+    value,
+    note: ($('u-r-note') && $('u-r-note').value || '').trim(),
+  };
+  if (S.utilPhoto) body.photo = S.utilPhoto;
+  return body;
+}
+
 function saveMeter(which){
   const name = ($('u-m-name') && $('u-m-name').value || '').trim();
   if (!name){ toast('What is the meter called?', 'bad'); $('u-m-name').focus(); return; }
@@ -3316,8 +3371,27 @@ function saveMeter(which){
     supplier: ($('u-m-supplier') && $('u-m-supplier').value) || null,
   };
   if ($('u-m-status')) body.status = $('u-m-status').value;
-  if (which === 'new') return thenUtil(() => API.addMeter(body), name + ' added.');
-  return thenUtil(() => API.editMeter(+which, body), 'Saved.');
+  if (which !== 'new') return thenUtil(() => API.editMeter(+which, body), 'Saved.');
+
+  /* A new meter, and its first reading if somebody typed one.
+   *
+   * Two things in turn, not one, and the order matters: the meter has to
+   * exist before anything can be a reading of it. If the reading is refused
+   * the meter still stands — it is already in — so the words say exactly
+   * that rather than leaving somebody to guess which half happened. */
+  const reading = readingTyped();
+  return thenUtil(async () => {
+    const out = await API.addMeter(body);
+    if (reading && out.meter) {
+      try {
+        await API.addReading(Object.assign({ meter: out.meter.id }, reading));
+        out.read = true;
+      } catch (e) { out.readProblem = e.message; }
+    }
+    return out;
+  }, out => out.readProblem
+    ? { words: name + ' added. The reading was not: ' + out.readProblem, tone: 'bad' }
+    : out.read ? name + ' added, with its first reading.' : name + ' added.');
 }
 
 function saveSupplier(which){
@@ -3339,15 +3413,9 @@ function saveSupplier(which){
 function saveReading(meterId){
   const m = meterById(+meterId);
   if (!m) return;
-  const value = typedNumber($('u-r-value') && $('u-r-value').value);
-  if (!value){ toast('What does the meter say?', 'bad'); $('u-r-value').focus(); return; }
-  const body = {
-    meter: +meterId,
-    on: ($('u-r-on') && $('u-r-on').value) || TODAY_ISO,
-    value,
-    note: ($('u-r-note') && $('u-r-note').value || '').trim(),
-  };
-  if (S.utilPhoto) body.photo = S.utilPhoto;
+  const reading = readingTyped();
+  if (!reading){ toast('What does the meter say?', 'bad'); $('u-r-value').focus(); return; }
+  const body = Object.assign({ meter: +meterId }, reading);
   return thenUtil(() => API.addReading(body), out => {
     /* A reading that looks wrong is said out loud rather than quietly
        accepted. It is still written down: the office decides, not the log. */

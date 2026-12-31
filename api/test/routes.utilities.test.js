@@ -309,6 +309,47 @@ test('the utility log', { skip: skipWithoutPostgres }, async t => {
       }
     });
 
+    await t.test('a meter typed in wrong can be taken off', async () => {
+      const { body: made } = await read('POST', '/utilities/meters',
+        { name: 'Typo meter', utility: 'water' }, token.admin);
+      const { status, body } = await read('DELETE', '/utilities/meters/' + made.meter.id,
+        null, token.admin);
+      assert.equal(status, 200);
+      assert.equal(body.gone, made.meter.id);
+    });
+
+    await t.test('but one that has been read is kept, and is told why', async () => {
+      const { status, body } = await read('DELETE', '/utilities/meters/' + meter, null, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /cannot go/);
+      assert.match(body.message, /readings? (and \d+ bills? )?belong to it/);
+      assert.match(body.message, /mark it gone instead/,
+        'the other way of doing it is named, because it keeps what the meter said');
+    });
+
+    await t.test('a supplier nothing points at can go too', async () => {
+      const { body: made } = await read('POST', '/utilities/suppliers',
+        { name: 'Wrong Energy', utility: 'water' }, token.admin);
+      const { status } = await read('DELETE', '/utilities/suppliers/' + made.supplier.id,
+        null, token.admin);
+      assert.equal(status, 200);
+    });
+
+    await t.test('and one with a meter against it does not', async () => {
+      const { status, body } = await read('DELETE', '/utilities/suppliers/' + supplier,
+        null, token.admin);
+      assert.equal(status, 400);
+      assert.match(body.message, /cannot go/);
+      assert.match(body.message, /mark them ended instead/);
+    });
+
+    await t.test('nobody outside the office can take either off', async () => {
+      for (const whom of ['leader', 'member']) {
+        assert.equal((await read('DELETE', '/utilities/meters/' + meter, null, token[whom])).status, 403);
+        assert.equal((await read('DELETE', '/utilities/suppliers/' + supplier, null, token[whom])).status, 403);
+      }
+    });
+
     await t.test('one utility at a time, for the screen that asks', async () => {
       const { body } = await read('GET', '/utilities?kind=water', null, token.admin);
       assert.equal(body.meters.length, 0, 'the church has no water meter written down yet');
